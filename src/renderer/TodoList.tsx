@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
 import type { DayStats, TodoItem } from '../shared/types'
 import { EmptyState, AllCleared } from './EmptyState'
@@ -25,6 +25,7 @@ export function TodoList({
   highlight,
   isMobile,
   modalOpen,
+  bulkExitRef,
   openFocus,
   notify,
 }: {
@@ -42,6 +43,7 @@ export function TodoList({
   reschedule: Reschedule
   isMobile: boolean
   modalOpen: boolean
+  bulkExitRef: Ref<() => boolean>
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
@@ -83,6 +85,11 @@ export function TodoList({
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setClosingIds(selectedIds)
     setSelection(null)
   }
+  useImperativeHandle(bulkExitRef, () => () => {
+    if (!bulk) return false
+    exitBulk()
+    return true
+  })
   const toggleSelection = useEventCallback((id: string, shift: boolean) => {
     if (!selection || busy) return
     const next = new Set(selection)

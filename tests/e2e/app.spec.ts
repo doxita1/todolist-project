@@ -68,6 +68,57 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 28 undoes carry and star, redoes from shortcuts and preserves native note undo', async ({ desktop: { page } }) => {
+  const undo = page.getByTestId('topbar-undo-btn')
+  await expect(undo).toHaveCount(0)
+  const title = '整理周末读书会提纲'
+  await add(page, title + ' #阅读')
+  const row = rows(page, title)
+  const star = row.getByRole('button', { name: '标记重要' })
+  await row.hover()
+  await star.click()
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  await row.getByRole('button', { name: '→明日' }).click()
+  await expect(undo).toHaveAccessibleName('撤销：顺延待办')
+  expect((await snapshot(page)).data.todos.some(todo => todo.date === addDays(getTodayKey(), 1))).toBe(true)
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    expect(await page.locator('.titlebar').evaluate(el => el.scrollWidth <= el.clientWidth &&
+      document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.notice')).toHaveText('已撤销：顺延待办')
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  expect((await snapshot(page)).data.todos).toHaveLength(1)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await expect(undo).toHaveAttribute('title', '撤销：修改待办 (Ctrl+Z)')
+  await shot(page, 'iter28-desktop-undo-topbar-miku', false, '已撤销：顺延待办')
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.notice')).toHaveText('已撤销：修改待办')
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(page.locator('.notice')).toHaveText('已重做：修改待办')
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+
+  await row.getByTestId('todo-expand-btn').click()
+  const note = row.getByRole('textbox', { name: '备注' })
+  await note.pressSequentially('a')
+  await expect(note).toHaveValue('a')
+  const before = await snapshot(page)
+  await note.press('Control+z')
+  await expect(note).toHaveValue('')
+  expect((await snapshot(page)).revision).toBe(before.revision)
+  await row.getByTestId('todo-expand-btn').click()
+  await page.keyboard.press('Control+k')
+  await page.getByTestId('search-input').fill('>')
+  await expect(page.getByRole('option', { name: '重做：顺延待办' })).toBeVisible()
+  await page.getByRole('option', { name: '撤销：修改待办' }).click()
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Control+y')
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('Iteration 27 starter pack appears on empty Today and stays hidden with trash', async ({ desktop: { page } }) => {
   const starter = page.getByTestId('load-sample-tasks-btn')
   await expect(starter).toBeVisible()
@@ -817,7 +868,7 @@ async function add(page: Page, text: string, inbox = false) {
   await input.press('Enter')
   await expect(input).toHaveValue('')
 }
-async function shot(page: Page, name: string, compact = false) {
+async function shot(page: Page, name: string, compact = false, notice?: string) {
   const folder = resolve('.tmp/screenshots')
   await mkdir(folder, { recursive: true })
   const session = await page.context().newCDPSession(page)
@@ -829,7 +880,8 @@ async function shot(page: Page, name: string, compact = false) {
       mobile: false,
     })
     await page.mouse.move(1, 1)
-    await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+    if (notice) await expect(page.locator('.notice:popover-open')).toHaveText(notice)
+    else await expect(page.locator('.notice:popover-open')).toHaveCount(0)
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>

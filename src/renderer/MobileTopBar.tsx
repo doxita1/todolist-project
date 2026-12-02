@@ -1,9 +1,11 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Palette, Search, Settings2, Sun } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
 import { useStore } from './store'
+import { TopbarUndoButton } from './TopbarUndoButton'
 import { isMikuTheme } from './theme'
 
-export function MobileTopBar({ date, select, open }: {
+export function MobileTopBar({ date, select, open, undo }: {
+  undo(): void
   date: string; select(date: string): void; open(modal: 'calendar' | 'search' | 'settings'): void
 }) {
   const { theme, change } = useStore()
@@ -16,6 +18,7 @@ export function MobileTopBar({ date, select, open }: {
       <button aria-label="后一天" onClick={() => select(addDays(date, 1))}><ChevronRight /></button>
     </div>
     <div className="mobile-tools">
+      <TopbarUndoButton undo={undo} mobile />
       <button aria-label="搜索" data-testid="btn-search-open" onClick={() => open('search')}><Search /></button>
       <button aria-label="切换主题" onClick={() => change({ type:'settings', patch:{ theme: ({ light:'dark', dark:'miku', miku:'miku-dark', 'miku-dark':'light' } as const)[theme] } })}><Palette /></button>
       <button aria-label="设置" onClick={() => open('settings')}><Settings2 /></button>

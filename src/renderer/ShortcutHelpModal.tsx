@@ -4,6 +4,8 @@ const navigation = [
   ['Ctrl+N 或 /', '快记待办'],
   ['Ctrl+K / Ctrl+F', '全局搜索'],
   ['Ctrl+E', '每日总结'],
+  ['Ctrl + Z', '撤销上一步操作'],
+  ['Ctrl + Shift + Z', '重做上一步操作'],
   ['Alt+← / Alt+→', '切换前后一天'],
   ['Ctrl+Shift+Space', '全局快记浮窗'],
   ['?', '快捷键速查'],

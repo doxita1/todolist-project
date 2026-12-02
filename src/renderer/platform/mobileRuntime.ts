@@ -25,7 +25,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
   let state: Snapshot
   const ready = (async () => {
     const data = await storage.load(), generated = prepareStartupData(data)
-    state = { revision, data: generated === data ? data : await storage.save(generated) }
+    state = { revision, data: generated === data ? data : await storage.save(generated), history: history.getState() }
   })()
   let tail = Promise.resolve()
   function enqueue<Result>(work: () => Promise<Result>) {
@@ -34,7 +34,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     return task
   }
   function publish(data: Snapshot['data']) {
-    state = { revision: ++revision, data }
+    state = { revision: ++revision, data, history: history.getState() }
     listeners.forEach(listener => listener(state))
     return state
   }
@@ -113,10 +113,16 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
         StatusBar.setBackgroundColor({ color: themeColors[theme] }),
       ])
     },
-    onBack(handle) {
+    onHardwareBack(handle) {
       if (!native) return () => {}
-      const subscription = App.addListener('backButton', () => { if (!handle()) void App.minimizeApp() })
-      return () => { void subscription.then(listener => listener.remove()) }
+      let active = true
+      const subscription = App.addListener('backButton', () => {
+        if (active && !handle()) void App.minimizeApp().catch(() => App.exitApp())
+      })
+      return () => {
+        active = false
+        void subscription.then(listener => listener.remove())
+      }
     },
   }
 }

@@ -42,6 +42,82 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 28 Android topbar undoes a touch completion and fits four themes', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('load-sample-tasks-btn').tap()
+  await expect(page.getByTestId('todo-row')).toHaveCount(3)
+  await page.reload()
+  const undo = page.locator('.mobile-tools').getByTestId('topbar-undo-btn')
+  await expect(undo).toHaveCount(0)
+  const checkbox = page.getByTestId('todo-checkbox').first()
+  const title = await checkbox.getAttribute('aria-label')
+  await checkbox.tap()
+  const completed = page.getByRole('checkbox', { name: title!, exact: true })
+  await expect(completed).toBeChecked()
+  await expect(undo).toHaveAccessibleName('撤销：切换完成状态')
+  await expect(undo).toHaveAttribute('title', '撤销：切换完成状态')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.mobile-top'), undo]) await expectFitsPhone(region)
+  }
+  const image = await page.screenshot({ path: '.tmp/screenshots/iter28-android-undo-topbar-miku-dark.png', animations: 'disabled' })
+  expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([780, 1688])
+  await undo.tap()
+  await expect(completed).not.toBeChecked()
+  await expect(page.locator('.notice')).toHaveText('已撤销：切换完成状态')
+  await expect(undo).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku-dark')
+})
+
+test('Iteration 28 Android hardware back closes modal, exits bulk, returns to day and today, then minimizes', async ({ page }) => {
+  // Supply the native App event and a stored inbox through Capacitor's bridge.
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      androidBridge: {},
+      Capacitor: {
+        PluginHeaders: [
+          { name: 'App', methods: [{ name: 'addListener' }, { name: 'minimizeApp', rtype: 'promise' }] },
+          { name: 'Filesystem', methods: [{ name: 'readFile', rtype: 'promise' }] },
+        ],
+        nativeCallback(_plugin: string, _method: string, options: { eventName: string }, callback: () => void) {
+          window.addEventListener(options.eventName, callback)
+          return '1'
+        },
+        async nativePromise(plugin: string, method: string) {
+          if (plugin === 'Filesystem') return { data: JSON.stringify({ todos: [{ title: '选书' }, { title: '借阅' }] }) }
+          if (method === 'minimizeApp') document.body.dataset.minimized = 'true'
+        },
+      },
+    })
+  })
+  await page.goto(origin)
+  const back = () => page.evaluate(() => { window.dispatchEvent(new Event('backButton')) })
+  const date = page.getByRole('button', { name: '打开月历' })
+  const today = await date.innerText()
+  await page.getByRole('button', { name: '后一天' }).tap()
+  const tomorrow = await date.innerText()
+  expect(tomorrow).not.toBe(today)
+  await page.getByTestId('mobile-nav-inbox').tap()
+  await page.getByTestId('btn-bulk-mode').tap()
+  await page.getByTestId('btn-search-open').tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await back()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('btn-bulk-exit')).toBeVisible()
+  await back()
+  await expect(page.getByTestId('btn-bulk-mode')).toBeVisible()
+  await expect(page.getByTestId('mobile-nav-inbox')).toHaveAttribute('aria-current', 'page')
+  await back()
+  await expect(page.getByTestId('mobile-nav-today')).toHaveAttribute('aria-current', 'page')
+  await expect(date).toHaveText(tomorrow)
+  await back()
+  await expect(date).toHaveText(today)
+  await expect(page.locator('body')).not.toHaveAttribute('data-minimized', 'true')
+  await back()
+  await expect(page.locator('body')).toHaveAttribute('data-minimized', 'true')
+})
+
 test('Iteration 27 Android month sheet browses, jumps to Today and fits four themes', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)

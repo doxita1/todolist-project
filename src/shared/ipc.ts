@@ -2,6 +2,8 @@ import type { MergeStats } from './merge'
 import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
+  | { type: 'history-undo' }
+  | { type: 'history-redo' }
   | { type: 'tag-rename'; oldTag: string; newTag: string }
   | { type: 'tag-delete'; tag: string }
   | { type: 'batch-tag'; ids: string[]; tag: string }
@@ -44,6 +46,7 @@ export type Command =
 
 export type WindowAction = 'minimize' | 'maximize' | 'close' | 'capture' | 'hide-capture' | 'show-date'
 export interface Snapshot {
+  history?: { canUndo: boolean; canRedo: boolean; undoLabel?: string; redoLabel?: string }
   compactPinned?: boolean
   shortcutRegistered?: boolean
   revision: number

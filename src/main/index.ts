@@ -54,7 +54,7 @@ let queue = Promise.resolve()
 const history = new CommandHistory()
 let compactPinned = true
 let shortcutRegistered = false
-const snapshot = () => ({ revision, data, compactPinned, shortcutRegistered })
+const snapshot = () => ({ revision, data, compactPinned, shortcutRegistered, history: history.getState() })
 const trayEnabled = () => data.settings.minimizeToTray && process.env.DAYCLEAR_E2E !== '1'
 
 let boundsTimer: ReturnType<typeof setTimeout> | undefined

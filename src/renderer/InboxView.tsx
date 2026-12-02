@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type Ref } from 'react'
 import { Inbox } from 'lucide-react'
 import { getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
@@ -13,6 +13,7 @@ export function InboxView({
   highlight,
   isMobile,
   modalOpen,
+  bulkExitRef,
   openFocus,
   notify,
 }: {
@@ -23,6 +24,7 @@ export function InboxView({
   highlight?: { id: string }
   isMobile: boolean
   modalOpen: boolean
+  bulkExitRef: Ref<() => boolean>
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
@@ -71,7 +73,7 @@ export function InboxView({
           onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
       </div>}
       <TodoList date={null} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
-        tag, important, priorityFirst, clearFilters }} />
+        tag, important, priorityFirst, clearFilters, bulkExitRef }} />
     </>
   )
 }

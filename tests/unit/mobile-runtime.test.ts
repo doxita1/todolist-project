@@ -12,6 +12,12 @@ import { addDays, getTodayKey } from '../../src/shared/date'
 import { buildWeeklySummaryReport, getDayStats } from '../../src/shared/reports'
 import { exportText } from '../../src/renderer/platform/mobileFiles'
 
+const app = vi.hoisted(() => ({
+  addListener: vi.fn<(event: string, handle: () => void) => Promise<{ remove(): Promise<void> }>>(),
+  minimizeApp: vi.fn(async () => {}), exitApp: vi.fn(async () => {}),
+}))
+vi.mock('@capacitor/app', () => ({ App: app }))
+
 vi.mock('@capacitor/status-bar', async importOriginal => ({
   ...await importOriginal<typeof import('@capacitor/status-bar')>(),
   StatusBar: { setStyle: vi.fn(), setBackgroundColor: vi.fn() },
@@ -41,6 +47,37 @@ describe('mobile command runtime', () => {
       setItem: (key: string, value: string) => entries.set(key, value) })
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+  it('handles native back, minimizes only at the root, and unregisters even during setup', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    const remove = vi.fn(async () => {})
+    app.addListener.mockResolvedValue({ remove })
+    const listener = vi.fn(() => true)
+    const web = createMobileRuntime(false)
+    web.onHardwareBack?.(listener)()
+    expect(app.addListener).not.toHaveBeenCalled()
+
+    const runtime = createMobileRuntime(true)
+    const stop = runtime.onHardwareBack!(listener)
+    const [event, press] = app.addListener.mock.calls[0]
+    expect(event).toBe('backButton')
+    press()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(app.minimizeApp).not.toHaveBeenCalled()
+    listener.mockReturnValue(false)
+    press()
+    expect(app.minimizeApp).toHaveBeenCalledTimes(1)
+    expect(app.exitApp).not.toHaveBeenCalled()
+    app.minimizeApp.mockRejectedValueOnce(Error('unavailable'))
+    press()
+    stop()
+    press()
+    await runtime.read()
+    expect(app.exitApp).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(3)
+    expect(app.minimizeApp).toHaveBeenCalledTimes(2)
+  })
 
   it('opens only validated web URLs with opener isolation and reports opening errors', async () => {
     const open = vi.fn(() => null)

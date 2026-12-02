@@ -8,7 +8,7 @@ export interface PlatformRuntime extends TodoApi {
   isMobileLayout(): boolean
   haptic?(kind: 'light' | 'medium'): Promise<void>
   syncSystemChrome?(theme: ResolvedTheme): Promise<void>
-  onBack?(handle: () => boolean): () => void
+  onHardwareBack?(listener: () => boolean): () => void
 }
 
 let runtime: PlatformRuntime | undefined
@@ -16,6 +16,6 @@ export function getPlatformRuntime(): PlatformRuntime {
   const bridge = (window as Window & { todoApi?: TodoApi }).todoApi
   if (!runtime) runtime = bridge
     ? { ...bridge, platform: 'desktop', isMobileLayout: () => false }
-    : createMobileRuntime(Capacitor.isNativePlatform())
+    : createMobileRuntime(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
   return runtime
 }

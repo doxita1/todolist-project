@@ -14,14 +14,17 @@ import {
 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { useStore } from './store'
+import { TopbarUndoButton } from './TopbarUndoButton'
 export function TitleBar({
   date,
   select,
   search,
+  undo,
 }: {
   date: string
   select: (date: string) => void
   search: () => void
+  undo: () => void
 }) {
   const { data, change, compactPinned } = useStore(),
     settings = data.settings,
@@ -60,6 +63,7 @@ export function TitleBar({
         </>
       )}
       <div className="spacer" />
+      <TopbarUndoButton undo={undo} />
       {!compact && (
         <button title="搜索 (Ctrl+K)" data-testid="btn-search-open" onClick={search}>
           <Search />

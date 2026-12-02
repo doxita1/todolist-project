@@ -17,12 +17,13 @@ import { getDayStatsByDate } from '../shared/reports'
 
 const Context = createContext<null | {
   data: AppData
+  history: NonNullable<Snapshot['history']>
   dayStats: ReturnType<typeof getDayStatsByDate>
   compactPinned: boolean
   theme: ResolvedTheme
   saving: boolean
   error: string
-  change(command: Command): Promise<boolean>
+  change(command: Command, onSaved?: (snapshot: Snapshot) => void): Promise<boolean>
 }>(null)
 export function useStore() {
   return useContext(Context)!
@@ -81,10 +82,12 @@ export function Store({ children }: { children: ReactNode }) {
       void getPlatformRuntime().syncSystemChrome?.(theme)
     }
   }, [theme, preference])
-  const change = useCallback(async (command: Command) => {
+  const change = useCallback(async (command: Command, onSaved?: (snapshot: Snapshot) => void) => {
     setPending((count) => count + 1)
     try {
-      receive(await getPlatformRuntime().change(command))
+      const snapshot = await getPlatformRuntime().change(command)
+      receive(snapshot)
+      onSaved?.(snapshot)
       setError('')
       return true
     } catch {
@@ -101,6 +104,7 @@ export function Store({ children }: { children: ReactNode }) {
     <Context.Provider
       value={{
         data: state.data,
+        history: state.history ?? { canUndo: false, canRedo: false },
         dayStats,
         compactPinned: state.compactPinned ?? true,
         change,

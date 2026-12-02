@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun, Tag, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -47,7 +47,7 @@ if (import.meta.env.PROD && getPlatformRuntime().platform === 'web' && 'serviceW
 }
 
 function Desktop() {
-  const { data, change, dayStats } = useStore(),
+  const { data, change, dayStats, history } = useStore(),
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
@@ -64,6 +64,7 @@ function Desktop() {
     [notice, setNotice] = useState<{ message: string }>(),
     toast = useRef<HTMLDivElement>(null),
     beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
+    bulkExitRef = useRef<(() => boolean) | null>(null),
     [deletion, setDeletion] = useState<DeletionNotice>()
   const removed = useCallback((id: string, count?: number) => {
     setNotice(undefined)
@@ -148,6 +149,15 @@ function Desktop() {
   }, [items, stats.pending])
   const toggleImportant = () => setImportant(value => !value)
   const notify = useCallback((message: string) => setNotice({ message }), [])
+  const applyHistory = useCallback((type: 'history-undo' | 'history-redo') =>
+    change({ type }, snapshot => {
+      const undo = type === 'history-undo'
+      const label = (undo ? snapshot.history?.redoLabel : snapshot.history?.undoLabel) ?? '上一步'
+      setDeletion(undefined)
+      setDestination(undefined)
+      notify((undo ? '已撤销：' : '已重做：') + label)
+    }), [change, notify])
+  const undo = () => applyHistory('history-undo')
   async function carryRecent() {
     if (await change({ type: 'carry-recent', today, targetDate: today })) {
       notify('近 7 天未完成的待办已顺延到今天')
@@ -183,14 +193,15 @@ function Desktop() {
     if (next === 'summary') setSummaryDate(day)
     setModal(next)
   }
-  const back = useRef<() => boolean>(() => false)
-  back.current = () => {
+  const back = useEventCallback(() => {
     if (modal) void open('')
-    else if (view !== 'day' || date !== today) select(today)
+    else if (bulkExitRef.current?.()) return true
+    else if (view !== 'day') navigate('day')
+    else if (date !== getTodayKey()) select(getTodayKey())
     else return false
     return true
-  }
-  useEffect(() => runtime.onBack?.(() => back.current()), [runtime])
+  })
+  useEffect(() => runtime.onHardwareBack?.(back), [runtime, back])
   async function review(day: string) {
     if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
     select(day)
@@ -234,6 +245,10 @@ function Desktop() {
       { id: 'sync-code', title: '复制同步码（跨端同步）', keywords: 'sync clipboard 剪贴板 备份', icon: Copy,
         run: afterClose(async () => notify((await copySyncCode()).message)) },
     ]
+    if (history.canUndo) actions.push({ id: 'history-undo', title: '撤销：' + (history.undoLabel ?? '上一步'),
+      keywords: 'undo 撤销', icon: Undo2, run: afterClose(undo) })
+    if (history.canRedo) actions.push({ id: 'history-redo', title: '重做：' + (history.redoLabel ?? '上一步'),
+      keywords: 'redo 重做', icon: Redo2, run: afterClose(() => applyHistory('history-redo')) })
     if (runtime.platform === 'desktop') actions.push(
       { id: 'compact', title: '切换迷你置顶便签模式', keywords: 'compact mini 迷你 便签', icon: PanelsTopLeft, run: afterClose(() => {
         if (!compact) select(getTodayKey())
@@ -267,6 +282,15 @@ function Desktop() {
         return
       }
       if (modal) return
+      if (mod && !editing && !event.altKey) {
+        const undo = letter === 'z' && !event.shiftKey
+        const redo = (letter === 'z' && event.shiftKey) || (letter === 'y' && !event.shiftKey)
+        if ((undo && history.canUndo) || (redo && history.canRedo)) {
+          event.preventDefault()
+          void applyHistory(undo ? 'history-undo' : 'history-redo')
+          return
+        }
+      }
       if (letter === '>' && !editing && !mod && !event.altKey) {
         event.preventDefault()
         void open('search', shownDate, '>')
@@ -290,11 +314,11 @@ function Desktop() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, shownDate, view, compact, date, mobile])
+  }, [modal, shownDate, view, compact, date, mobile, history, applyHistory])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
-      {mobile ? <MobileTopBar date={shownDate} select={select} open={open} /> :
-        <TitleBar date={shownDate} select={select} search={() => open('search')} />}
+      {mobile ? <MobileTopBar date={shownDate} select={select} open={open} undo={undo} /> :
+        <TitleBar date={shownDate} select={select} search={() => open('search')} undo={undo} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
           <Sidebar {...{ view, date, select, navigate, reschedule }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
@@ -303,7 +327,7 @@ function Desktop() {
         <main className="scroll" id="main-canvas">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView {...{ today, reschedule }} highlight={highlight} removed={removed} afterAdd={afterAdd}
+              <InboxView {...{ today, reschedule, bulkExitRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }} /></Suspense>
@@ -360,6 +384,7 @@ function Desktop() {
                   removed={removed}
                   isMobile={mobile}
                   modalOpen={!!modal}
+                  bulkExitRef={bulkExitRef}
                   openFocus={openFocus}
                   notify={notify}
                 />

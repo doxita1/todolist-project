@@ -4,6 +4,28 @@ import { parseQuickInput } from './parser'
 import { getTodayKey } from './date'
 import * as domain from './domain'
 
+const commandLabels = {
+  add: '添加待办', 'batch-add': '批量添加待办', edit: '修改待办', toggle: '切换完成状态',
+  complete: '完成待办', 'batch-complete': '批量完成待办', delete: '删除待办', 'batch-delete': '批量删除待办',
+  carry: '顺延待办', 'batch-carry': '批量顺延待办', 'carry-all': '顺延未完成项', 'carry-recent': '顺延未完成项',
+  inbox: '移入待定池', 'batch-inbox': '移入待定池', move: '调整排期', 'batch-move': '调整排期',
+  drop: '放弃待办', restore: '恢复待办', order: '调整排序', duplicate: '复制待办',
+  'sub-add': '子任务变更', 'sub-edit': '子任务变更', 'sub-toggle': '子任务变更', 'sub-delete': '子任务变更',
+  'sub-promote': '子任务变更', 'subtask-reorder': '子任务变更', 'subtask-clear-completed': '子任务变更',
+  'tag-rename': '重命名标签', 'tag-delete': '移除标签', 'batch-tag': '批量打标签',
+  'template-add': '模板变更', 'template-update': '模板变更', 'template-delete': '模板变更', 'materialize-templates': '模板变更',
+  'trash-restore': '恢复回收站', 'trash-delete': '彻底删除待办', 'trash-empty': '清空回收站', 'summary-upsert': '更新每日复盘',
+  settings: null, 'compact-pin': null, 'materialize-today': null, 'log-focus': null,
+  undo: null, 'undo-batch': null, 'history-undo': null, 'history-redo': null,
+} satisfies Record<Command['type'], string | null>
+
+export function describeCommandLabel(command: Command): string | null {
+  return commandLabels[command.type]
+}
+
+const MAX_HISTORY = 25
+type HistoryEntry = { before: AppData; after: AppData; label: string; deletionKey?: string }
+
 export function todayTemplates(source: AppData) {
   return domain.materializeTemplatesForDate(source, getTodayKey())
 }
@@ -38,14 +60,60 @@ function prepareCommand(data: AppData, command: Command, undoItems: readonly Tod
 
 // Both runtimes call this inside their write queue. Undo entries change only after a successful save.
 export class CommandHistory {
+  private undoStack: HistoryEntry[] = []
+  private redoStack: HistoryEntry[] = []
   private entries = new Map<string, { items: TodoItem[]; until: number; timer: ReturnType<typeof setTimeout> }>()
 
-  clear() {
+  getState() {
+    return {
+      canUndo: this.undoStack.length > 0, canRedo: this.redoStack.length > 0,
+      undoLabel: this.undoStack.at(-1)?.label, redoLabel: this.redoStack.at(-1)?.label,
+    }
+  }
+
+  private clearDeletionTimers() {
     for (const entry of this.entries.values()) clearTimeout(entry.timer)
     this.entries.clear()
   }
 
+  clear() {
+    this.clearDeletionTimers()
+    this.undoStack.length = 0
+    this.redoStack.length = 0
+  }
+
+  // A toast can restore a deletion beneath newer edits. Keep the restored items
+  // in those snapshots too, so undoing an unrelated edit cannot delete them again.
+  private reconcileDeletion(key: string, command: Command, items: TodoItem[]) {
+    this.redoStack.length = 0
+    const index = this.undoStack.map(step => step.deletionKey).lastIndexOf(key)
+    for (const step of this.undoStack.slice(Math.max(index, 0))) {
+      step.before = prepareCommand(step.before, command, items).data
+      step.after = prepareCommand(step.after, command, items).data
+    }
+    if (index >= 0) {
+      const { before, after } = this.undoStack[index]
+      // A batch may have been partially purged or restored from the trash.
+      if (before.todos.length === after.todos.length) this.undoStack.splice(index, 1)
+    }
+  }
+
   async commit(data: AppData, command: Command, save: (next: AppData) => Promise<AppData>) {
+    if (command.type === 'history-undo' || command.type === 'history-redo') {
+      const undo = command.type === 'history-undo'
+      const source = undo ? this.undoStack : this.redoStack
+      const entry = source.at(-1)
+      if (!entry) return data
+      const saved = await save({ ...(undo ? entry.before : entry.after), settings: data.settings })
+      source.pop()
+      const destination = undo ? this.redoStack : this.undoStack
+      destination.push(entry)
+      if (undo && entry.deletionKey) {
+        clearTimeout(this.entries.get(entry.deletionKey)?.timer)
+        this.entries.delete(entry.deletionKey)
+      }
+      return saved
+    }
     let key: string | undefined
     if (command.type === 'delete' || command.type === 'undo') key = 'todo:' + command.id
     if (command.type === 'batch-delete' || command.type === 'undo-batch') key = 'batch:' + command.batchId
@@ -54,7 +122,13 @@ export class CommandHistory {
     if (entry && command.type === 'batch-delete') return data
     const result = prepareCommand(data, command, entry?.items)
     const saved = result.data === data ? data : await save(result.data)
-    if (command.type === 'trash-empty') this.clear()
+    const label = describeCommandLabel(command)
+    if (saved !== data && label) {
+      this.undoStack.push({ before: data, after: saved, label, deletionKey: key })
+      if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift()
+      this.redoStack.length = 0
+    }
+    if (command.type === 'trash-empty') this.clearDeletionTimers()
     if (command.type === 'trash-restore' || command.type === 'trash-delete') {
       for (const cached of this.entries.values()) cached.items = cached.items.filter(todo => todo.id !== command.id)
     }
@@ -64,6 +138,7 @@ export class CommandHistory {
         const timer = setTimeout(() => this.entries.delete(key), 6000)
         this.entries.set(key, { items: result.deleted, until: Date.now() + 6000, timer })
       } else if (command.type === 'undo' || command.type === 'undo-batch') {
+        if (saved !== data && entry) this.reconcileDeletion(key, command, entry.items)
         clearTimeout(cached?.timer)
         this.entries.delete(key)
       }
@@ -180,6 +255,8 @@ function applyEdit(data: AppData, command: Command): AppData {
     case 'materialize-templates':
       return domain.materializeTemplatesForDate(data, command.date)
     case 'compact-pin':
+    case 'history-undo':
+    case 'history-redo':
       return data
     default:
       throw Error('Unknown command')
