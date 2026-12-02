@@ -10,6 +10,7 @@ import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 import { searchHistory } from './search-fixture'
+import { upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 const server = createServer(async (request, response) => {
@@ -42,6 +43,56 @@ async function expectFitsPhone(region: Locator) {
     return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
   })).toBe(true)
 }
+
+test('Iteration 31 Android Upcoming fits five tabs across themes and schedules by touch', async ({ page }) => {
+  const today = getTodayKey(), tomorrow = addDays(today, 1), third = addDays(today, 3)
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), upcomingSchedule(today))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const nav = page.getByRole('navigation', { name: '主导航' })
+  const group = (date: string) => page.locator(`[data-testid="upcoming-day-group"][data-date="${date}"]`)
+  await id('mobile-nav-upcoming').tap()
+  await expect(id('upcoming-day-group')).toHaveCount(3)
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(nav.getByRole('button')).toHaveText(['0/1今天', '4近期', '0待定池', '总结', '复盘'])
+    await expectFitsPhone(nav)
+    for (const tab of await nav.getByRole('button').all()) await expectFitsPhone(tab)
+    const bounds = await nav.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+    expect(bounds.every(box => box.y === bounds[0].y && Math.abs(box.width - bounds[0].width) < 1)).toBe(true)
+    for (const region of [page.locator('html'), page.locator('.upcoming'), ...await id('upcoming-todo-row').all()]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter31-android-upcoming-miku-dark.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  await group(tomorrow).getByTestId('upcoming-move-today').first().tap()
+  await expect(id('mobile-nav-upcoming')).toContainText('3')
+  await expect(group(tomorrow)).not.toContainText('校对展册初稿')
+  await group(third).getByTestId('upcoming-postpone').tap()
+  await expect(group(addDays(third, 1))).toContainText('确认纸样与装订')
+  const input = id('quick-add-input')
+  await input.tap()
+  await input.fill('后天 写下看展清单 #生活')
+  await id('quick-add-submit').tap()
+  await expect(group(addDays(today, 2))).toContainText('后天 · ')
+  await expect(group(addDays(today, 2))).toContainText('写下看展清单')
+  await expectFitsPhone(page.locator('html'))
+})
+
+test('Iteration 31 empty Upcoming links to pending Inbox items', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const input = page.getByTestId('inbox-add-input')
+  await input.fill('整理素材')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await page.getByTestId('mobile-nav-upcoming').tap()
+  await expect(page.getByRole('group', { name: '筛选近期日程' })).toHaveCount(0)
+  await page.getByTestId('upcoming-empty').getByRole('button', { name: '去待定池安排日程 (1)' }).tap()
+  await expect(page.getByTestId('todo-title')).toHaveText('整理素材')
+})
 
 test('Iteration 30 Android search scopes fit all themes and jump by touch', async ({ page }) => {
   const today = getTodayKey(), tomorrow = addDays(today, 1)
@@ -900,7 +951,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(16)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(17)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

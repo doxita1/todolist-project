@@ -13,6 +13,7 @@ import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 import { searchHistory } from './search-fixture'
+import { upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 declare global {
@@ -68,6 +69,63 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 31 Upcoming schedules, filters, undoes moves and opens a day or task', async ({ desktop: { page, dir } }) => {
+  const today = getTodayKey(), tomorrow = addDays(today, 1), third = addDays(today, 3), later = addDays(today, 10)
+  const data = upcomingSchedule(today)
+  const path = join(dir, 'upcoming.json')
+  await writeFile(path, JSON.stringify(data))
+  expect((await page.evaluate(path => window.todoApi.importJson(path), path)).ok).toBe(true)
+  const id = (name: string) => page.getByTestId(name)
+  const nav = id('nav-upcoming'), groups = id('upcoming-day-group'), rows = id('upcoming-todo-row')
+  const group = (date: string) => page.locator(`[data-testid="upcoming-day-group"][data-date="${date}"]`)
+  await expect(nav).toContainText('4')
+  await nav.click()
+  await expect(page.locator('.headline p')).toHaveText('共 4 项待办已排期 · 未来 7 天 3 项 · 更远 1 项')
+  expect(await groups.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-date')))).toEqual([tomorrow, third, later])
+  await expect(group(tomorrow).locator('.upcoming-title')).toHaveText(['校对展册初稿', '归还图书'])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.upcoming')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter31-desktop-upcoming-miku')
+  await add(page, '整理样书 #设计')
+  await expect(group(tomorrow)).toContainText('整理样书')
+  await expect(page.getByRole('status')).toHaveText('已排入 ' + tomorrow)
+  const filters = page.getByRole('group', { name: '筛选近期日程' })
+  await filters.getByRole('button', { name: '#设计' }).click()
+  await expect(rows).toHaveCount(3)
+  await id('upcoming-filter-important').click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('1/2')
+  await filters.getByRole('button', { name: '全部' }).click()
+  await rows.filter({ hasText: '整理样书' }).getByTestId('upcoming-move-today').click()
+  await expect(rows).toHaveCount(4)
+  await expect(page.getByRole('status')).toHaveText('已移入今天')
+  await group(third).getByTestId('upcoming-postpone').click()
+  await expect(group(addDays(third, 1))).toContainText('确认纸样与装订')
+  await expect(page.getByRole('status')).toHaveText('已延后一天')
+  await page.keyboard.press('Control+z')
+  await expect(group(third)).toContainText('确认纸样与装订')
+  await page.keyboard.press('Control+z')
+  await expect(group(tomorrow)).toContainText('整理样书')
+  await group(later).getByTestId('upcoming-open-day').click()
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(later).full)
+  await page.keyboard.press('Control+k')
+  await id('search-input').fill('>近期')
+  await page.getByRole('option', { name: '查看近期日程' }).click()
+  await group(third).getByRole('button', { name: '确认纸样与装订' }).click()
+  await expect(id('todo-row').filter({ hasText: '确认纸样与装订' })).toBeFocused()
+  await nav.click()
+  await group(later).getByRole('checkbox').click()
+  await expect(group(later)).toHaveCount(0)
+  await add(page, '今天 修订说明')
+  await id('toast-jump-date-btn').click()
+  await expect(id('todo-title').filter({ hasText: '修订说明' })).toBeVisible()
+})
 
 test('Iteration 30 ranks global results, filters scopes and jumps by keyboard', async ({ desktop: { page, dir } }) => {
   const today = getTodayKey(), tomorrow = addDays(today, 1)
@@ -716,7 +774,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(20)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(21)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)

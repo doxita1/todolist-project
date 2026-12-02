@@ -39,6 +39,14 @@ export interface TrashedTodo {
   deletedAt: string;
 }
 
+export type UpcomingDayGroup = { date: DateKey; items: TodoItem[] };
+export type UpcomingAgenda = {
+  totalPending: number;
+  next7Count: number;
+  laterCount: number;
+  groups: UpcomingDayGroup[];
+};
+
 /** ISO weekday: 1 = Monday ... 7 = Sunday */
 export type WeekdayNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type TemplateSchedule =

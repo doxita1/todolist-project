@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
-import { getDayStats, getDayTodos } from '../shared/reports'
+import { getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
 import { Store, useStore } from './store'
 import type { ResolvedTheme } from './theme'
 import { TitleBar } from './TitleBar'
@@ -36,6 +36,7 @@ import { getPlatformRuntime } from './platform/runtime'
 
 const DailySummaryModal = lazy(() => import('./DailySummaryModal'))
 const SummaryHistoryView = lazy(() => import('./SummaryHistoryView'))
+const UpcomingView = lazy(() => import('./UpcomingView'))
 const TemplatesAndSettingsModal = lazy(() => import('./TemplatesAndSettingsModal'))
 const CommandSearchModal = lazy(() => import('./CommandSearchModal'))
 const OverdueCatchUpModal = lazy(() => import('./OverdueCatchUpModal'))
@@ -79,10 +80,10 @@ function Desktop() {
     setCarried(false)
   }, [])
   const clear = useCallback(() => setDeletion(undefined), []),
-    select = useCallback((value: string) => {
+    select = useCallback((value: string, taskId?: string) => {
       setDate(value)
       setDestination(undefined)
-      setHighlight(undefined)
+      setHighlight(taskId ? { id: taskId } : undefined)
       clearFilters()
       navigate('day')
     }, [clearFilters]),
@@ -139,6 +140,7 @@ function Desktop() {
     }
   }, [today, change])
   const items = useMemo(() => getDayTodos(data, date), [data, date]),
+    agenda = useMemo(() => getUpcomingAgenda(data, today), [data, today]),
     stats = useMemo(() => dayStats.get(date) ?? getDayStats(data, date), [dayStats, data, date]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
@@ -240,6 +242,7 @@ function Desktop() {
       { id: 'history', title: '查看历史总结与 28 天洞察', keywords: 'history insights 周报 热力图 历史', icon: History, run: () => showView('history') },
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
+      { id: 'upcoming', title: '查看近期日程', keywords: 'upcoming agenda 近期 日程 排期', icon: CalendarRange, run: () => showView('upcoming') },
       { id: 'trash', title: '打开回收站（最近删除）', keywords: 'trash recycle 回收站 最近删除', icon: Trash2, run: () => open('trash') },
       { id: 'tags', title: '管理标签', keywords: 'tags 标签管理 重命名 合并', icon: Tag, run: () => open('tags') },
       { id: 'miku-dark', title: '切换至 Miku 夜场主题', keywords: 'miku-dark 夜场 miku 深色 二次元 主题', icon: Palette, run: theme('miku-dark') },
@@ -323,7 +326,7 @@ function Desktop() {
         <TitleBar date={date} select={select} search={() => open('search')} undo={undo} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate, reschedule }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
+          <Sidebar {...{ view, date, select, navigate, reschedule }} upcomingCount={agenda.totalPending} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
         <div className="main-canvas">
         <main className="scroll" id="main-canvas">
@@ -331,6 +334,9 @@ function Desktop() {
             {view === 'inbox' && !compact ? (
               <InboxView {...{ today, reschedule, bulkExitRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
+            ) : view === 'upcoming' && !compact ? (
+              <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd }}
+                goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }} /></Suspense>
             ) : (
@@ -402,7 +408,7 @@ function Desktop() {
         </main>
         </div>
       </div>
-      {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate}
+      {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate} upcomingCount={agenda.totalPending}
         summary={() => open('summary', view === 'day' ? date : today)} />}
       {deletion && <Toast deletion={deletion} clear={clear} />}
       {destination && <DateToast destination={destination} jump={jump} clear={clearDestination} />}

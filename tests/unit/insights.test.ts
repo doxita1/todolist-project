@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, mondayOffset } from '../../src/shared/date'
 import { buildTemplateHabitReport } from '../../src/shared/insights'
-import { getYearMonthActivity } from '../../src/shared/reports'
+import { getUpcomingAgenda, getYearMonthActivity } from '../../src/shared/reports'
 import { addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
 import type { AppData, DailyTemplate, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
@@ -10,6 +10,28 @@ function task(data: AppData, date: string | null, status: TodoStatus, ...tags: s
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+it('groups only pending scheduled tasks after today, counting the seventh day inclusively', () => {
+  const data = createEmptyAppData()
+  const today = '2026-12-28'
+  for (const status of ['completed', 'dropped', 'carried_over'] as const) task(data, '2026-12-30', status)
+  task(data, today, 'pending')
+  task(data, '2026-12-27', 'pending')
+  task(data, null, 'pending')
+  expect(getUpcomingAgenda(data, today)).toEqual({ groups: [], totalPending: 0, next7Count: 0, laterCount: 0 })
+  task(data, '2027-01-04', 'pending')
+  task(data, '2026-12-29', 'pending')
+  task(data, '2027-01-05', 'pending')
+  task(data, '2026-12-29', 'pending')
+  data.todos.reverse()
+  const before = structuredClone(data)
+  const agenda = getUpcomingAgenda(data, today)
+  expect(agenda).toMatchObject({ totalPending: 4, next7Count: 3, laterCount: 1 })
+  expect(agenda.groups.map(group => [group.date, group.items.map(todo => todo.order)])).toEqual([
+    ['2026-12-29', [0, 1]], ['2027-01-04', [0]], ['2027-01-05', [0]],
+  ])
+  expect(data).toEqual(before)
+})
 
 it('reports all twelve months, including summary-only months and excluding other years and Inbox', () => {
   let data = createEmptyAppData()

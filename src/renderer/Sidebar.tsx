@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
 import { MonthCalendar } from './MonthCalendar'
-import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, Settings2, Check, CircleHelp } from 'lucide-react'
+import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, CalendarRange, Settings2, Check, CircleHelp } from 'lucide-react'
 import { isMikuTheme } from './theme'
 import { getTodayKey } from '../shared/date'
 import type { Reschedule } from './useDateDrop'
 import { useStore } from './store'
-export type View = 'day' | 'inbox' | 'history'
+export type View = 'day' | 'upcoming' | 'inbox' | 'history'
 export function Sidebar({
   view,
+  upcomingCount,
   date,
   select,
   navigate,
@@ -16,6 +17,7 @@ export function Sidebar({
   reschedule,
 }: {
   view: View
+  upcomingCount: number
   date: string
   select: (date: string) => void
   navigate: (view: View) => void
@@ -50,6 +52,7 @@ export function Sidebar({
               icon: Sun,
               count: `${stats?.completed ?? 0}/${stats?.total ?? 0}`,
             },
+            { id: 'upcoming', test: 'upcoming', name: '近期', icon: CalendarRange, count: upcomingCount },
             {
               id: 'inbox',
               test: 'inbox',

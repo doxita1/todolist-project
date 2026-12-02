@@ -10,9 +10,11 @@ import { useStore } from './store'
 export function QuickAddBar({
   date,
   afterAdd,
+  placeholder,
   focus = false,
 }: {
   date: DateKey | null
+  placeholder?: string
   afterAdd: (destination?: DateKey, message?: string) => void
   focus?: boolean
 }) {
@@ -151,7 +153,7 @@ export function QuickAddBar({
             autoFocus={focus}
             aria-label="新待办"
             data-testid={date === null ? 'inbox-add-input' : 'quick-add-input'}
-            placeholder={date === null ? '先收下一个想法…' : '添加一件待办…'}
+            placeholder={placeholder ?? (date === null ? '先收下一个想法…' : '添加一件待办…')}
             value={text}
             readOnly={splitting}
             onPaste={previewPaste}

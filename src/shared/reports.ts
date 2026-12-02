@@ -2,7 +2,7 @@ import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange } 
 import { DAILY_MOODS } from './types';
 import type {
   AppData, CalendarDayIndicator, DailyMood, DailyReport, DailySummary, DateKey, DayStats, SearchHit,
-  HeatmapDay, HeatmapLevel, InsightsReport, MonthlySummaryReport, TagInsight, TodoItem, TodoStatus, WeeklySummaryReport,
+  HeatmapDay, HeatmapLevel, InsightsReport, MonthlySummaryReport, TagInsight, TodoItem, TodoStatus, UpcomingAgenda, WeeklySummaryReport,
 } from './types';
 
 export { parseSearchDateJump } from './parser';
@@ -25,6 +25,25 @@ export function getDayTodos(data: AppData, dateKey: DateKey): TodoItem[] {
 
 export function getInboxTodos(data: AppData): TodoItem[] {
   return data.todos.filter(todo => todo.bucket === 'inbox').sort(byOrder);
+}
+
+export function getUpcomingAgenda(data: AppData, today: DateKey): UpcomingAgenda {
+  const byDate = new Map<DateKey, TodoItem[]>();
+  const end = addDays(today, 7);
+  let totalPending = 0;
+  let next7Count = 0;
+  for (const todo of data.todos) {
+    const { date } = todo;
+    if (todo.bucket !== 'day' || todo.status !== 'pending' || date === null || date <= today) continue;
+    const items = byDate.get(date);
+    if (items) items.push(todo);
+    else byDate.set(date, [todo]);
+    totalPending++;
+    if (date <= end) next7Count++;
+  }
+  const groups = [...byDate].sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, items]) => ({ date, items: items.sort(byOrder) }));
+  return { groups, totalPending, next7Count, laterCount: totalPending - next7Count };
 }
 
 export function getAllTags(data: AppData): string[] {
