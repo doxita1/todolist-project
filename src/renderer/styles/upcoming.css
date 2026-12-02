@@ -39,3 +39,5 @@
 .mobile-layout .upcoming-actions { grid-column: 2; }
 .mobile-layout .upcoming-actions button, .mobile-layout .upcoming-open { min-height: 36px; }
 .mobile-layout .upcoming-actions button:first-child { margin-left: -7px; }
+.mobile-layout .upcoming .entry { gap: 4px; padding-inline: 8px; }
+.mobile-layout .upcoming .entry input::placeholder { font-size: 13px; }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, CalendarRange, ListChecks } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
+import { formatEstimateDuration } from '../shared/reports'
 import type { DateKey, TodoItem, UpcomingAgenda } from '../shared/types'
 import { QuickAddBar } from './QuickAddBar'
 import { useStore } from './store'
@@ -60,7 +61,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
       </div>
       <div className="sun-art" aria-hidden="true"><CalendarRange strokeWidth={1} /></div>
     </div>
-    <QuickAddBar date={tomorrow} afterAdd={scheduled} placeholder="安排未来待办（默认明天，支持「周五」「下周一」「12月20日」）…" />
+    <QuickAddBar date={tomorrow} afterAdd={scheduled} placeholder="安排未来待办，支持「周五」「下周一」…" />
     {(tags.length > 0 || hasImportant) && <div className="filters" role="group" aria-label="筛选近期日程">
       <button aria-pressed={!activeTag && !onlyImportant} onClick={clearFilters}>全部</button>
       {tags.map(value => <button key={value} aria-pressed={activeTag === value} onClick={() => setTag(value)}>#{value}</button>)}
@@ -86,6 +87,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
             <div className="badges">
               {todo.priority === 'high' && <span className="gold" aria-label="重要">★</span>}
               {todo.tags.map(value => <span className="tag" key={value}>#{value}</span>)}
+              {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
               {todo.subtasks.length > 0 && <span className="subbadge"><ListChecks size={12} />
                 {todo.subtasks.filter(sub => sub.completed).length}/{todo.subtasks.length}</span>}
             </div>

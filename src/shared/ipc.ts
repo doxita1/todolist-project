@@ -1,5 +1,5 @@
 import type { MergeStats } from './merge'
-import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
+import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoPatch, TodoPriority } from './types'
 
 export type Command =
   | { type: 'history-undo' }
@@ -18,7 +18,7 @@ export type Command =
   | { type: 'carry-recent'; today: DateKey; targetDate: DateKey }
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean; preserveTitle?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'duplicate' | 'undo' | 'restore'; id: string }
-  | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
+  | { type: 'edit'; id: string; patch: Omit<TodoPatch, 'tags'> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }
   | { type: 'sub-add'; id: string; title: string }
   | { type: 'subtask-reorder'; id: string; orderedIds: string[] }

@@ -1,5 +1,16 @@
 .metrics .day-tools { gap: 4px; flex-shrink: 0; }
 .day-progress { white-space: nowrap; }
+.metrics:has(.day-estimate-pill), .day-progress:has(.day-estimate-pill) { flex-wrap: wrap; }
+.day-estimate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 20px;
+  color: var(--soft);
+  background: var(--side);
+  font-size: 11px;
+}
 .metrics .day-priority-pill {
   display: inline-flex;
   flex: none;
@@ -60,6 +71,7 @@
 .mobile-layout .metrics .track { width: clamp(28px, 10vw, 50px); }
 .mobile-layout .metrics:has(.day-priority-pill) .day-progress { flex: 1 1 0; }
 .mobile-layout .metrics:has(.day-priority-pill) .track { flex: 1 1 20px; width: 0; max-width: 50px; }
+.mobile-layout .metrics:has(.day-estimate-pill) .day-progress { flex: 1 1 auto; }
 @media (max-width: 440px) {
   :is([data-theme='miku'], [data-theme='miku-dark']) .mobile-layout .day-head:has(.day-priority-pill) { padding-inline: 12px; }
   .mobile-layout .metrics:has(.day-priority-pill) { gap: 4px; }

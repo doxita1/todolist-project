@@ -55,12 +55,13 @@ export function getAllTags(data: AppData): string[] {
 }
 
 function emptyStats(): DayStats {
-  return { total: 0, pending: 0, completed: 0, carriedOver: 0, dropped: 0, completionRate: 0, focusSeconds: 0 };
+  return { total: 0, pending: 0, completed: 0, carriedOver: 0, dropped: 0, completionRate: 0, focusSeconds: 0, pendingEstimateMinutes: 0 };
 }
 
 function countItem(stats: DayStats, todo: TodoItem): void {
   stats.total++;
   stats.focusSeconds += todo.focusSeconds ?? 0;
+  if (todo.status === 'pending') stats.pendingEstimateMinutes += todo.estimateMinutes ?? 0;
   stats[todo.status === 'carried_over' ? 'carriedOver' : todo.status]++;
   stats.completionRate = Math.round(100 * stats.completed / stats.total);
 }
@@ -248,6 +249,13 @@ function describeTodo(todo: TodoItem): string {
   }
 }
 
+export function formatEstimateDuration(minutes: number): string {
+  if (minutes < 60) return minutes + '分';
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return hours + '小时' + (remainder ? remainder + '分' : '');
+}
+
 export function formatFocusDuration(seconds: number): string {
   const whole = Math.floor(seconds);
   if (!Number.isFinite(whole) || whole <= 0) return '';
@@ -266,8 +274,9 @@ export function formatTodoChecklist(todos: TodoItem[], includeDetails = false): 
   return todos.flatMap(todo => {
     const title = todo.status === 'pending' ? inlineText(todo.title) : describeTodo(todo);
     const tags = todo.tags.map(tag => '#' + inlineText(tag));
+    const estimate = includeDetails && todo.estimateMinutes ? ' ~' + todo.estimateMinutes + '分' : '';
     return [
-      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' '),
+      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' ') + estimate,
       ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
       ...(includeDetails && todo.note ? todo.note.split(/\r\n?|\n/).map(line => '  > ' + line) : []),
     ];

@@ -40,7 +40,7 @@ export const MonthCalendar = memo(function MonthCalendar({ data, date, selected,
     <div className="month">
       <button ref={toggle} className="month-toggle" data-testid="calendar-month-picker-toggle"
         aria-expanded={pickingMonth} onClick={() => setPickingMonth(value => !value)}>
-        {year} 年{!pickingMonth && ` ${number} 月`} <ChevronDown size={12} />
+        {year}年{!pickingMonth && `${number}月`}<ChevronDown size={12} />
       </button>
       {(month !== currentMonth || date !== today || !selected) && (
         <button className="jump-today" title="回到今天" aria-label="回到今天" data-testid="calendar-jump-today"

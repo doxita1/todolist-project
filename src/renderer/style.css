@@ -272,6 +272,8 @@ nav .selected small {
 }
 .month .month-toggle {
   width: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
   margin-right: auto;
   padding-inline: 4px;
   color: var(--ink);
@@ -279,6 +281,8 @@ nav .selected small {
   font-weight: 650;
 }
 .month-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+aside .month .month-toggle { gap: 3px; padding-inline: 2px; }
+aside .month button:not(.month-toggle) { width: 21px; padding: 0; flex-shrink: 0; }
 .month .jump-today { color: var(--blue); font-size: 12px; }
 .month-grid {
   display: grid;

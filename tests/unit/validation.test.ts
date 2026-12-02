@@ -4,6 +4,13 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('rounds in-range estimates, omits invalid values and round-trips older and newer todos together', () => {
+    const values = [1, 29.5, 480, 0.9, 480.1, undefined, null, '45', -1, 0, Infinity, NaN];
+    const data = validateAndNormalizeAppData({ version: 1, todos: values.map(estimateMinutes => ({ title: '读书', estimateMinutes })) });
+    expect(data.todos.slice(0, 3).map(todo => todo.estimateMinutes)).toEqual([1, 30, 480]);
+    for (const todo of data.todos.slice(3)) expect(todo).not.toHaveProperty('estimateMinutes');
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it('keeps optional whole focus seconds through a v1 round trip and drops invalid values', () => {
     const values = [45, undefined, null, '10', -1, 0, 0.5, Infinity, NaN];
     const data = validateAndNormalizeAppData({ version: 1, todos: values.map(focusSeconds => ({ title: '读书', focusSeconds })) });

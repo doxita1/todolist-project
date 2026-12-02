@@ -25,10 +25,18 @@ function unloggedTime(session: FocusSession, now: number) {
 type TimerEdit = (current: FocusTimer, now: number) => FocusTimer
 
 // Timers continue behind a dismissed dialog. Checkpointing leaves their playback untouched.
-function useFocusTimers(activeId: string) {
+function useFocusTimers(activeTodo?: TodoItem) {
   const { data, theme, change } = useStore()
   const sessions = useRef(new Map<string, FocusSession>()).current
   const [wake, refresh] = useReducer(value => value + 1, 0)
+  const activeId = activeTodo?.status === 'pending' ? activeTodo.id : undefined
+  const estimate = activeTodo?.estimateMinutes
+  useLayoutEffect(() => {
+    if (!activeId || sessions.has(activeId)) return
+    const minutes = clampCustomFocusMinutes(estimate ?? '') ?? undefined
+    sessions.set(activeId, { timer: newTimer(minutes), checkpointMs: 0, unloggedMs: 0 })
+    refresh()
+  }, [activeId, estimate, sessions])
   const flush = useCallback(async (id: string, now: number) => {
     const session = sessions.get(id)
     if (!session) return true
@@ -43,9 +51,9 @@ function useFocusTimers(activeId: string) {
     return ok
   }, [sessions, change])
 
-  const edit = useCallback((id: string, update: TimerEdit, now = Date.now()) => {
-    const session = sessions.get(id) ?? { timer: newTimer(), checkpointMs: 0, unloggedMs: 0 }
-    sessions.set(id, session)
+  const edit = useCallback(async (id: string, update: TimerEdit, now = Date.now()) => {
+    const session = sessions.get(id)
+    if (!session) return true
     const saved = flush(id, now)
     session.timer = update(session.timer, now)
     session.checkpointMs = readTimer(session.timer, now).elapsed
@@ -89,7 +97,7 @@ function useFocusTimers(activeId: string) {
     const todo = data.todos.find(item => item.id === id && item.status === 'pending')
     if (todo) running = { todo, timer }
   }
-  return { session: sessions.get(activeId), running, edit }
+  return { session: activeId ? sessions.get(activeId) : undefined, running, edit }
 }
 
 function useTimerClock(timer: FocusTimer) {
@@ -124,8 +132,8 @@ function LiveFocus({ todo, timer, showPill, open, pause }: {
   </div>, canvas)
 }
 
-function TimerControls({ session, logged, save }: { session?: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
-  const timer = session?.timer ?? newTimer()
+function TimerControls({ session, logged, save }: { session: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
+  const { timer } = session
   const { theme } = useStore()
   const { seconds, fraction, finished, running, now } = useTimerClock(timer)
   const [customOpen, setCustomOpen] = useState(false)
@@ -182,7 +190,7 @@ function TimerControls({ session, logged, save }: { session?: FocusSession; logg
       </div>
       {finished && <p role="status" className="focus-finished">本轮专注已完成</p>}
       {logged > 0 && <span className="pill" data-testid="focus-logged-badge">
-        本项已专注 {formatFocusDuration(logged + Math.floor((session ? unloggedTime(session, now) : 0) / 1000))}
+        本项已专注 {formatFocusDuration(logged + Math.floor(unloggedTime(session, now) / 1000))}
       </span>}
     </div>
   </section>
@@ -226,8 +234,8 @@ function Checklist({ todo }: { todo: TodoItem }) {
 
 export default function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
   const { data, theme, change, saving, error } = useStore()
-  const { session, running, edit } = useFocusTimers(id)
   const todo = id ? data.todos.find(item => item.id === id) : undefined
+  const { session, running, edit } = useFocusTimers(todo)
   const available = todo?.status === 'pending' || todo?.status === 'completed'
   useEffect(() => { if (id && !available) close() }, [id, available, close])
   const live = running && <LiveFocus {...running} showPill={!id} open={() => next(running.todo.id)}
@@ -272,7 +280,7 @@ export default function FocusModal({ id, next, close }: { id: string; next: (id:
       </header>
       <div className="focus-work">
         <Checklist todo={todo} />
-        <TimerControls session={session} logged={todo.focusSeconds ?? 0} save={update => void edit(id, update)} />
+        {session && <TimerControls session={session} logged={todo.focusSeconds ?? 0} save={update => void edit(id, update)} />}
       </div>
       {error && <p role="alert">{error}</p>}
       <footer><button className="primary focus-primary" data-testid="focus-complete-btn" disabled={saving}

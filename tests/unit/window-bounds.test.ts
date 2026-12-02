@@ -37,6 +37,6 @@ it.each([
   [4, 1, 2, '日清 · 今日 1/4 已完成（剩 2 项）'],
   [1, 0, 0, '日清 · 今日 0/1 已完成（剩 0 项）'],
 ] as const)('formats tray progress for %i tasks and %i completed', (total, completed, pending, expected) => {
-  expect(formatTrayTooltip({ total, completed, pending, carriedOver: 0, dropped: 0, completionRate: 0, focusSeconds: 0 }))
+  expect(formatTrayTooltip({ total, completed, pending, carriedOver: 0, dropped: 0, completionRate: 0, focusSeconds: 0, pendingEstimateMinutes: 0 }))
     .toBe(expected)
 })

@@ -19,7 +19,7 @@ import {
   GripVertical,
 } from 'lucide-react'
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
-import { formatFocusDuration, getAllTags } from '../shared/reports'
+import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
 import { extractSafeLinks } from '../shared/links'
 import { normalizeTagInput } from '../shared/parser'
 import type { TodoItem } from '../shared/types'
@@ -65,6 +65,22 @@ function DetailTagsEditor({ todo }: { todo: TodoItem }) {
         onClick={() => editTag(tag, 'add')}>+ #{tag}</button>)}
     </div>}
   </section>
+}
+
+const estimatePresets = [15, 30, 60, 120]
+
+function DetailEstimate({ minutes, set }: { minutes?: number; set: (minutes: number | null) => void }) {
+  return <div className="detail-chips detail-estimate" role="group" aria-label="耗时" data-testid="detail-estimate-row">
+    <span className="eyebrow">耗时</span>
+    {estimatePresets.map(value => <button key={value} data-testid={'detail-estimate-' + value}
+      aria-pressed={minutes === value} onClick={() => set(minutes === value ? null : value)}>
+      {formatEstimateDuration(value)}
+    </button>)}
+    {minutes && !estimatePresets.includes(minutes) && <button aria-pressed="true"
+      aria-label={'清除预计耗时 ' + formatEstimateDuration(minutes)} onClick={() => set(null)}>
+      {formatEstimateDuration(minutes)} ×
+    </button>}
+  </div>
 }
 
 function DetailReschedule({ todo, today, reschedule }: { todo: TodoItem; today: string; reschedule: Reschedule }) {
@@ -324,6 +340,7 @@ export const TodoRow = memo(function TodoRow({
                 {completedSubs}/{todo.subtasks.length}
               </span>
             )}
+            {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
             {!!todo.focusSeconds && <span className="subbadge" data-testid="todo-focus-pill" aria-label={'专注 ' + formatFocusDuration(todo.focusSeconds)}>
               <Timer size={12} aria-hidden="true" />{formatFocusDuration(todo.focusSeconds)}
             </span>}
@@ -419,6 +436,7 @@ export const TodoRow = memo(function TodoRow({
         <div className="details">
           <DetailTagsEditor todo={todo} />
           {active && <DetailReschedule {...{ todo, today, reschedule }} />}
+          <DetailEstimate minutes={todo.estimateMinutes} set={estimateMinutes => void change({ type: 'edit', id, patch: { estimateMinutes } })} />
           <div className="subtask-heading">
             <div className="eyebrow">子任务 {todo.subtasks.length > 0 && `${completedSubs}/${todo.subtasks.length}`}</div>
             {completedSubs > 0 && todo.subtasks.length >= 2 && (

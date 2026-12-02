@@ -30,9 +30,12 @@ export interface TodoItem {
   carriedToId?: string;
   carryOverCount: number;
   focusSeconds?: number;
+  estimateMinutes?: number;
   dropReason?: string;
   templateId?: string;
 }
+
+export type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>> & { estimateMinutes?: number | null };
 
 export interface TrashedTodo {
   item: TodoItem;
@@ -108,6 +111,7 @@ export interface AppData {
 }
 
 export interface ParsedQuickInput {
+  estimateMinutes?: number;
   title: string;
   tags: string[];
   priority: TodoPriority;
@@ -115,11 +119,12 @@ export interface ParsedQuickInput {
   dateLabel?: string;
 }
 
-export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags'> & {
+export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags' | 'estimateMinutes'> & {
   completed?: boolean;
 };
 
 export interface DayStats {
+  pendingEstimateMinutes: number;
   focusSeconds: number;
   total: number;
   pending: number;

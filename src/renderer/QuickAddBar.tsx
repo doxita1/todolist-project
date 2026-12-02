@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useRef, type ClipboardEvent } from 'react'
-import { Plus, Star, CornerDownLeft, CalendarDays, X } from 'lucide-react'
+import { Plus, Star, CornerDownLeft, CalendarDays, Clock, X } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
 import { getFrequentTags } from '../shared/domain'
+import { formatEstimateDuration } from '../shared/reports'
 import type { BatchAddItem, DateKey } from '../shared/types'
 import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, toggleTagInQuickInput, type ParsedBulkLine } from '../shared/parser'
 import { PasteSplitBanner } from './PasteSplitBanner'
@@ -103,7 +104,7 @@ export function QuickAddBar({
     const items = paste.lines.map((line): BatchAddItem => {
       const target = line.date ?? date
       return { title: line.title, tags: line.tags, priority: line.priority, completed: line.completed,
-        bucket: target === null ? 'inbox' : 'day', date: target }
+        estimateMinutes: line.estimateMinutes, bucket: target === null ? 'inbox' : 'day', date: target }
     })
     try {
       if (await change({ type: 'batch-add', items })) {
@@ -200,7 +201,7 @@ export function QuickAddBar({
             ))}
           </div>
         )}
-        {!paste && (parsed.date || high || parsed.tags.length > 0) && (
+        {!paste && (parsed.date || parsed.estimateMinutes || high || parsed.tags.length > 0) && (
           <div className="preview">
             {parsed.date && (
               <button type="button" className="date-pill" data-testid="parsed-date-pill"
@@ -209,6 +210,9 @@ export function QuickAddBar({
                 <CalendarDays size={13} />{parsed.dateLabel}<X size={13} />
               </button>
             )}
+            {parsed.estimateMinutes && <span data-testid="parsed-estimate-pill">
+              <Clock size={12} />预计 {formatEstimateDuration(parsed.estimateMinutes)}
+            </span>}
             {parsed.tags.map((tag) => (
               <span key={tag}>#{tag}</span>
             ))}

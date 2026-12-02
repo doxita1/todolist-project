@@ -55,6 +55,31 @@ describe('parseBulkTodoLines', () => {
 });
 
 describe('parseQuickInput', () => {
+  it.each([
+    ['~15m', 15], ['~30m', 30], ['~45min', 45], ['~15分', 15], ['~45分钟', 45],
+    ['~1h', 60], ['~1.5h', 90], ['~2hr', 120], ['~1小时', 60], ['~1.5小时', 90],
+    ['~2小时', 120], ['~半小时', 30], ['~1m', 1], ['~8h', 480], ['~1.01h', 61],
+  ])('parses standalone estimate %s alongside tags, dates and priority', (token, minutes) => {
+    expect(parseQuickInput(`明天 整理 ${token} 文档 #工作 !`, '2026-12-02')).toMatchObject({
+      title: '整理 文档', estimateMinutes: minutes, date: '2026-12-03', tags: ['工作'], priority: 'high',
+    });
+  });
+
+  it.each(['~0m', '~999m', '~8.01小时', '~0.01h', '~1..5h', '约~30m', '~2hours', 'https://a.org/~1h'])(
+    'leaves invalid or embedded estimate %s intact', token => {
+      expect(parseQuickInput('整理 ' + token)).toEqual({ title: '整理 ' + token, tags: [], priority: 'normal' });
+    },
+  );
+
+  it('keeps an estimate-only title and parses each pasted task independently', () => {
+    expect(parseQuickInput('  ~30m  ')).toMatchObject({ title: '~30m', estimateMinutes: 30 });
+    expect(parseBulkTodoLines('- [x] 初稿 ~半小时\n- 校对 ~1h\n- 归档 ~0m')).toEqual([
+      { title: '初稿', estimateMinutes: 30, completed: true, tags: [], priority: 'normal' },
+      { title: '校对', estimateMinutes: 60, completed: false, tags: [], priority: 'normal' },
+      { title: '归档 ~0m', completed: false, tags: [], priority: 'normal' },
+    ]);
+  });
+
   it('extracts ordered unique Chinese and English tags with digits, hyphens and underscores', () => {
     expect(parseQuickInput('  写周报 #工作   for  #team-2 #下周_3 #工作  review ')).toEqual({
       title: '写周报 for review', tags: ['工作', 'team-2', '下周_3'], priority: 'normal',

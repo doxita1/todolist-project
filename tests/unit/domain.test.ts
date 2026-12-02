@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildMonthlySummaryReport, formatFocusDuration } from '../../src/shared/reports'
+import { buildMonthlySummaryReport, formatEstimateDuration, formatFocusDuration, getDayStatsByDate } from '../../src/shared/reports'
 import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
@@ -56,6 +56,44 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('effort estimates', () => {
+  it('preserves literal estimate text in recurring template titles', () => {
+    const data = reduceCommand(createEmptyAppData(), { type: 'template-add', rawTitle: '阅读 ~15m #习惯' }, new Map())
+    expect(data.templates[0]).toMatchObject({ title: '阅读 ~15m', tags: ['习惯'] })
+    expect(data.todos[0].title).toBe('阅读 ~15m')
+  })
+  it('persists estimates through creation, batch add, unrelated edits, duplication and carry-over', () => {
+    const { data, item } = addDay(undefined, '起草 ~45m')
+    expect(item).toMatchObject({ title: '起草', estimateMinutes: 45 })
+    const literal = addTodo(data, { rawTitle: '起草 ~45m', preserveTitle: true, bucket: 'inbox' })
+    expect(literal.item.title).toBe('起草 ~45m')
+    const edited = updateTodo(data, item.id, { estimateMinutes: 60 })
+    const renamed = updateTodo(edited, item.id, { title: '审阅' })
+    expect(duplicateTodo(renamed, item.id).item?.estimateMinutes).toBe(60)
+    expect(carryOverTodoToDate(renamed, item.id, tomorrow).carriedItem?.estimateMinutes).toBe(60)
+    expect(batchAddTodos(data, [{ ...item, estimateMinutes: 20.7 }]).addedItems[0].estimateMinutes).toBe(21)
+    for (const estimateMinutes of [null, undefined]) {
+      expect(updateTodo(renamed, item.id, { estimateMinutes }).todos[0]).not.toHaveProperty('estimateMinutes')
+    }
+    expect(item.estimateMinutes).toBe(45)
+  })
+
+  it('counts only pending estimates on each day and formats workloads longer than eight hours', () => {
+    const data = validateAndNormalizeAppData({ todos: [
+      ...['pending', 'completed', 'carried_over', 'dropped'].map(status => ({ title: status, date: day, status, estimateMinutes: 480 })),
+      { title: '校对', date: day, estimateMinutes: 60 }, { title: '未估时', date: day },
+      { title: '明天', date: tomorrow, estimateMinutes: 15 }, { title: '待定', estimateMinutes: 90 },
+    ] })
+    const days = getDayStatsByDate(data.todos)
+    for (const [date, minutes] of [[day, 540], [tomorrow, 15]] as const) {
+      expect(days.get(date)?.pendingEstimateMinutes).toBe(minutes)
+      expect(getDayStats(data, date).pendingEstimateMinutes).toBe(minutes)
+    }
+    expect(getDayStats(data, afterTomorrow).pendingEstimateMinutes).toBe(0)
+    expect([15, 60, 90, 540].map(formatEstimateDuration)).toEqual(['15分', '1小时', '1小时30分', '9小时'])
+  })
+})
 
 describe('subtask list changes', () => {
   const { data, item } = addDay()
@@ -667,7 +705,7 @@ describe('reports, calendar and search', () => {
   }))
 
   it('counts every disposition and keeps the monthly calendar inside the requested month', () => {
-    const stats = { total: 4, completed: 1, pending: 1, carriedOver: 1, dropped: 1, completionRate: 25, focusSeconds: 0 }
+    const stats = { total: 4, completed: 1, pending: 1, carriedOver: 1, dropped: 1, completionRate: 25, focusSeconds: 0, pendingEstimateMinutes: 0 }
     expect(getDayStats(data, date)).toEqual(stats)
     const indicators = getMonthCalendarIndicators(data, 2025, 12)
     expect(Object.keys(indicators)).toHaveLength(31)
@@ -700,7 +738,7 @@ describe('reports, calendar and search', () => {
     expect(week.start).toBe('2025-12-29')
     expect(week.end).toBe(sunday)
     expect(week.dates).toHaveLength(7)
-    expect(week.stats).toEqual({ total: 6, pending: 2, completed: 2, carriedOver: 1, dropped: 1, completionRate: 33, focusSeconds: 0 })
+    expect(week.stats).toEqual({ total: 6, pending: 2, completed: 2, carriedOver: 1, dropped: 1, completionRate: 33, focusSeconds: 0, pendingEstimateMinutes: 0 })
     expect(week.completedItems.map(todo => todo.id)).toEqual(['monday', 'done'])
     expect(week.pendingItems.map(todo => todo.id)).toEqual(['open', 'sunday'])
     expect(week.carriedOverItems.map(todo => todo.id)).toEqual(['carried'])

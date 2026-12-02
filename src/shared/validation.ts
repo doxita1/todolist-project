@@ -62,6 +62,10 @@ function normalizeEntries<T>(
   });
 }
 
+export function normalizeEstimateMinutes(value: unknown): number | undefined {
+  return typeof value === 'number' && value >= 1 && value <= 480 ? Math.round(value) : undefined;
+}
+
 function normalizeTodo(row: Fields, id: string, title: string, index: number): TodoItem {
   const date = row.bucket !== 'inbox' && typeof row.date === 'string' && isValidDateKey(row.date)
     ? row.date : null;
@@ -86,6 +90,8 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
       && row.carryOverCount >= 0 ? row.carryOverCount : 0,
   };
   if (typeof row.note === 'string') todo.note = row.note;
+  const estimate = normalizeEstimateMinutes(row.estimateMinutes);
+  if (estimate !== undefined) todo.estimateMinutes = estimate;
   if (typeof row.focusSeconds === 'number' && Number.isSafeInteger(row.focusSeconds) && row.focusSeconds > 0) {
     todo.focusSeconds = row.focusSeconds;
   }

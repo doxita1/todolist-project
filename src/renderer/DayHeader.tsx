@@ -1,4 +1,5 @@
-import { BookOpen, CalendarDays, Sunrise } from 'lucide-react'
+import { BookOpen, CalendarDays, Clock, Sunrise } from 'lucide-react'
+import { formatEstimateDuration } from '../shared/reports'
 import { formatChineseDateLabel } from '../shared/date'
 import type { DayStats } from '../shared/types'
 import { useStore } from './store'
@@ -103,6 +104,11 @@ export function DayHeader({
               title="切换重要事项筛选" onClick={toggleImportant}>
               {priorityDone === priorityTotal ? '★ 重点已清' : '重点'} {priorityDone}/{priorityTotal}
             </button>
+          )}
+          {stats.pendingEstimateMinutes > 0 && (
+            <span className="day-estimate-pill" data-testid="day-estimate-pill" title="今日待完成任务的预计总耗时">
+              <Clock size={12} />预计剩 {formatEstimateDuration(stats.pendingEstimateMinutes)}
+            </span>
           )}
         </div>
         <div className="day-tools">

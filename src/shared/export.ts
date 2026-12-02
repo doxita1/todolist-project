@@ -22,7 +22,7 @@ function datedTodos(data: AppData): Map<DateKey, TodoItem[]> {
 export function buildTodosCsv(data: AppData): string {
   const days = datedTodos(data)
   const ordered = [...days.keys()].sort().flatMap(date => days.get(date)!).concat(getInboxTodos(data))
-  const lines = ['日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注']
+  const lines = ['日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟']
   for (const todo of ordered) {
     lines.push([
       todo.date ?? '', todo.bucket === 'inbox' ? '待定池' : '日程', todo.title,
@@ -30,7 +30,7 @@ export function buildTodosCsv(data: AppData): string {
       todo.focusSeconds ? String(Math.round((todo.focusSeconds / 60) * 10) / 10) : '',
       String(todo.carryOverCount), todo.completedAt ?? '',
       todo.subtasks.length ? `${todo.subtasks.filter(sub => sub.completed).length}/${todo.subtasks.length}` : '',
-      todo.note ?? '',
+      todo.note ?? '', String(todo.estimateMinutes ?? ''),
     ].map(csvCell).join(','))
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n'

@@ -44,6 +44,58 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 32 Android estimates, Focus and Upcoming fit at 390px in all themes', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const input = id('quick-add-input')
+  await input.fill('校对演出曲目 ~30m #音乐 !')
+  await expect(id('parsed-estimate-pill')).toHaveText('预计 30分')
+  await id('quick-add-submit').tap()
+  await expect(id('day-estimate-pill')).toHaveText('预计剩 30分')
+  await id('mobile-nav-upcoming').tap()
+  await input.fill('排练 ~1.5h #音乐')
+  await id('quick-add-submit').tap()
+  await expect(id('upcoming-todo-row').getByTestId('todo-estimate-badge')).toHaveText('~1小时30分')
+  const chips = id('detail-estimate-row')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(input).toHaveAttribute('placeholder', '安排未来待办，支持「周五」「下周一」…')
+    expect(await input.evaluate(el => {
+      const field = el as HTMLInputElement
+      const style = getComputedStyle(field)
+      const ctx = document.createElement('canvas').getContext('2d')!
+      const placeholder = getComputedStyle(field, '::placeholder')
+      ctx.font = `${placeholder.fontWeight} ${placeholder.fontSize} ${placeholder.fontFamily}`
+      ctx.letterSpacing = placeholder.letterSpacing
+      return ctx.measureText(field.placeholder).width <= field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    })).toBe(true)
+    await expectFitsPhone(page.locator('html'))
+    await id('mobile-nav-today').tap()
+    await id('todo-expand-btn').tap()
+    await expect(id('detail-estimate-30')).toHaveAttribute('aria-pressed', 'true')
+    await expect(chips.getByRole('button')).toHaveText(['15分', '30分', '1小时', '2小时'])
+    for (const region of [page.locator('html'), page.locator('.metrics'), chips]) await expectFitsPhone(region)
+    expect(await chips.getByRole('button').evaluateAll(nodes => nodes.every(el =>
+      el.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top))).toBe(true)
+    if (theme !== 'miku-dark') await id('mobile-nav-upcoming').tap()
+  }
+  await expect(id('day-estimate-pill')).toHaveText('预计剩 30分')
+  await expectFitsPhone(id('day-estimate-pill'))
+  await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter32-android-estimates-miku-dark.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  await id('todo-focus-btn').tap()
+  await expect(id('focus-timer-display')).toHaveText('30:00')
+  await id('focus-timer-toggle').tap()
+  await expect(id('focus-timer-display')).toHaveText(/^(30:00|29:\d\d)$/)
+  await id('focus-modal').getByRole('button', { name: '关闭' }).tap()
+  await id('detail-estimate-15').tap()
+  await expect(id('day-estimate-pill')).toHaveText('预计剩 15分')
+  await id('todo-focus-btn').tap()
+  await expect(id('focus-timer-display')).toHaveText(/^(30:00|29:\d\d)$/)
+})
+
 test('Iteration 31 Android Upcoming fits five tabs across themes and schedules by touch', async ({ page }) => {
   const today = getTodayKey(), tomorrow = addDays(today, 1), third = addDays(today, 3)
   await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), upcomingSchedule(today))

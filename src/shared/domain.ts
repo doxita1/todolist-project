@@ -1,9 +1,9 @@
 import { DAY_MS, getTodayKey, isValidDateKey, mondayOffset } from './date'
-import { normalizeTemplateSchedule } from './validation'
+import { normalizeEstimateMinutes, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
-  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
+  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
@@ -148,6 +148,7 @@ interface AddTodoInput {
   referenceDate?: DateKey
   ignoreDateParse?: boolean
   preserveTitle?: boolean
+  estimateMinutes?: number
   bucket: TodoBucket
   date?: DateKey | null
   priority?: TodoPriority
@@ -167,12 +168,14 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
     bucket, date, title: input.preserveTitle ? input.rawTitle : parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
     priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
     note: input.note,
+    estimateMinutes: input.estimateMinutes ?? parsed.estimateMinutes,
   }, nextOrder(data, bucket, date), now.toISOString())
   return { data: { ...data, todos: [...data.todos, item] }, item }
 }
 
 function createTodo(input: BatchAddItem & { note?: string }, order: number, stamp: string): TodoItem {
   const { bucket, date } = input
+  const estimateMinutes = normalizeEstimateMinutes(input.estimateMinutes)
   if (bucket === 'day') requireDate(date)
   return {
     id: createId('todo'),
@@ -180,6 +183,7 @@ function createTodo(input: BatchAddItem & { note?: string }, order: number, stam
     date,
     title: requireTitle(input.title),
     ...(input.note !== undefined && { note: input.note }),
+    ...(estimateMinutes !== undefined && { estimateMinutes }),
     tags: cleanTags(input.tags),
     priority: input.priority,
     subtasks: [],
@@ -214,8 +218,8 @@ export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Da
 export function duplicateTodo(data: AppData, id: string, now = new Date()): { data: AppData; item: TodoItem | null } {
   const source = data.todos.find(todo => todo.id === id)
   if (!source) return { data, item: null }
-  const { bucket, date, title, note, tags, priority } = source
-  const item = createTodo({ bucket, date, title, note, tags, priority }, nextOrder(data, bucket, date), now.toISOString())
+  const { bucket, date, title, note, tags, priority, estimateMinutes } = source
+  const item = createTodo({ bucket, date, title, note, tags, priority, estimateMinutes }, nextOrder(data, bucket, date), now.toISOString())
   item.subtasks = source.subtasks.map(sub => ({ id: createId('sub'), title: sub.title, completed: false }))
   return { data: { ...data, todos: [...data.todos, item] }, item }
 }
@@ -242,8 +246,6 @@ export function toggleTodoComplete(data: AppData, id: string, now = new Date()):
   })
 }
 
-type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>>
-
 export function addFocusSeconds(data: AppData, id: string, deltaSeconds: number, now = new Date()): AppData {
   const delta = Math.round(deltaSeconds)
   if (!Number.isFinite(delta) || delta <= 0) return data
@@ -254,14 +256,19 @@ export function addFocusSeconds(data: AppData, id: string, deltaSeconds: number,
 }
 
 export function updateTodo(data: AppData, id: string, patch: TodoPatch, now = new Date()): AppData {
-  return changeTodo(data, id, todo => ({
-    ...todo,
-    ...(patch.title !== undefined && { title: requireTitle(patch.title) }),
-    ...(patch.note !== undefined && { note: patch.note }),
-    ...(patch.priority !== undefined && { priority: patch.priority }),
-    ...(patch.tags !== undefined && { tags: cleanTags(patch.tags) }),
-    updatedAt: now.toISOString(),
-  }))
+  return changeTodo(data, id, todo => {
+    const updated = { ...todo, updatedAt: now.toISOString() }
+    if (patch.title !== undefined) updated.title = requireTitle(patch.title)
+    if (patch.note !== undefined) updated.note = patch.note
+    if (patch.priority !== undefined) updated.priority = patch.priority
+    if (patch.tags !== undefined) updated.tags = cleanTags(patch.tags)
+    if ('estimateMinutes' in patch) {
+      const estimate = normalizeEstimateMinutes(patch.estimateMinutes)
+      if (estimate === undefined) delete updated.estimateMinutes
+      else updated.estimateMinutes = estimate
+    }
+    return updated
+  })
 }
 
 export function deleteTodo(data: AppData, id: string, now = new Date()): AppData {
@@ -443,6 +450,7 @@ function makeCarryPair(source: TodoItem, targetDate: DateKey, order: number, sta
   const carriedItem: TodoItem = {
     id: createId('todo'), bucket: 'day', date: targetDate, title: source.title,
     ...(source.note !== undefined && { note: source.note }),
+    ...(source.estimateMinutes !== undefined && { estimateMinutes: source.estimateMinutes }),
     tags: [...source.tags],
     subtasks: source.subtasks.map(subtask => ({ ...subtask, id: createId('sub') })),
     priority: source.priority, status: 'pending', order, createdAt: stamp, updatedAt: stamp,

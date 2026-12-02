@@ -997,6 +997,8 @@ mark {
 .tag-suggestions button { border-color: transparent; background: var(--side); }
 .detail-reschedule { padding-block: 6px 10px; border-bottom: 1px solid var(--line); }
 .detail-reschedule .eyebrow { margin-right: 3px; }
+.detail-estimate button { padding-inline: 7px; white-space: nowrap; }
+.detail-estimate button[aria-pressed='true'] { border-color: var(--blue); color: var(--blue); background: var(--tint); }
 .details .row-date-picker { align-items: center; cursor: pointer; }
 .detail-chips button:hover, .details .row-date-picker:hover { color: var(--blue); background: var(--tint); }
 .schedule-badge { padding: 1px 7px; font-size: 11px; }

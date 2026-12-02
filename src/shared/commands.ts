@@ -238,7 +238,7 @@ function applyEdit(data: AppData, command: Command): AppData {
     case 'summary-upsert':
       return domain.upsertDailySummary(data, command.date, command)
     case 'template-add': {
-      const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true })
+      const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true, ignoreEstimateParse: true })
       return todayTemplates(
         domain.addDailyTemplate(data, {
           ...parsed,

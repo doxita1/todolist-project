@@ -1,5 +1,6 @@
 import { addDays, getTodayKey, isValidDateKey, mondayOffset } from './date';
 import type { DateKey, ParsedQuickInput } from './types';
+import { normalizeEstimateMinutes } from './validation';
 
 const offsets = new Map([
   ['今天', 0], ['今日', 0], ['明天', 1], ['明日', 1], ['后天', 2], ['大后天', 3],
@@ -57,6 +58,14 @@ function parseDateToken(token: string, reference: DateKey): DateKey | undefined 
   return isValidDateKey(candidate) ? candidate : undefined;
 }
 
+function parseEstimateToken(token: string): number | undefined {
+  if (token === '~半小时') return 30;
+  const minutes = /^~(\d+)(?:m|min|分|分钟)$/iu.exec(token);
+  if (minutes) return normalizeEstimateMinutes(Number(minutes[1]));
+  const hours = /^~(\d+(?:\.\d+)?)(?:h|hr|小时)$/iu.exec(token);
+  return hours ? normalizeEstimateMinutes(Number(hours[1]) * 60) : undefined;
+}
+
 function formatDateToken(token: string, date: DateKey): string {
   return token === date || token === date.slice(5) ? token : token + ' · ' + date.slice(5);
 }
@@ -68,8 +77,13 @@ export function parseSearchDateJump(query: string, referenceDate: DateKey): { da
   return date ? { date, label: formatDateToken(token, date) } : null;
 }
 
+interface QuickParseOptions {
+  ignoreDateParse?: boolean;
+  ignoreEstimateParse?: boolean;
+}
+
 export function parseQuickDraft(
-  raw: string, referenceDate: DateKey, { ignoreDateParse = false } = {},
+  raw: string, referenceDate: DateKey, { ignoreDateParse, ignoreEstimateParse }: QuickParseOptions = {},
 ): { parsed: ParsedQuickInput; dateToken?: string } {
   const tags = new Set<string>();
   const words: string[] = [];
@@ -77,6 +91,7 @@ export function parseQuickDraft(
   let date: DateKey | undefined;
   let dateLabel: string | undefined;
   let dateToken: string | undefined;
+  let estimateMinutes: number | undefined;
 
   for (const token of raw.trim().split(/\s+/u)) {
     if (/^[!！](?:重要|高)?$/u.test(token)) {
@@ -87,6 +102,10 @@ export function parseQuickDraft(
     if (urlToken.test(token)) {
       words.push(token);
       continue;
+    }
+    if (!ignoreEstimateParse && estimateMinutes === undefined && token.startsWith('~')) {
+      estimateMinutes = parseEstimateToken(token);
+      if (estimateMinutes !== undefined) continue;
     }
     if (!ignoreDateParse && !date) {
       date = parseDateToken(token, referenceDate);
@@ -106,12 +125,13 @@ export function parseQuickDraft(
   const title = words.join(' ').replace(/\s+/gu, ' ').trim();
   return {
     dateToken,
-    parsed: { title: title || raw.trim(), tags: [...tags], priority, ...(title && date && { date, dateLabel }) },
+    parsed: { title: title || raw.trim(), tags: [...tags], priority, ...(title && date && { date, dateLabel }),
+      ...(estimateMinutes !== undefined && { estimateMinutes }) },
   };
 }
 
 export function parseQuickInput(
-  raw: string, referenceDate: DateKey = getTodayKey(), options: { ignoreDateParse?: boolean } = {},
+  raw: string, referenceDate: DateKey = getTodayKey(), options: QuickParseOptions = {},
 ): ParsedQuickInput {
   return parseQuickDraft(raw, referenceDate, options).parsed;
 }

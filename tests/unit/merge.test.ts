@@ -25,6 +25,15 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it('takes the latest estimate, including a clear, independently of recorded focus time', () => {
+    const older = { ...createEmptyAppData(), todos: [todo('id', { estimateMinutes: 15, focusSeconds: 30 })] }
+    for (const patch of [{ estimateMinutes: 45 }, {}]) {
+      const newer = { ...createEmptyAppData(), todos: [todo('id', { updatedAt: recent, ...patch })] }
+      for (const [a, b] of [[older, newer], [newer, older]]) {
+        expect(mergeAppData(a, b).data.todos[0]).toEqual({ ...newer.todos[0], focusSeconds: 30 })
+      }
+    }
+  })
   it('keeps the larger focus total independently of the edit timestamp', () => {
     for (const [pc, phone] of [[60, 15], [15, 60], [45, undefined], [undefined, 45]] as const) {
       const local = { ...createEmptyAppData(), todos: [todo('id', { focusSeconds: pc })] }
