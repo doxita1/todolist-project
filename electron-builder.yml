@@ -5,10 +5,12 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
-  - assets/*.png
+  - assets/**/*
+asarUnpack:
+  - assets/**
 npmRebuild: false
 win:
-  icon: assets/icon.png
+  icon: assets/icon.ico
   target:
     - dir
     - portable

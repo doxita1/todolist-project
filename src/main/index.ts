@@ -20,7 +20,9 @@ import { CommandHistory, todayTemplates } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
 import type { AppData } from '../shared/types'
 
-const assets = join(__dirname, '../assets')
+const assets = app.isPackaged
+  ? join(process.resourcesPath, 'app.asar.unpacked', 'assets')
+  : join(__dirname, '../assets')
 const entry =
   !app.isPackaged && process.env.VITE_DEV_SERVER_URL
     ? new URL(process.env.VITE_DEV_SERVER_URL)

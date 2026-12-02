@@ -8,10 +8,12 @@ import { checkOfflineMerge } from './merge-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
-  if (path !== '/' && !/^\/assets\/[\w.-]+$/.test(path)) { response.writeHead(404).end(); return }
+  if (!['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'].includes(path) &&
+    !/^\/assets\/[\w.-]+$/.test(path)) { response.writeHead(404).end(); return }
   try {
     const file = await readFile(join('dist', path === '/' ? 'index.html' : path.slice(1)))
-    const mime = path === '/' ? 'text/html' : path.endsWith('.css') ? 'text/css' : 'text/javascript'
+    const mime = path === '/' || path === '/index.html' ? 'text/html' : path.endsWith('.css') ? 'text/css' :
+      path.endsWith('.webmanifest') ? 'application/manifest+json' : path.endsWith('.png') ? 'image/png' : 'text/javascript'
     response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(file)
   } catch { response.writeHead(404).end() }
 })
@@ -352,9 +354,13 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await page.reload(); await expect(first.getByTestId('todo-checkbox')).toBeChecked()
   await first.getByTestId('todo-expand-btn').tap(); await expect(first.getByTestId('subtask-checkbox')).toBeChecked()
   await first.getByTestId('todo-expand-btn').tap(); await expect(id('mobile-nav-today')).toContainText('1/3')
+  const themeColor = page.locator('meta[name="theme-color"]')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light'); await capture(page, 'today-light')
+  await expect(themeColor).toHaveAttribute('content', '#FAF9F5')
   await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(themeColor).toHaveAttribute('content', '#141619')
   await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await expect(themeColor).toHaveAttribute('content', '#E4F7F5')
   await capture(page, 'today-miku')
   await expect(page.locator('.day-head .planner-suffix')).toBeHidden()
   const crest = await page.locator('.miku-emblem').boundingBox()
@@ -409,6 +415,7 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await page.getByRole('radio', { name: '跟随系统' }).check()
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme }); await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+    await expect(themeColor).toHaveAttribute('content', colorScheme === 'dark' ? '#141619' : '#FAF9F5')
   }
   await page.getByRole('radio',{name:'Miku 二次元'}).check()
   await button('数据备份').tap()
@@ -427,6 +434,28 @@ test('web preview switches layout at 768px; Android override survives resize', a
   await page.goto(origin); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
   await page.setViewportSize({width:768,height:844}); await expect(page.getByTestId('mobile-nav-today')).toHaveCount(0)
   await page.goto(origin+'/?platform=android'); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
+})
+
+test('web app manifest loads and Today persists edits across offline reloads', async ({ page, context }) => {
+  await page.goto(origin)
+  const session = await context.newCDPSession(page)
+  const manifest = await session.send('Page.getAppManifest')
+  expect(manifest.errors).toEqual([])
+  expect(manifest.url).toBe(origin + '/manifest.webmanifest')
+  expect(JSON.parse(manifest.data!)).toMatchObject({
+    name: '日清 · DayClear', short_name: '日清', start_url: './', display: 'standalone',
+    icons: [{ sizes: '192x192' }, { sizes: '512x512' }],
+  })
+  await session.detach()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await page.reload()
+  const input = page.getByTestId('quick-add-input')
+  await input.fill('离线整理笔记')
+  await input.press('Enter')
+  await expect(page.getByTestId('todo-title')).toHaveText('离线整理笔记')
+  await page.reload()
+  await expect(page.getByTestId('todo-title')).toHaveText('离线整理笔记')
 })
 
 test('touch quick dates retain dismissed text on Today and jump from Inbox to tomorrow', async ({ page }) => {

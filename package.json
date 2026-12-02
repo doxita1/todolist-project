@@ -2,6 +2,8 @@
   "name": "dayclear-todo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "author": "doxita1",
   "description": "日清 · 本地每日待办与复盘",
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -10,14 +12,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test:unit": "vitest run",
     "build:main": "node scripts/build-electron.mjs",
-    "build:renderer": "vite build",
+    "build:renderer": "vite build && node scripts/build-offline.mjs",
     "build": "pnpm build:main && pnpm build:renderer",
     "dev": "concurrently -k -s first \"vite --host 127.0.0.1 --port 5173 --strictPort\" \"pnpm build:main && wait-on http-get://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173/ electron .\"",
     "test:e2e": "playwright test",
     "test:e2e:desktop": "playwright test tests/e2e/app.spec.ts",
     "test:e2e:mobile": "playwright test tests/e2e/mobile.spec.ts",
     "android:sync": "pnpm build:renderer && cap sync android",
-    "build:win": "pnpm build && electron-builder --win dir portable"
+    "build:win": "pnpm build && electron-builder --win dir portable",
+    "test:win": "node scripts/smoke-win.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

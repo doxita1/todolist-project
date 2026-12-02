@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app'
+import { themeColors } from '../theme'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -81,7 +82,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
       if (!native) return
       await Promise.allSettled([
         StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }),
-        StatusBar.setBackgroundColor({ color: { light: '#FAF9F5', dark: '#141619', miku: '#EFFCFB' }[theme] }),
+        StatusBar.setBackgroundColor({ color: themeColors[theme] }),
       ])
     },
     onBack(handle) {

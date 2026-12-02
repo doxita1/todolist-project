@@ -1,4 +1,5 @@
 import { getPlatformRuntime } from './platform/runtime'
+import { themeColors } from './theme'
 import {
   createContext,
   useContext,
@@ -71,6 +72,7 @@ export function Store({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (theme) {
       document.documentElement.dataset.theme = theme
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme])
       void getPlatformRuntime().syncSystemChrome?.(theme)
     }
   }, [theme])

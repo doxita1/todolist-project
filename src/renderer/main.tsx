@@ -35,6 +35,10 @@ import { MobileBottomNav } from './MobileBottomNav'
 import { MobileCalendarSheet } from './MobileCalendarSheet'
 import { getPlatformRuntime } from './platform/runtime'
 
+if (import.meta.env.PROD && getPlatformRuntime().platform === 'web' && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('./sw.js').catch(error => console.warn('离线缓存注册失败', error))
+}
+
 function Desktop() {
   const { data, change, dayStats } = useStore(),
     [view, navigate] = useState<View>('day'),

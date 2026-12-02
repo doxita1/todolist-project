@@ -54,9 +54,34 @@ function icon(size, shape = 'rounded') {
     chunk('IEND', Buffer.alloc(0)),
   ])
 }
+function windowsIcon(sizes) {
+  // ICONDIR, followed by one 16-byte ICONDIRENTRY per embedded PNG.
+  const directory = Buffer.alloc(6 + sizes.length * 16)
+  directory.writeUInt16LE(1, 2)
+  directory.writeUInt16LE(sizes.length, 4)
+  let offset = directory.length
+  const frames = sizes.map((size, i) => {
+    const png = icon(size)
+    const entry = 6 + i * 16
+    directory[entry] = directory[entry + 1] = size === 256 ? 0 : size
+    directory.writeUInt16LE(1, entry + 4)
+    directory.writeUInt16LE(32, entry + 6)
+    directory.writeUInt32LE(png.length, entry + 8)
+    directory.writeUInt32LE(offset, entry + 12)
+    offset += png.length
+    return png
+  })
+  return Buffer.concat([directory, ...frames])
+}
+
 mkdirSync('assets', { recursive: true })
-writeFileSync('assets/icon.png', icon(512))
+mkdirSync('src/renderer/public', { recursive: true })
+const largeIcon = icon(512)
+writeFileSync('assets/icon.png', largeIcon)
 writeFileSync('assets/tray.png', icon(32))
+writeFileSync('assets/icon.ico', windowsIcon([16, 32, 48, 64, 128, 256]))
+writeFileSync('src/renderer/public/icon-192.png', icon(192))
+writeFileSync('src/renderer/public/icon-512.png', largeIcon)
 for (const [density, scale] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
   const path = `android/app/src/main/res/mipmap-${density}`
   mkdirSync(path, { recursive: true })
