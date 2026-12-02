@@ -1,6 +1,6 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Printer, Sprout, Sun, Waves } from 'lucide-react'
+import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Printer, Sprout, StickyNote, Sun, Waves } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
 import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, formatFocusDuration, MOOD_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type TodoItem } from '../shared/types'
@@ -50,6 +50,7 @@ export default function DailySummaryModal({
   const { data, change } = useStore()
   const report = buildDailyReport(data, date)
   const { stats, summary, pendingItems, carriedOverItems, droppedItems } = report
+  const scratchpad = summary?.note?.trim()
   const label = formatChineseDateLabel(date)
   const tomorrow = addDays(date, 1)
   const monday = getNextMonday(date)
@@ -323,6 +324,16 @@ export default function DailySummaryModal({
               ))}
             </div>
           )}
+          {scratchpad && <aside className="summary-scratchpad" data-testid="summary-scratchpad-callout">
+            <header><strong><StickyNote size={14} />当日便签参考</strong>
+              <button data-testid="summary-quote-note-btn" onClick={() => {
+                const existing = draft.reflection.trimEnd()
+                edit({ reflection: existing ? existing + '\n\n' + scratchpad : scratchpad })
+                reflectionInput.current?.focus()
+              }}>引用到复盘</button>
+            </header>
+            <p>{scratchpad}</p>
+          </aside>}
           <div className="notes-grid">
             <label>
               今日小结 / 未完成原因

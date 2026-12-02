@@ -6,6 +6,7 @@ import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
 import { MobileQuickAddFab } from './MobileQuickAddFab'
 import { TodoRow, type RowShortcuts } from './TodoRow'
+import type { MenuPosition } from './TaskContextMenu'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
 import type { Reschedule } from './useDateDrop'
@@ -79,15 +80,29 @@ export function TodoList({
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [closingIds, setClosingIds] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
+  const [focusedTodoId, setFocusedTodoId] = useState<string | null>(null)
+  const [menu, setMenu] = useState<(MenuPosition & { id: string }) | null>(null)
+  const openMenu = useCallback((id: string, x: number, y: number) => {
+    if (!isMobile) setFocusedTodoId(id)
+    setMenu({ id, x, y })
+  }, [isMobile])
+  const closeMenu = useCallback(() => setMenu(null), [])
   const anchor = useRef<string | null>(null)
   const bulk = selection !== null
   const selectedIds = active.filter(todo => selection?.has(todo.id)).map(todo => todo.id)
   const allSelected = active.length > 0 && selectedIds.length === active.length
+  const enterBulk = useCallback((id?: string) => {
+    anchor.current = id ?? null
+    setClosingIds(null)
+    setFocusedTodoId(null)
+    setSelection(new Set(id ? [id] : []))
+  }, [])
   function exitBulk() {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setClosingIds(selectedIds)
     setSelection(null)
   }
   useImperativeHandle(bulkExitRef, () => () => {
+    if (menu) { closeMenu(); return true }
     if (!bulk) return false
     exitBulk()
     return true
@@ -117,7 +132,9 @@ export function TodoList({
   }
   const ids = useMemo(() => [...active, ...(completed ? done : []), ...(archive ? old : [])].map(todo => todo.id),
     [active, done, old, completed, archive])
-  const [focusedTodoId, setFocusedTodoId] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    if (menu && (modalOpen || bulk || !ids.includes(menu.id))) closeMenu()
+  }, [menu, ids, bulk, modalOpen, closeMenu])
   const previousIds = useRef(ids)
   const shortcuts = useRef<RowShortcuts>(null)
   useLayoutEffect(() => {
@@ -143,7 +160,7 @@ export function TodoList({
     row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }
   useEffect(() => {
-    if (modalOpen) return
+    if (modalOpen || menu) return
     function keydown(event: KeyboardEvent) {
       if (bulk) {
         if (event.key === 'Escape' && !busy && !event.isComposing) {
@@ -178,7 +195,7 @@ export function TodoList({
     }
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
-  }, [ids, active, focusedTodoId, isMobile, modalOpen, openFocus, selection, busy])
+  }, [ids, active, focusedTodoId, isMobile, modalOpen, menu, openFocus, selection, busy])
   useEffect(() => {
     if (!highlight) return
     if (items.some(todo => todo.id === highlight.id && todo.status === 'completed')) setCompleted(true)
@@ -214,6 +231,9 @@ export function TodoList({
         key={todo.id}
         {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
           change, theme, completionSound, priorityFirst, reschedule }}
+        menuPosition={menu?.id === todo.id ? menu : null}
+        {...{ openMenu, closeMenu }}
+        enterBulk={active.length >= 2 ? enterBulk : undefined}
         bulk={bulk}
         selected={selection?.has(todo.id) ?? false}
         toggleSelection={toggleSelection}
@@ -238,12 +258,8 @@ export function TodoList({
             setSelection(new Set(allSelected ? [] : active.map(todo => todo.id)))
           }}>{allSelected ? '取消全选' : '全选'}</button>
           <button data-testid="btn-bulk-exit" disabled={busy} onClick={exitBulk}>退出</button>
-        </div> : active.length >= 2 && <button className="bulk-entry" data-testid="btn-bulk-mode" onClick={() => {
-          anchor.current = null
-          setClosingIds(null)
-          setFocusedTodoId(null)
-          setSelection(new Set())
-        }}><ListChecks size={13} />批量整理</button>}
+        </div> : active.length >= 2 && <button className="bulk-entry" data-testid="btn-bulk-mode"
+          onClick={() => enterBulk()}><ListChecks size={13} />批量整理</button>}
       </div>
       {rows(active)}
       {noMatches ? (

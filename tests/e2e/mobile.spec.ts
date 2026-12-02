@@ -44,6 +44,72 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 35 Android long-press sheet fits every theme and selects the held task', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理排练曲目'
+  for (const text of [title + ' #音乐', '确认录音时间 #工作']) {
+    await id('quick-add-input').fill(text)
+    await id('quick-add-submit').tap()
+  }
+  const row = id('todo-row').filter({ hasText: title })
+  const face = row.getByTestId('todo-title')
+  const menu = id('task-context-menu')
+  const touch = await page.context().newCDPSession(page)
+  async function hold(target: Locator) {
+    await target.scrollIntoViewIfNeeded()
+    const box = (await target.boundingBox())!
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await page.waitForTimeout(500)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  try {
+    for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+      if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await hold(face)
+      await expect(menu.locator('header')).toHaveText(title)
+      await menu.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)).then(() => undefined))
+      await expectFitsPhone(menu)
+      await expectFitsPhone(page.locator('html'))
+      expect(await menu.getByRole('menuitem').evaluateAll(items =>
+        items.every(el => el.getBoundingClientRect().height >= 44))).toBe(true)
+      if (theme === 'miku-dark') {
+        const png = await page.screenshot({ path: '.tmp/screenshots/iter35-android-longpress-sheet-miku-dark.png', animations: 'disabled' })
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+        await id('ctx-priority').tap()
+      } else await menu.getByRole('menuitem', { name: '取消', exact: true }).tap()
+      await expect(menu).toHaveCount(0)
+    }
+    await expect(row.locator('.badges .gold')).toBeVisible()
+    await hold(face)
+    await expect(id('ctx-priority')).toHaveText('取消重要')
+    await id('ctx-enter-bulk').tap()
+    await expect(row.getByTestId('bulk-select-checkbox')).toBeChecked()
+    await expect(id('bulk-selected-count')).toHaveText('已选 1 项')
+  } finally {
+    await touch.detach()
+  }
+})
+
+test('Iteration 35 Android scratchpad quotes into the daily review', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const note = '周五带上手写谱\n' + '排练记录'.repeat(80)
+  await id('day-note-toggle').tap()
+  await id('day-note-input').fill(note)
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await id('btn-daily-summary').tap()
+  const callout = id('summary-scratchpad-callout')
+  await callout.scrollIntoViewIfNeeded()
+  await expectFitsPhone(callout)
+  expect(await callout.locator('p').evaluate(el => el.clientHeight <= 80 && el.scrollHeight > el.clientHeight)).toBe(true)
+  await id('summary-quote-note-btn').tap()
+  await expect(id('summary-reflection-input')).toBeFocused()
+  await expect(id('summary-reflection-input')).toHaveValue(note)
+})
+
 test('Iteration 34 Android template, tag search, scratchpad preview and backup stats fit all themes', async ({ page }) => {
   const initial = insightsHistory(getTodayKey())
   initial.todos = initial.todos.filter(todo => todo.tags.some(tag => ['生活', '阅读', '设计'].includes(tag)))
@@ -1346,6 +1412,8 @@ test('Android swipes reveal, cancel, complete and reschedule without interceptin
     await release()
     await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
     await drag(first, 55)
+    await page.waitForTimeout(500)
+    await expect(page.getByTestId('task-context-menu')).toHaveCount(0)
     await expect(first).toHaveAttribute('data-swipe-state', 'right')
     await release()
     await expect(first).toHaveAttribute('data-swipe-state', 'idle')
@@ -1389,6 +1457,8 @@ test('Android swipes reveal, cancel, complete and reschedule without interceptin
     await first.scrollIntoViewIfNeeded()
     const before = await scroll.evaluate(el => el.scrollTop)
     await drag(first, 15, -100)
+    await page.waitForTimeout(500)
+    await expect(page.getByTestId('task-context-menu')).toHaveCount(0)
     await expect(first).toHaveAttribute('data-swipe-state', 'idle')
     await release()
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(before)

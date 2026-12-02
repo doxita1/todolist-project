@@ -1,0 +1,96 @@
+.task-menu {
+  position: fixed;
+  z-index: 90;
+  width: min(204px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+  backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--blue) 14%, var(--line));
+  border-radius: 12px;
+  box-shadow: 0 8px 30px #10182026, 0 1px 4px #10182012;
+}
+.task-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  gap: 11px;
+  justify-content: flex-start;
+  color: inherit;
+  font-size: 13px;
+  text-align: start;
+}
+.task-menu svg { color: var(--soft); }
+.task-menu button:enabled:is(:hover, :focus-visible) {
+  outline-offset: -2px;
+  background: var(--tint);
+}
+.task-menu hr { margin: 4px 7px; border: 0; border-top: 1px solid var(--line); }
+.task-menu .task-menu-danger, .task-menu-danger svg { color: color-mix(in srgb, #c85361 75%, var(--ink)); }
+.task-sheet-dialog {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 460px);
+  max-width: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  margin: 0 auto;
+  background: transparent;
+  overflow: visible;
+}
+.task-sheet-dialog::backdrop {
+  background: #111b2447;
+  backdrop-filter: blur(3px);
+}
+.task-sheet {
+  position: relative;
+  width: 100%;
+  max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px));
+  border-radius: 20px 20px 0 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--card);
+}
+.task-sheet header {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 10px 10px 12px;
+  color: var(--soft);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.task-sheet button { min-height: 44px; font-size: 14px; }
+.task-sheet .task-sheet-cancel { justify-content: center; margin-top: 6px; background: var(--side); }
+.mobile-layout .swipe-underlay + .row { user-select: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .task-menu { animation: task-menu-enter 120ms ease-out; }
+  .task-sheet { animation: task-sheet-enter 160ms ease-out; }
+  @keyframes task-menu-enter { from { opacity: 0; } }
+  @keyframes task-sheet-enter { from { opacity: .6; transform: translateY(14px); } }
+}
+.summary-scratchpad {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--blue) 48%, var(--line));
+  background: color-mix(in srgb, var(--tint) 48%, var(--card));
+  border-radius: 5px;
+}
+.summary-scratchpad header, .summary-scratchpad strong { display: flex; align-items: center; gap: 6px; }
+.summary-scratchpad header { justify-content: space-between; flex-wrap: wrap; }
+.summary-scratchpad strong, .summary-scratchpad button { font-size: 12px; }
+.summary-scratchpad button { color: var(--blue); padding: 5px 7px; }
+.summary-scratchpad p {
+  margin: 4px 0 0;
+  line-height: 20px;
+  max-height: 80px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media print { .summary-scratchpad, .task-menu { display: none; } }

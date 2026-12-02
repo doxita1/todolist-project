@@ -1,13 +1,41 @@
-import { useLayoutEffect, useRef, type TouchEvent as ReactTouchEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 
 const threshold = 72
 
-export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void) {
+export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, onHold: (x: number, y: number) => void) {
   const row = useRef<HTMLElement>(null)
   const face = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ id: number; x: number; y: number; locked: boolean } | null>(null)
+  const hold = useRef<{ id: number; x: number; y: number; timer: number } | null>(null)
+  const held = useRef(false)
+
+  const cancelHold = useCallback(() => {
+    if (!hold.current) return
+    window.clearTimeout(hold.current.timer)
+    window.removeEventListener('blur', cancelHold)
+    hold.current = null
+  }, [])
+  function pointerDown(event: PointerEvent) {
+    cancelHold()
+    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element) ||
+      !face.current?.contains(event.target) || event.target.closest('button,a,input,textarea,select,[contenteditable]')) return
+    const { pointerId: id, clientX: x, clientY: y } = event
+    const timer = window.setTimeout(() => {
+      reset()
+      held.current = true
+      onHold(x, y)
+    }, 480)
+    hold.current = { id, x, y, timer }
+    window.addEventListener('blur', cancelHold)
+  }
+  function pointerMove(event: PointerEvent) {
+    const press = hold.current
+    if (press?.id === event.pointerId &&
+      (Math.abs(event.clientX - press.x) > 10 || Math.abs(event.clientY - press.y) > 10)) cancelHold()
+  }
 
   function reset() {
+    cancelHold()
     gesture.current = null
     if (row.current) row.current.dataset.swipeState = 'idle'
     face.current?.style.removeProperty('transform')
@@ -18,11 +46,15 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void) 
     // React's delegated touchmove is passive. Cancel only a locked horizontal
     // drag so Chromium doesn't synthesize a fling or click on release.
     element.addEventListener('touchmove', move, { passive: false })
-    return () => element.removeEventListener('touchmove', move)
+    return () => {
+      element.removeEventListener('touchmove', move)
+      reset()
+    }
   }, [enabled])
 
   function start(event: ReactTouchEvent) {
-    reset()
+    gesture.current = null
+    if (event.touches.length > 1) cancelHold()
     if (event.touches.length !== 1) return
     const touch = event.touches[0]
     gesture.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY, locked: false }
@@ -52,6 +84,8 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void) 
   function end(event: ReactTouchEvent) {
     const drag = gesture.current
     reset()
+    // Chromium can retarget a compatibility click to the newly opened sheet.
+    if (held.current && event.cancelable) event.preventDefault()
     if (!drag?.locked || event.touches.length) return
     if (event.cancelable) event.preventDefault()
     const touch = Array.from(event.changedTouches).find(point => point.identifier === drag.id)
@@ -61,9 +95,19 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void) 
   }
   return {
     row, face,
-    handlers: enabled ? {
-      onTouchStart: start, onTouchEnd: end, onTouchCancel: reset,
-      onPointerCancel: reset,
-    } : undefined,
+    handlers: {
+      onPointerDownCapture: () => { held.current = false },
+      ...(enabled && {
+        onTouchStart: start, onTouchEnd: end, onTouchCancel: reset,
+        onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: cancelHold,
+        onPointerLeave: cancelHold, onPointerCancel: reset,
+      }),
+      onClickCapture(event: MouseEvent) {
+        if (!held.current) return
+        held.current = false
+        event.preventDefault()
+        event.stopPropagation()
+      },
+    },
   }
 }

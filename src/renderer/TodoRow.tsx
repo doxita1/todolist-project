@@ -30,6 +30,8 @@ import type { Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
 import { useRowSwipe } from './useRowSwipe'
+import { isTextEntry } from './keyboard'
+import { TaskContextMenu, type MenuPosition } from './TaskContextMenu'
 
 const subtaskDragType = 'application/dayclear-subtask'
 
@@ -100,13 +102,11 @@ function DetailReschedule({ todo, today, reschedule }: { todo: TodoItem; today: 
   </div>
 }
 
-function SaveTemplateButton({ todo, notify }: { todo: TodoItem; notify: (message: string) => void }) {
-  const { data, change } = useStore()
+function SaveTemplateButton({ todo, save }: { todo: TodoItem; save: () => void }) {
+  const { data } = useStore()
   const exists = hasTemplateTitle(data, todo.title)
   return <button className="quiet-btn save-template" data-testid="todo-save-template-btn"
-    disabled={exists} aria-disabled={exists} onClick={async () => {
-      if (await change({ type: 'template-from-todo', id: todo.id })) notify('已存为每日模板，可在设置中调整周期')
-    }}>
+    disabled={exists} aria-disabled={exists} onClick={save}>
     {exists ? '已有同名模板' : <><Repeat size={13} />存为模板</>}
   </button>
 }
@@ -153,6 +153,7 @@ export const TodoRow = memo(function TodoRow({
   completionSound,
   priorityFirst,
   reschedule,
+  menuPosition, openMenu, closeMenu, enterBulk,
 }: {
   today: string
   todo: TodoItem
@@ -174,6 +175,10 @@ export const TodoRow = memo(function TodoRow({
   completionSound: boolean
   priorityFirst: boolean
   reschedule: Reschedule
+  menuPosition: MenuPosition | null
+  openMenu: (id: string, x: number, y: number) => void
+  closeMenu: () => void
+  enterBulk?: (id: string) => void
 }) {
   const [open, setOpen] = useState(false),
     [editing, setEditing] = useState(false),
@@ -230,7 +235,14 @@ export const TodoRow = memo(function TodoRow({
   async function remove() {
     if (await change({ type: 'delete', id })) removed(id)
   }
-  const canSwipe = !bulk && isMobile && !open && !editing && (done || active)
+  async function duplicate() {
+    if (await change({ type: 'duplicate', id })) notify('已复制待办')
+  }
+  async function saveTemplate() {
+    if (await change({ type: 'template-from-todo', id })) notify('已存为每日模板，可在设置中调整周期')
+  }
+  const canOpenMenu = !bulk && !editing && !editingSub && (done || active)
+  const canSwipe = isMobile && canOpenMenu && !open
   const swipe = useRowSwipe(canSwipe, right => {
     if (right) {
       // The mobile runtime already provides the completion impact.
@@ -238,6 +250,9 @@ export const TodoRow = memo(function TodoRow({
       void toggle()
     } else if (done) void remove()
     else void schedule()
+  }, (x, y) => {
+    void getPlatformRuntime().haptic?.('light')
+    openMenu(id, x, y)
   })
   useImperativeHandle(shortcuts, () => ({
     handle(key) {
@@ -255,9 +270,16 @@ export const TodoRow = memo(function TodoRow({
     },
   }))
   return (
-    <article
+    <><article
       ref={swipe.row}
       {...swipe.handlers}
+      onContextMenu={event => {
+        if (!canOpenMenu || isTextEntry(event.target)) return
+        event.preventDefault()
+        // Touch has its own movement threshold and hold timer.
+        if (isMobile && 'pointerType' in event.nativeEvent && event.nativeEvent.pointerType === 'touch') return
+        openMenu(id, event.clientX, event.clientY)
+      }}
       data-swipe-state={isMobile ? 'idle' : undefined}
       data-keyboard-focused={focused || undefined}
       data-expanded={!bulk && open}
@@ -374,9 +396,7 @@ export const TodoRow = memo(function TodoRow({
         <button title="编辑标题" onClick={edit}>
           <Pencil />
         </button>
-        {open && <button title="复制一份" data-testid="todo-duplicate-btn" onClick={async () => {
-          if (await change({ type: 'duplicate', id })) notify('已复制待办')
-        }}>
+        {open && <button title="复制一份" data-testid="todo-duplicate-btn" onClick={duplicate}>
           <Copy />
         </button>}
         <button
@@ -550,9 +570,12 @@ export const TodoRow = memo(function TodoRow({
             />
           </form>
           <DetailNote {...{ todo, change, notify }} />
-          <SaveTemplateButton todo={todo} notify={notify} />
+          <SaveTemplateButton todo={todo} save={saveTemplate} />
         </div>
       )}
     </article>
+    {menuPosition && canOpenMenu && <TaskContextMenu position={menuPosition} trigger={swipe.row.current} close={closeMenu}
+      {...{ todo, today, isMobile, toggle, openFocus, star, schedule, reschedule, duplicate, saveTemplate, enterBulk, remove }} />}
+    </>
   )
 })

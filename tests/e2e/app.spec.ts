@@ -70,6 +70,115 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 35 desktop task menu supports keyboard, bulk selection and undo', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const menu = id('task-context-menu')
+  const title = '整理排练曲目'
+  const first = rows(page, title)
+  const next = rows(page, '确认录音时间')
+  await add(page, title + ' #音乐')
+  await add(page, '确认录音时间 #工作')
+  const rightClick = () => first.getByTestId('todo-title').click({ button: 'right' })
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await rightClick()
+    await expect(id('ctx-toggle')).toBeFocused()
+    expect(await menu.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return r.left >= 12 && r.top >= 12 && r.right <= innerWidth - 12 && r.bottom <= innerHeight - 12 &&
+        el.clientWidth === el.scrollWidth && document.documentElement.scrollWidth <= innerWidth
+    })).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(first).toBeFocused()
+  }
+  await shot(page, 'iter35-desktop-context-menu-miku', false, undefined, async () => {
+    await first.locator('.row').click({ button: 'right', position: { x: 220, y: 18 } })
+    await expect(menu).toBeVisible()
+    await menu.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)).then(() => undefined))
+  })
+  // Changing the viewport dismisses the menu.
+  await expect(menu).toHaveCount(0)
+  await rightClick()
+  await page.keyboard.press('ArrowUp')
+  await expect(id('ctx-delete')).toBeFocused()
+  for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowDown')
+  await expect(id('ctx-priority')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(first.getByLabel('标记重要')).toHaveAttribute('aria-pressed', 'true')
+  await rightClick()
+  await id('ctx-enter-bulk').click()
+  await expect(first.getByTestId('bulk-select-checkbox')).toBeChecked()
+  await expect(id('bulk-selected-count')).toHaveText('已选 1 项')
+  await id('btn-bulk-exit').click()
+  await next.getByTestId('todo-title').click({ button: 'right' })
+  await id('ctx-carry-tomorrow').click()
+  await expect(next).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(next).toBeVisible()
+  await first.getByTestId('todo-expand-btn').click()
+  const note = first.getByRole('textbox', { name: '备注' })
+  await note.click({ button: 'right' })
+  await expect(menu).toHaveCount(0)
+  expect(await note.evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(true)
+})
+
+test('Iteration 35 menu follows inbox and completed status, skips disabled templates and undoes deletion', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  await id('nav-inbox').click()
+  await add(page, '归档乐谱', true)
+  const row = rows(page, '归档乐谱')
+  const open = () => row.getByTestId('todo-title').click({ button: 'right' })
+  await open()
+  await expect(id('ctx-enter-bulk')).toHaveCount(0)
+  await expect(id('ctx-carry-tomorrow')).toHaveCount(0)
+  await expect(id('ctx-move-tomorrow')).toBeVisible()
+  await id('ctx-template').click()
+  await open()
+  await expect(id('ctx-template')).toBeDisabled()
+  await expect(id('ctx-template')).toHaveText('已有同名模板')
+  await id('ctx-duplicate').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(id('ctx-delete')).toBeFocused()
+  await id('inbox-add-input').click()
+  await expect(id('task-context-menu')).toHaveCount(0)
+  await open()
+  await id('ctx-move-today').click()
+  await expect(row).toHaveCount(0)
+  await id('nav-today').click()
+  await open()
+  await page.keyboard.press('Enter')
+  await expect(row.getByTestId('todo-checkbox')).toBeChecked()
+  await open()
+  await expect(id('task-context-menu').getByRole('menuitem')).toHaveText(['恢复待办', '删除待办'])
+  await id('ctx-delete').click()
+  await expect(row).toHaveCount(0)
+  await id('toast-undo-btn').click()
+  await expect(row.getByTestId('todo-checkbox')).toBeChecked()
+})
+
+test('Iteration 35 quotes the saved scratchpad into an existing daily reflection', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const note = '曲目顺序已确认\n周五带上手写谱'
+  await id('btn-daily-summary').click()
+  await expect(id('summary-modal')).toBeVisible()
+  await expect(id('summary-scratchpad-callout')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await id('day-note-toggle').click()
+  await id('day-note-input').fill(note)
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await id('btn-daily-summary').click()
+  await expect(id('summary-scratchpad-callout')).toContainText(note)
+  const reflection = id('summary-reflection-input')
+  await reflection.fill('完成首次排练')
+  await id('summary-quote-note-btn').click()
+  await expect(reflection).toBeFocused()
+  await expect(reflection).toHaveValue('完成首次排练\n\n' + note)
+  await page.keyboard.press('Escape')
+  await id('btn-daily-summary').click()
+  await expect(reflection).toHaveValue('完成首次排练\n\n' + note)
+})
+
 test('Iteration 34 saves and undoes a linked template, opens its data folder and searches history tags', async ({ desktop: { page, app, dir } }) => {
   const id = (name: string) => page.getByTestId(name)
   const today = getTodayKey()
@@ -1291,7 +1400,7 @@ async function add(page: Page, text: string, inbox = false) {
   await input.press('Enter')
   await expect(input).toHaveValue('')
 }
-async function shot(page: Page, name: string, compact = false, notice?: string) {
+async function shot(page: Page, name: string, compact = false, notice?: string, prepare?: () => Promise<void>) {
   const folder = resolve('.tmp/screenshots')
   await mkdir(folder, { recursive: true })
   const session = await page.context().newCDPSession(page)
@@ -1311,11 +1420,12 @@ async function shot(page: Page, name: string, compact = false, notice?: string) 
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         ),
     )
+    await prepare?.()
     const { data } = await session.send('Page.captureScreenshot', {
       format: 'png',
       fromSurface: true,
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: compact ? 350 : 1160, height: compact ? 540 : 940, scale: 1 },
+      captureBeyondViewport: !prepare,
+      ...(!prepare && { clip: { x: 0, y: 0, width: compact ? 350 : 1160, height: compact ? 540 : 940, scale: 1 } }),
     })
     const png = Buffer.from(data, 'base64')
     expect(png.readUInt32BE(16)).toBe((compact ? 350 : 1160) * 2)
