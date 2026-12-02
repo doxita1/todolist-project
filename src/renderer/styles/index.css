@@ -291,6 +291,69 @@
   max-width: 76px;
   margin-top: 1px;
 }
+.completed-timeline {
+  margin-top: 10px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--green) 4%, var(--card));
+}
+.completed-timeline summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.completed-timeline summary:focus-visible { outline: 2px solid var(--blue); }
+.completed-timeline summary svg:first-child { color: var(--green); }
+.completed-timeline summary svg:last-child { margin-left: auto; color: var(--soft); }
+.completed-timeline[open] summary svg:last-child { transform: rotate(180deg); }
+.completed-timeline ol { list-style: none; margin: 0 0 11px 7px; padding-left: 14px; border-left: 1px solid var(--line); }
+.completed-timeline li { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; overflow-wrap: anywhere; }
+.completed-timeline li::before {
+  content: '';
+  position: absolute;
+  left: -17px;
+  top: .85em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.completed-timeline time { color: var(--soft); font-size: 11px; }
+.review-notes-head { justify-content: flex-start; gap: 6px 12px; }
+.review-notes-head [role='status'] { margin-left: auto; }
+.review-notes-head [role='status']:empty { display: none; }
+.mood-picker, .reflection-starters, .history-day-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mood-picker button, .reflection-starters button {
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+}
+.mood-picker button { background: var(--card); }
+.mood-picker button:hover, .reflection-starters button:hover { border-color: var(--soft); }
+.mood-picker button[aria-pressed='true'], .history-day .mood-badge {
+  background: var(--warm);
+  color: var(--ink);
+}
+.mood-picker button[aria-pressed='true'] { border-color: var(--gold); font-weight: 600; }
+.mood-picker button[aria-pressed='true'] svg { color: var(--gold); }
+[data-theme='miku'] :is(.mood-picker button[aria-pressed='true'], .history-day .mood-badge) {
+  background: linear-gradient(110deg, var(--tint) 45%, #f9e7f0);
+  border-color: var(--miku-deep);
+}
+[data-theme='miku'] .mood-picker button[aria-pressed='true'] svg { color: var(--ribbon); }
+.reflection-starters { margin-bottom: 10px; }
+.reflection-starters button { background: var(--side); }
 .quiet-btn,
 .primary {
   padding: 6px 10px;

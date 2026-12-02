@@ -1,10 +1,40 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Check, CheckCheck, ListChecks, NotebookPen } from 'lucide-react'
+import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Sprout, Sun, Waves } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
-import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown } from '../shared/reports'
+import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, MOOD_LABELS } from '../shared/reports'
+import { DAILY_MOODS, type TodoItem } from '../shared/types'
 import { Modal, ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
+
+const moodIcons = { smooth: Sun, fulfilled: Sprout, calm: Waves, tired: BatteryLow }
+const reflectionStarters = [
+  ['最大进展', '最大进展：\n'],
+  ['卡点复盘', '未完成原因：\n下一步调整：\n'],
+  ['三行日清', '今日收获：\n待改进：\n明天最先做：\n'],
+] as const
+
+function CompletedTimeline({ items }: { items: TodoItem[] }) {
+  if (!items.length) return null
+  // Legacy completions without a timestamp follow the dated entries in task order.
+  const completedTime = (todo: TodoItem) => todo.completedAt ? Date.parse(todo.completedAt) : Infinity
+  const ordered = [...items].sort((a, b) => completedTime(a) - completedTime(b))
+  return (
+    <details className="completed-timeline" data-testid="summary-completed-timeline" open={items.length <= 4}>
+      <summary data-testid="summary-completed-toggle">
+        <CheckCheck size={16} />今日已完成 ({items.length})<ChevronDown size={14} />
+      </summary>
+      <ol>
+        {ordered.map(todo => (
+          <li key={todo.id}>
+            {todo.completedAt && <time dateTime={todo.completedAt}>{formatTimeShort(todo.completedAt)}</time>}
+            <span>{todo.title}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
 
 export function DailySummaryModal({
   date,
@@ -32,7 +62,9 @@ export function DailySummaryModal({
   const [draft, setDraft] = useState(() => ({
     reflection: summary?.reflection ?? '',
     nextDayFocus: summary?.nextDayFocus ?? '',
+    mood: summary?.mood ?? null,
   }))
+  const reflectionInput = useRef<HTMLTextAreaElement>(null)
   const latest = useRef(draft)
   const saved = useRef(draft)
   const writing = useRef<Promise<boolean>>(Promise.resolve(true))
@@ -46,7 +78,10 @@ export function DailySummaryModal({
     const notes = latest.current
     writing.current = writing.current.then(async () => {
       if (notes === saved.current && !markReviewed) return true
-      const ok = await change({ type: 'summary-upsert', date, ...notes, markReviewed })
+      const ok = await change({
+        type: 'summary-upsert', date, reflection: notes.reflection, nextDayFocus: notes.nextDayFocus,
+        ...(notes.mood !== saved.current.mood && { mood: notes.mood }), markReviewed,
+      })
       if (ok) saved.current = notes
       if (latest.current === notes) setStatus(ok ? '已自动保存' : '保存失败，请重试')
       return ok
@@ -60,8 +95,8 @@ export function DailySummaryModal({
     }
   })
   useEffect(() => () => clearTimeout(timer.current), [])
-  function edit(field: keyof typeof draft, value: string) {
-    latest.current = { ...latest.current, [field]: value }
+  function edit(patch: Partial<typeof draft>) {
+    latest.current = { ...latest.current, ...patch }
     setDraft(latest.current)
     setStatus('正在编辑…')
     clearTimeout(timer.current)
@@ -126,6 +161,7 @@ export function DailySummaryModal({
               </div>
             </div>
           </div>
+          <CompletedTimeline items={report.completedItems} />
         </section>
         <section>
           <div className="section-head">
@@ -255,20 +291,43 @@ export function DailySummaryModal({
           ))}
         </section>
         <section>
-          <div className="section-head">
+          <div className="section-head review-notes-head">
             <h3>每日复盘笔记</h3>
+            <div className="mood-picker" data-testid="summary-mood-picker" role="group" aria-label="今日状态">
+              {DAILY_MOODS.map(mood => {
+                const Icon = moodIcons[mood]
+                const active = draft.mood === mood
+                return (
+                  <button key={mood} data-testid={'mood-btn-' + mood} aria-pressed={active}
+                    onClick={() => edit({ mood: active ? null : mood })}>
+                    <Icon size={14} aria-hidden="true" />{MOOD_LABELS[mood]}
+                  </button>
+                )
+              })}
+            </div>
             <span className="micro" role="status">
               {status}
             </span>
           </div>
+          {draft.reflection.trim() === '' && (
+            <div className="reflection-starters" data-testid="summary-starter-chips" role="group" aria-label="复盘开头">
+              {reflectionStarters.map(([label, template]) => (
+                <button key={label} onClick={() => {
+                  edit({ reflection: template })
+                  reflectionInput.current?.focus()
+                }}>{label}</button>
+              ))}
+            </div>
+          )}
           <div className="notes-grid">
             <label>
               今日小结 / 未完成原因
               <textarea
+                ref={reflectionInput}
                 data-testid="summary-reflection-input"
                 placeholder="记下今天的收获或阻碍…"
                 value={draft.reflection}
-                onChange={(e) => edit('reflection', e.target.value)}
+                onChange={(e) => edit({ reflection: e.target.value })}
               />
             </label>
             <label>
@@ -277,7 +336,7 @@ export function DailySummaryModal({
                 data-testid="summary-next-focus-input"
                 placeholder="明天想先做哪件事？"
                 value={draft.nextDayFocus}
-                onChange={(e) => edit('nextDayFocus', e.target.value)}
+                onChange={(e) => edit({ nextDayFocus: e.target.value })}
               />
             </label>
           </div>

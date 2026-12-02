@@ -77,6 +77,18 @@ describe('mergeAppData', () => {
     expect(mergeAppData(data, incoming).stats).toEqual(zero)
   })
 
+  it.each([
+    [recent, 'smooth', 'smooth'], [recent, undefined, 'tired'], [old, 'calm', 'tired'],
+  ] as const)('merges mood by summary time and preserves local mood on blank updates (%s, %s)', (updatedAt, mood, expected) => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.summaries[date] = summary({ mood: 'tired' })
+    incoming.summaries[date] = summary({ updatedAt, ...(mood && { mood }) })
+    const { data } = mergeAppData(local, incoming)
+    expect(data.summaries[date]?.mood).toBe(expected)
+    expect(local.summaries[date]?.mood).toBe('tired')
+    expect(mergeAppData(data, incoming).stats).toEqual(zero)
+  })
+
   it('preserves device preferences and makes every counter zero on re-import', () => {
     const local = createEmptyAppData(), incoming = createEmptyAppData()
     local.settings = { theme: 'miku', density: 'spacious', minimizeToTray: false, compactMode: true, alwaysOnTop: true,

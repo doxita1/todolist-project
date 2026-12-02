@@ -3,7 +3,7 @@ import { test as base, expect, _electron, type ElectronApplication, type Page } 
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, formatTimeShort, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
@@ -141,6 +141,52 @@ const rows = (page: Page, title: string) =>
 const change = (page: Page, command: Command) => page.evaluate((c) => window.todoApi.change(c), command)
 const snapshot = (page: Page) => page.evaluate(() => window.todoApi.read())
 const clipboard = (page: Page) => page.evaluate(() => window.todoApi.readClipboardText())
+
+test('Miku daily review remembers accomplishments, a mood and a three-line reflection', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  await id('btn-theme-miku').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  const first = '核对接口文档', second = '整理访谈摘录', pending = '校对分享提纲'
+  for (const title of [second, first, pending]) await add(page, title)
+  for (const title of [first, second]) {
+    const check = rows(page, title).getByTestId('todo-checkbox')
+    await check.click()
+    await expect(check).toBeChecked()
+  }
+  await id('btn-daily-summary').click()
+  const timeline = id('summary-completed-timeline')
+  await expect(timeline).toHaveJSProperty('open', true)
+  await expect(id('summary-completed-toggle')).toContainText('今日已完成 (2)')
+  await expect(timeline.locator('li span')).toHaveText([first, second])
+  const { data } = await snapshot(page)
+  for (const title of [first, second]) {
+    const stamp = data.todos.find(todo => todo.title === title)!.completedAt!
+    const time = timeline.locator('li').filter({ hasText: title }).locator('time')
+    await expect(time).toHaveAttribute('datetime', stamp)
+    await expect(time).toHaveText(formatTimeShort(stamp))
+  }
+  await expect(page.locator('.review-row')).toContainText(pending)
+  await id('mood-btn-fulfilled').click()
+  await expect(id('mood-btn-fulfilled')).toHaveAttribute('aria-pressed', 'true')
+  const starters = id('summary-starter-chips'), reflection = id('summary-reflection-input')
+  await starters.getByText('最大进展').click()
+  await expect(reflection).toHaveValue('最大进展：\n')
+  await reflection.fill('  ')
+  await starters.getByText('三行日清').click()
+  await expect(reflection).toHaveValue('今日收获：\n待改进：\n明天最先做：\n')
+  await expect(reflection).toBeFocused()
+  await expect(starters).toHaveCount(0)
+  await shot(page, 'iter16-desktop-review-ritual-miku')
+  await id('summary-mark-reviewed-btn').click()
+  await expect(id('summary-modal')).toHaveCount(0)
+  await id('nav-history').click()
+  const card = id('history-day').filter({ has: id('history-mood-badge') })
+  await expect(card.getByTestId('history-mood-badge')).toHaveText('充实')
+  await card.getByRole('button', { name: '打开总结' }).click()
+  await id('summary-copy-md-btn').click()
+  await expect.poll(() => clipboard(page)).toContain('今日状态：充实')
+})
+
 test('expanded details edit tags, schedule for Monday and retain density across restarts', async ({ desktop }) => {
   let page = desktop.page
   await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))

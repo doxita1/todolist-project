@@ -410,6 +410,18 @@ describe('drop, restore and daily templates', () => {
 })
 
 describe('summaries and settings', () => {
+  it('sets, changes and explicitly clears the mood while preserving notes and review time', () => {
+    const initial = upsertDailySummary(createEmptyAppData(), day, { mood: 'smooth', reflection: '完成初稿', markReviewed: true }, now)
+    expect(initial.summaries[day]?.mood).toBe('smooth')
+    const changed = upsertDailySummary(frozen(initial), day, { mood: 'calm' }, later)
+    const edited = upsertDailySummary(changed, day, { nextDayFocus: '校对' }, later)
+    expect(edited.summaries[day]?.mood).toBe('calm')
+    const cleared = upsertDailySummary(frozen(edited), day, { mood: null }, later)
+    expect(cleared.summaries[day]).toEqual({
+      date: day, reflection: '完成初稿', nextDayFocus: '校对', updatedAt: later.toISOString(), reviewedAt: now.toISOString(),
+    })
+  })
+
   it('partially updates summaries and retains the review timestamp and other dates', () => {
     const initial = upsertDailySummary(createEmptyAppData(), day, { reflection: '回顾', markReviewed: true }, now)
     expect(initial.summaries[day]).toEqual({
@@ -510,6 +522,20 @@ describe('reports, calendar and search', () => {
     expect(buildDailyMarkdownReport(empty, date)).toContain('## 今日复盘\n\n未填写')
     expect(buildWeeklySummaryReport(empty, date).markdown).toContain('完成率 0%')
     expect(getUnreviewedYesterdayPending(empty, date)).toEqual([])
+  })
+
+  it('prints the mood under the daily rate and in its own weekly reflection only when recorded', () => {
+    const tagged = upsertDailySummary(data, date, { mood: 'fulfilled' })
+    const legacy = buildDailyMarkdownReport(data, date)
+    const rate = '完成率 25%（1/4）'
+    expect(legacy).toContain(rate + '\n\n## 已完成')
+    expect(legacy).not.toContain('今日状态')
+    expect(buildDailyMarkdownReport(tagged, date)).toBe(legacy.replace(rate, rate + '\n\n今日状态：充实'))
+    const week = buildWeeklySummaryReport(data, date).markdown
+    expect(week).not.toContain('今日状态')
+    const heading = '### ' + date
+    expect(buildWeeklySummaryReport(tagged, sunday).markdown).toBe(week.replace(heading, heading + '\n\n今日状态：充实'))
+    expect(buildDailyMarkdownReport(upsertDailySummary(tagged, date, { mood: null }), date)).toBe(legacy)
   })
 
   it('copies the selected day in manual order with tags, nested checks and dispositions', () => {

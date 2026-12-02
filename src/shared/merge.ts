@@ -30,6 +30,7 @@ function mergeSummary(local: DailySummary, incoming: DailySummary) {
     result = { ...incoming }
     if (!incoming.reflection.trim() && local.reflection.trim()) result.reflection = local.reflection
     if (!incoming.nextDayFocus.trim() && local.nextDayFocus.trim()) result.nextDayFocus = local.nextDayFocus
+    if (!incoming.mood && local.mood) result.mood = local.mood
   }
   const other = result === local ? incoming : local
   if (other.reviewedAt && (!result.reviewedAt || Date.parse(other.reviewedAt) > Date.parse(result.reviewedAt))) {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
-import { buildInsightsReport, buildWeeklySummaryReport, getDayStats } from '../shared/reports'
+import { buildInsightsReport, buildWeeklySummaryReport, getDayStats, MOOD_LABELS } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
@@ -141,9 +141,10 @@ export function SummaryHistoryView({
               <h3>
                 {formatChineseDateLabel(date).full} <small>{formatChineseDateLabel(date).weekday}</small>
               </h3>
-              <span className="pill">
-                {stats.completed}/{stats.total} · {stats.completionRate}%
-              </span>
+              <div className="history-day-badges">
+                {note?.mood && <span className="pill mood-badge" data-testid="history-mood-badge">{MOOD_LABELS[note.mood]}</span>}
+                <span className="pill">{stats.completed}/{stats.total} · {stats.completionRate}%</span>
+              </div>
             </div>
             <div className="badges">
               {[

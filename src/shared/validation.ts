@@ -1,4 +1,5 @@
 import { isValidDateKey } from './date';
+import { DAILY_MOODS } from './types';
 import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, WeekdayNumber } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
@@ -134,6 +135,8 @@ function normalizeSummaries(value: unknown): AppData['summaries'] {
       updatedAt: timestamp(row.updatedAt) ?? reviewedAt ?? EPOCH,
     };
     if (reviewedAt) summary.reviewedAt = reviewedAt;
+    const mood = DAILY_MOODS.find(mood => mood === row.mood);
+    if (mood) summary.mood = mood;
     summaries[date] = summary;
   }
   return summaries;

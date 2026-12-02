@@ -47,6 +47,7 @@
 .mobile-layout .search-results:last-child { padding-bottom: 8px; }
 .mobile-layout .sheet-head, .mobile-layout .sheet-foot { flex-shrink: 0; }
 .mobile-layout .sheet-foot { gap: 6px; }
+.mobile-layout :is(.mood-picker, .reflection-starters) button { min-height: 36px; }
 .mobile-layout .sheet-foot button, .mobile-layout .row-buttons button, .mobile-layout .settings-tabs button { min-height: 36px; }
 .mobile-layout .calendar { border: 0; margin: 0; padding: 12px 0; }
 .mobile-layout .calendar .grid button { height: 42px; font-size: 14px; }

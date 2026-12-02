@@ -31,6 +31,52 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android daily review fits the sheet and saves or clears a mood by touch', async ({ page }) => {
+  const id = (name: string) => page.getByTestId(name)
+  await page.clock.setFixedTime(new Date('2026-12-03T16:20:00'))
+  await page.goto(origin + '/?platform=android')
+  await id('quick-add-input').fill('完成河岸速写')
+  await id('quick-add-submit').tap()
+  await id('todo-checkbox').tap()
+  await expect(id('todo-checkbox')).toBeChecked()
+  await id('mobile-nav-summary').tap()
+  const sheet = id('summary-modal'), timeline = id('summary-completed-timeline')
+  const moods = id('summary-mood-picker'), starters = id('summary-starter-chips')
+  await expect(timeline.locator('li')).toContainText('完成河岸速写')
+  await expect(timeline.locator('time')).toHaveText('16:20')
+  await expect(moods.getByRole('button')).toHaveText(['顺畅', '充实', '平稳', '疲惫'])
+  await expect(starters.getByRole('button')).toHaveText(['最大进展', '卡点复盘', '三行日清'])
+  for (const region of [page.locator('html'), sheet, sheet.locator('.sheet-body'), timeline, moods, starters]) {
+    expect(await region.evaluate(el => {
+      const bounds = el.getBoundingClientRect()
+      return el.scrollWidth <= el.clientWidth && bounds.left >= 0 && bounds.right <= innerWidth
+    })).toBe(true)
+  }
+  await id('mood-btn-smooth').tap()
+  await expect(id('mood-btn-smooth')).toHaveAttribute('aria-pressed', 'true')
+  await starters.getByText('卡点复盘').tap()
+  const reflection = id('summary-reflection-input')
+  await expect(reflection).toBeFocused()
+  await expect(reflection).toHaveValue('未完成原因：\n下一步调整：\n')
+  await expect(starters).toHaveCount(0)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter16-android-review-ritual.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await id('summary-mark-reviewed-btn').tap()
+  await expect(sheet).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: '切换主题' }).tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await id('mobile-nav-history').tap()
+  await expect(id('history-mood-badge')).toHaveText('顺畅')
+  await page.getByRole('button', { name: '打开总结' }).tap()
+  await expect(id('mood-btn-smooth')).toHaveAttribute('aria-pressed', 'true')
+  await id('mood-btn-smooth').tap()
+  await expect(id('mood-btn-smooth')).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(id('history-mood-badge')).toHaveCount(0)
+})
+
 test('Android task details tag and reschedule by touch at every density', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
   await page.goto(origin + '/?platform=android')

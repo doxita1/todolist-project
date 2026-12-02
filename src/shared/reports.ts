@@ -1,8 +1,12 @@
 import { addDays, diffDays, getMonthCalendarGrid, getWeekRange } from './date';
 import type {
-  AppData, CalendarDayIndicator, DailyReport, DateKey, DayStats, SearchHit,
+  AppData, CalendarDayIndicator, DailyMood, DailyReport, DateKey, DayStats, SearchHit,
   HeatmapDay, HeatmapLevel, InsightsReport, TagInsight, TodoItem, WeeklySummaryReport,
 } from './types';
+
+export const MOOD_LABELS: Record<DailyMood, string> = {
+  smooth: '顺畅', fulfilled: '充实', calm: '平稳', tired: '疲惫',
+};
 
 function byOrder(a: TodoItem, b: TodoItem): number {
   return a.order - b.order;
@@ -196,6 +200,7 @@ export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): strin
   const unfinished = [...report.pendingItems, ...report.carriedOverItems, ...report.droppedItems];
   return [
     `# ${dateKey} 日清日报`, completionLine(report.stats),
+    ...(report.summary?.mood ? ['今日状态：' + MOOD_LABELS[report.summary.mood]] : []),
     '## 已完成', list(report.completedItems.map(describeTodo)),
     '## 未完成与去向', list(unfinished.map(describeTodo)),
     '## 今日复盘', report.summary?.reflection.trim() || '未填写',
@@ -214,6 +219,7 @@ export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey):
   const datedList = (rows: TodoItem[]) => list(rows.map(todo => `${todo.date} · ${describeTodo(todo)}`));
   const notes = reflections.map(summary => [
     '### ' + summary.date,
+    ...(summary.mood ? ['今日状态：' + MOOD_LABELS[summary.mood]] : []),
     '今日复盘：' + (summary.reflection.trim() || '未填写'),
     '明日重点：' + (summary.nextDayFocus.trim() || '未填写'),
   ].join('\n\n'));

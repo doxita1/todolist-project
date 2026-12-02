@@ -51,12 +51,23 @@ export interface DailyTemplate {
   createdAt: string;
 }
 
+export const DAILY_MOODS = ['smooth', 'fulfilled', 'calm', 'tired'] as const;
+export type DailyMood = typeof DAILY_MOODS[number];
+
 export interface DailySummary {
   date: DateKey;
   reflection: string;
   nextDayFocus: string;
+  mood?: DailyMood;
   reviewedAt?: string;
   updatedAt: string;
+}
+
+export interface DailySummaryPatch {
+  reflection?: string;
+  nextDayFocus?: string;
+  mood?: DailyMood | null;
+  markReviewed?: boolean;
 }
 
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';

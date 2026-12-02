@@ -1,5 +1,5 @@
 import type { MergeStats } from './merge'
-import type { AppData, AppSettings, BatchAddItem, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
+import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
   | { type: 'batch-add'; items: BatchAddItem[] }
@@ -17,13 +17,7 @@ export type Command =
   | { type: 'sub-edit'; id: string; subId: string; title: string }
   | { type: 'carry-all'; fromDate: DateKey; targetDate: DateKey }
   | { type: 'drop'; id: string; reason?: string }
-  | {
-      type: 'summary-upsert'
-      date: DateKey
-      reflection?: string
-      nextDayFocus?: string
-      markReviewed?: boolean
-    }
+  | ({ type: 'summary-upsert'; date: DateKey } & DailySummaryPatch)
   | { type: 'template-add'; rawTitle: string; priority?: TodoPriority; schedule?: DailyTemplate['schedule'] }
   | {
       type: 'template-update'

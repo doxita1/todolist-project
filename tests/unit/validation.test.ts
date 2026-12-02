@@ -4,6 +4,20 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it.each(['smooth', 'fulfilled', 'calm', 'tired'])('round-trips the %s mood in a v1 backup', mood => {
+    const raw = { version: 1, summaries: { '2026-12-03': { reflection: '', mood } } };
+    const data = validateAndNormalizeAppData(raw);
+    expect(data.summaries['2026-12-03']?.mood).toBe(mood);
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
+
+  it.each([undefined, null, 'happy', 1, {}])('ignores absent or invalid moods (%j) without losing notes', mood => {
+    const raw = { summaries: { '2026-12-03': { reflection: '草稿', mood } } };
+    const summary = validateAndNormalizeAppData(raw).summaries['2026-12-03'];
+    expect(summary?.reflection).toBe('草稿');
+    expect(summary).not.toHaveProperty('mood');
+  });
+
   it.each(['compact', 'comfortable', 'spacious'])('preserves %s density across backup imports', density => {
     const raw = { version: 1, settings: { density } };
     const data = validateAndNormalizeAppData(raw);

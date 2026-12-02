@@ -3,7 +3,7 @@ import { normalizeTemplateSchedule } from './validation'
 import { parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos } from './reports'
 import type {
-  AppData, AppSettings, BatchAddItem, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
+  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
@@ -414,7 +414,7 @@ export function materializeTemplatesForDate(data: AppData, dateKey: DateKey, now
 }
 
 export function upsertDailySummary(
-  data: AppData, dateKey: DateKey, patch: { reflection?: string; nextDayFocus?: string; markReviewed?: boolean }, now = new Date(),
+  data: AppData, dateKey: DateKey, patch: DailySummaryPatch, now = new Date(),
 ): AppData {
   requireDate(dateKey)
   const previous = data.summaries[dateKey]
@@ -425,6 +425,8 @@ export function upsertDailySummary(
     nextDayFocus: patch.nextDayFocus ?? previous?.nextDayFocus ?? '', updatedAt: stamp,
     ...(patch.markReviewed && { reviewedAt: stamp }),
   }
+  if (patch.mood === null) delete summary.mood
+  else if (patch.mood !== undefined) summary.mood = patch.mood
   return { ...data, summaries: { ...data.summaries, [dateKey]: summary } }
 }
 
