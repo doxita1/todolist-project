@@ -125,10 +125,14 @@ function normalizeSummaries(value: unknown): AppData['summaries'] {
   return summaries;
 }
 
+function isTheme(value: unknown): value is AppSettings['theme'] {
+  return value === 'system' || value === 'light' || value === 'dark' || value === 'miku';
+}
+
 function normalizeSettings(value: unknown): AppSettings {
   const settings = { ...DEFAULT_SETTINGS };
   if (!isRecord(value)) return settings;
-  if (value.theme === 'dark' || value.theme === 'light' || value.theme === 'system') settings.theme = value.theme;
+  if (isTheme(value.theme)) settings.theme = value.theme;
   for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'completionSound', 'sidebarCollapsed'] as const) {
     if (typeof value[key] === 'boolean') settings[key] = value[key];
   }
@@ -163,7 +167,7 @@ function hasDayClearData(raw: Fields): boolean {
   const settings = raw.settings;
   if (!isRecord(settings)) return false;
   if (typeof settings.globalQuickAddShortcut === 'string') return true;
-  if (versioned && (settings.theme === 'dark' || settings.theme === 'light' || settings.theme === 'system')) return true;
+  if (versioned && isTheme(settings.theme)) return true;
   const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'completionSound', 'sidebarCollapsed'];
   return flags.filter(key => typeof settings[key] === 'boolean').length >= (versioned ? 1 : 2);
 }

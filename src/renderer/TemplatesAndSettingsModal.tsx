@@ -170,18 +170,20 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
         {tab === '通用设置' && (
           <section>
             <h3>桌面端偏好</h3>
-            <div className="preference">
-              <span>主题外观</span>
-              <select
-                aria-label="主题外观"
-                value={settings.theme}
-                onChange={(e) => prefs({ theme: e.target.value as AppSettings['theme'] })}
-              >
-                <option value="system">跟随系统</option>
-                <option value="light">暖纸浅色</option>
-                <option value="dark">深岩暗色</option>
-              </select>
-            </div>
+            <fieldset className="theme-options">
+              <legend>主题外观</legend>
+              {([
+                ['system', '跟随系统'], ['light', '暖纸浅色'],
+                ['dark', '深岩暗色'], ['miku', 'Miku 二次元'],
+              ] as const).map(([value, label]) => (
+                <label key={value} className="theme-option">
+                  <input type="radio" name="theme" value={value} checked={settings.theme === value}
+                    onChange={() => prefs({ theme: value })} />
+                  <span className={'theme-preview preview-' + value} aria-hidden="true"><i /></span>
+                  <span>{label}</span>
+                </label>
+              ))}
+            </fieldset>
             {(
               [
                 ['minimizeToTray', '关闭窗口最小化到托盘'],

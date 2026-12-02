@@ -3,12 +3,13 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   type ReactNode,
 } from 'react'
 import type { Command, Snapshot, TodoApi } from '../shared/ipc'
-import type { AppData } from '../shared/types'
+import type { AppData, AppSettings } from '../shared/types'
 
 declare global {
   interface Window {
@@ -18,7 +19,7 @@ declare global {
 const Context = createContext<null | {
   data: AppData
   compactPinned: boolean
-  dark: boolean
+  theme: Exclude<AppSettings['theme'], 'system'>
   saving: boolean
   error: string
   change(command: Command): Promise<boolean>
@@ -48,11 +49,11 @@ export function Store({ children }: { children: ReactNode }) {
       media.removeEventListener('change', update)
     }
   }, [])
-  const dark =
-    state?.data.settings.theme === 'dark' || (state?.data.settings.theme === 'system' && system)
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  }, [dark])
+  const preference = state?.data.settings.theme
+  const theme = preference === 'system' ? (system ? 'dark' : 'light') : preference
+  useLayoutEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme
+  }, [theme])
   const change = useCallback(async (command: Command) => {
     setPending((count) => count + 1)
     try {
@@ -66,14 +67,14 @@ export function Store({ children }: { children: ReactNode }) {
       setPending((count) => count - 1)
     }
   }, [])
-  if (!state) return <p role="status">{error || '正在打开日清…'}</p>
+  if (!state || !theme) return error ? <p role="alert">{error}</p> : null
   return (
     <Context.Provider
       value={{
         data: state.data,
         compactPinned: state.compactPinned ?? true,
         change,
-        dark,
+        theme,
         saving: pending > 0,
         error,
       }}

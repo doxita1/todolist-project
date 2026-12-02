@@ -19,16 +19,18 @@ export function TodoRow({
   todo,
   reorder,
   removed,
+  showRipple,
   first,
   last,
 }: {
   todo: TodoItem
   reorder: (from: string, to: string | number) => void
   removed: (id: string) => void
+  showRipple: (check: DOMRect) => void
   first: boolean
   last: boolean
 }) {
-  const { data, change } = useStore(),
+  const { data, theme, change } = useStore(),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(''),
@@ -71,9 +73,12 @@ export function TodoRow({
           disabled={!active && !done}
           className={'check ' + (important ? 'priority' : '')}
           data-testid="todo-checkbox"
-          onClick={() => {
-            if (active && data.settings.completionSound) chime()
-            void change({ type: 'toggle', id })
+          onClick={async (event) => {
+            const check = active && theme === 'miku' ? event.currentTarget.getBoundingClientRect() : null
+            if (await change({ type: 'toggle', id })) {
+              if (check) showRipple(check)
+              if (active && data.settings.completionSound) chime(theme)
+            }
           }}
         >
           {done && <Check size={13} />}

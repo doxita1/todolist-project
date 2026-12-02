@@ -51,7 +51,7 @@ export interface DailySummary {
 }
 
 export interface AppSettings {
-  theme: 'light' | 'dark' | 'system';
+  theme: 'light' | 'dark' | 'miku' | 'system';
   alwaysOnTop: boolean;
   compactMode: boolean;
   minimizeToTray: boolean;

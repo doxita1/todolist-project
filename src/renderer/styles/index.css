@@ -1,3 +1,8 @@
+/* Let the native window canvas show through until the settings snapshot arrives. */
+:root:not([data-theme]) {
+  background: transparent;
+}
+
 /* Chromium uses the same slim gutter in all of the scrollable workspaces. */
 ::-webkit-scrollbar {
   width: 6px;
@@ -560,7 +565,302 @@ mark {
   padding: 12px;
   margin: 14px 0 22px;
 }
+
+.theme-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+.theme-switcher button {
+  padding: 6px 0;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.theme-switcher svg {
+  width: 13px;
+  height: 13px;
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+.theme-options legend {
+  padding: 0 0 8px;
+  color: var(--soft);
+}
+.theme-option {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  padding: 5px 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+}
+.theme-option:has(:checked) {
+  border-color: var(--blue);
+  background: var(--tint);
+  font-weight: 650;
+}
+.theme-option:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.theme-option input {
+  position: absolute;
+  bottom: 9px;
+  left: 6px;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.theme-option > span:last-child {
+  margin-left: 12px;
+}
+.theme-preview {
+  --preview-rail: #e3dfd7;
+  --preview-page: #faf9f5;
+  --preview-mark: #53678a;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-left: 35%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--preview-rail) 24%, var(--preview-page) 24%);
+}
+.preview-dark {
+  --preview-rail: #101215;
+  --preview-page: #252932;
+  --preview-mark: #98b9eb;
+}
+.preview-system {
+  background: linear-gradient(115deg, #edeae3 50%, #30353e 50%);
+}
+.preview-miku {
+  --preview-rail: #afe6df;
+  --preview-page: #effcfb;
+  --preview-mark: #168c84;
+  border-right: 3px solid #f25c9a;
+}
+.theme-preview i {
+  width: 50%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--preview-mark);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--preview-mark) 32%, transparent);
+}
+
+/* Miku's brighter pigment is reserved for illustration and fills. Mix the
+   same hues into the primary ink for readable text on tinted surfaces. */
+:root[data-theme='miku'] {
+  --paper: #effcfb;
+  --side: #e4f7f5;
+  --card: rgba(255, 255, 255, .90);
+  --line: #c4efea;
+  --ink: #102a33;
+  --secondary-ink: #426871;
+  --muted-ink: #789ea6;
+  --soft: color-mix(in srgb, var(--secondary-ink) 57%, var(--ink));
+  --muted: color-mix(in srgb, var(--muted-ink) 30%, var(--ink));
+  --miku-teal: #39c5bb;
+  --miku-hover: #2ab3a9;
+  --miku-deep: #168c84;
+  --ribbon: #ec4899;
+  --blue: #115457;
+  --green: #16564f;
+  --tint: rgba(57, 197, 187, .14);
+  --gold: #87244f;
+  --amber: #673b29;
+  --warm: #f8e7df;
+  --focus: rgba(57, 197, 187, .30);
+  --progress: linear-gradient(90deg, #39c5bb 0%, #5eead4 60%, #f472b6 100%);
+  accent-color: var(--green);
+}
+[data-theme='miku'] :is(.app, .capture) {
+  background:
+    radial-gradient(ellipse at 101% -5%, #f9dae65c, transparent 27%),
+    radial-gradient(ellipse at 80% 4%, #a8eee755, transparent 42%),
+    radial-gradient(circle, #168c840c .7px, transparent .9px) 0 0 / 10px 10px,
+    var(--paper);
+}
+[data-theme='miku'] .capture {
+  min-height: 100vh;
+}
+[data-theme='miku'] .titlebar {
+  background: linear-gradient(100deg, #e4f7f5, #f9fffd 65%, #f7f2f6);
+  border-color: #bbece7;
+}
+[data-theme='miku'] .brandmark {
+  background: var(--miku-teal);
+  color: var(--ink);
+  border-radius: 7px 2px 7px 2px;
+}
+[data-theme='miku'] aside {
+  border-color: #bbece7;
+}
+[data-theme='miku'] .side-label {
+  gap: 9px;
+}
+[data-theme='miku'] .miku-badge {
+  border: 1px solid #acdcd7;
+  border-radius: 10px;
+  background: #f7fffd;
+  padding: 3px 6px;
+  font: 650 9px/1.15 'Segoe UI', sans-serif;
+  letter-spacing: .6px;
+  color: var(--blue);
+}
+.miku-badge b {
+  color: var(--gold);
+}
+[data-theme='miku'] nav .selected {
+  box-shadow: inset 3px 0 var(--miku-deep);
+}
+[data-theme='miku'] .grid .picked {
+  background: var(--tint);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--miku-deep);
+}
+[data-theme='miku'] .grid [aria-current='date'] {
+  background: var(--miku-teal);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: none;
+}
+[data-theme='miku'] .dots .amber { background: var(--ribbon); }
+[data-theme='miku'] .dots .green { background: var(--miku-deep); }
+[data-theme='miku'] .dots .ring { border-color: var(--gold); }
+[data-theme='miku'] ::-webkit-scrollbar-thumb { background: rgba(57, 197, 187, .35); }
+[data-theme='miku'] ::-webkit-scrollbar-thumb:hover { background: rgba(57, 197, 187, .60); }
+
+[data-theme='miku'] .day-head {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 17px 21px 0;
+  border: 1px solid #b8e7e2;
+  border-radius: 12px;
+  background:
+    linear-gradient(118deg, transparent 67%, #a4e4de26 67% 68%, transparent 68% 69%, #a4e4de26 69% 75%, transparent 75%),
+    linear-gradient(105deg, #ffffffed 16%, #d9f6f1c2 80%, #f7eaf280);
+}
+[data-theme='miku'] .day-head .headline { margin: 9px 0 16px; }
+[data-theme='miku'] .day-head h1 { letter-spacing: .02em; }
+.miku-emblem {
+  position: absolute;
+  right: 18px;
+  top: 5px;
+  width: 170px;
+  height: 100px;
+  pointer-events: none;
+}
+[data-theme='miku'] .metrics { padding: 8px 0; margin-bottom: 0; }
+[data-theme='miku'] .metrics .track { width: clamp(70px, 12vw, 146px); }
+[data-theme='miku'] .track { background: #c5e5e2; height: 5px; }
+[data-theme='miku'] .track i {
+  background: var(--progress);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme='miku'] :is(.quick, .details, .sheet, .digest, .history-day, .stat-grid) {
+  background-color: var(--card);
+  backdrop-filter: blur(12px);
+  border-color: var(--line);
+  box-shadow: 0 4px 16px #15576208;
+}
+[data-theme='miku'] .sheet {
+  box-shadow: 0 16px 64px #123d462b;
+}
+[data-theme='miku'] .sheet::backdrop {
+  background: #123b4438;
+  backdrop-filter: blur(3px);
+}
+[data-theme='miku'] .sheet-head {
+  background: linear-gradient(110deg, #effcfb, #e7f8f5 68%, #f7edf3);
+}
+[data-theme='miku'] .quick:focus-within {
+  border-color: var(--miku-deep);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+[data-theme='miku'] :is(button, textarea, input):focus-visible {
+  outline-color: var(--miku-deep);
+}
+[data-theme='miku'] .entry .submit:enabled,
+[data-theme='miku'] .theme-switcher [aria-pressed='true'] {
+  background: var(--miku-teal);
+  color: var(--ink);
+}
+[data-theme='miku'] .entry .submit:enabled:hover,
+[data-theme='miku'] .theme-switcher [aria-pressed='true']:hover {
+  background: var(--miku-hover);
+  color: #061619;
+}
+[data-theme='miku'] .yesterday {
+  background: linear-gradient(110deg, #fae8f0dd, #fff6e7be);
+  border-color: #ead4d6;
+  backdrop-filter: blur(12px);
+}
+[data-theme='miku'] :is(.badges .gold, button[aria-pressed='true'] .lucide-star) {
+  color: var(--ribbon);
+}
+[data-theme='miku'] .check.priority { border-color: #c83178; }
+[data-theme='miku'] .check[aria-checked='true'] {
+  background: var(--miku-teal);
+  color: var(--ink);
+  border-color: var(--miku-deep);
+}
+[data-theme='miku'] .details { border-left: 3px solid #91dcd5; }
+[data-theme='miku'] .digest { border-top-color: var(--miku-teal); }
+[data-theme='miku'] .toast {
+  background: #183f48;
+  color: #f2fffc;
+  border-left: 3px solid var(--miku-teal);
+}
+[data-theme='miku'] .toast button:hover { background: #28535b; color: white; }
+.lists { position: relative; }
+.check-ripple {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  border: 1.5px solid var(--miku-teal);
+  border-right-color: var(--ribbon);
+  border-radius: 50%;
+  animation: miku-check-pop 340ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes miku-check-pop {
+  from { opacity: 1; transform: scale(.75); }
+  to { opacity: 0; transform: scale(1.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .check-ripple { display: none; animation: none; }
+}
+[data-theme='miku'] .compact .day-head {
+  padding: 10px 12px 0;
+  margin-bottom: 9px;
+}
+[data-theme='miku'] .compact .day-head .headline { margin: 0 0 8px; }
+[data-theme='miku'] .compact .miku-emblem {
+  width: 94px;
+  height: 50px;
+  top: 9px;
+  right: 9px;
+}
 @media (max-width: 520px) {
+  .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheet-head,
   .sheet-body,
   .sheet-foot {

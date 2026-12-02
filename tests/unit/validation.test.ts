@@ -59,6 +59,14 @@ describe('app data normalization', () => {
     expect(raw).toEqual(before);
   });
 
+  it('preserves Miku when loading settings and importing versioned backups', () => {
+    const partial = { version: 1, settings: { theme: 'miku' } };
+    const data = validateAndNormalizeAppData(partial);
+    expect(data.settings).toEqual({ ...DEFAULT_SETTINGS, theme: 'miku' });
+    expect(parseImportedBackup(JSON.stringify(partial))).toEqual({ ok: true, data });
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
+
   it('preserves carry-over links and template identity across repeated loads', () => {
     const source = { id: 'source', title: '任务', date: '2026-12-01', status: 'carried_over', carriedToId: 'copy', carriedToDate: '2026-12-02' };
     const copy = { id: 'copy', title: '任务', date: '2026-12-02', carriedFromId: 'source', originDate: '2026-12-01', carryOverCount: 1, templateId: 'routine' };

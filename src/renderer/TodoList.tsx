@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo } from 'lucide-react'
 import type { TodoItem } from '../shared/types'
 import { TodoRow } from './TodoRow'
@@ -19,6 +19,18 @@ export function TodoList({
   const { change } = useStore(),
     [completed, setCompleted] = useState(true),
     [archive, setArchive] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const [ripple, setRipple] = useState<{ x: number; y: number; key: number }>()
+  // The row moves to another section on completion. Keep the ring at the original checkbox.
+  function showRipple(check: DOMRect) {
+    const bounds = list.current?.getBoundingClientRect()
+    if (!bounds || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setRipple({
+      x: check.x + check.width / 2 - bounds.x,
+      y: check.y + check.height / 2 - bounds.y,
+      key: performance.now(),
+    })
+  }
   const visible = items.filter((todo) => !tag || todo.tags.includes(tag)),
     active = visible.filter((todo) => todo.status === 'pending'),
     done = visible.filter((todo) => todo.status === 'completed'),
@@ -55,13 +67,17 @@ export function TodoList({
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
-        {...{ todo, reorder, removed }}
+        {...{ todo, reorder, removed, showRipple }}
         first={!index}
         last={index === list.length - 1}
       />
     ))
   return (
-    <div className="lists">
+    <div className="lists" ref={list}>
+      {ripple && (
+        <i aria-hidden="true" className="check-ripple" key={ripple.key}
+          style={{ left: ripple.x, top: ripple.y }} onAnimationEnd={() => setRipple(undefined)} />
+      )}
       <div className="section-title">
         <Circle size={13} className="blue" />
         待完成 <small>{active.length}</small>

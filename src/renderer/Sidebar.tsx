@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Sun, Inbox, BookOpen, SunMoon, Settings2, ChevronLeft, ChevronRight, Check } from 'lucide-react'
+import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import { getMonthCalendarGrid, getTodayKey, parseLocalDate, formatLocalDate } from '../shared/date'
 import { getDayStats, getMonthCalendarIndicators, getInboxTodos } from '../shared/reports'
 import { useStore } from './store'
@@ -17,13 +17,14 @@ export function Sidebar({
   navigate: (view: View) => void
   settings: () => void
 }) {
-  const { data, dark, change, saving, error } = useStore(),
+  const { data, theme, change, saving, error } = useStore(),
     today = getTodayKey(),
     stats = getDayStats(data, today)
   const [month, setMonth] = useState(date.slice(0, 7))
   useEffect(() => setMonth(date.slice(0, 7)), [date])
   const [year, number] = month.split('-').map(Number),
     indicators = getMonthCalendarIndicators(data, year, number)
+  const alternateTheme = theme === 'dark' ? 'light' : 'dark'
   function shift(delta: number) {
     const start = parseLocalDate(month + '-01')
     start.setMonth(start.getMonth() + delta)
@@ -32,7 +33,12 @@ export function Sidebar({
   return (
     <aside>
       <div className="eyebrow side-label">
-        工作台 <span>/ WORKSPACE</span>
+        工作台
+        {theme === 'miku' ? (
+          <span className="miku-badge"><b>01</b> · MIKU</span>
+        ) : (
+          <span>/ WORKSPACE</span>
+        )}
       </div>
       <nav>
         {(
@@ -91,6 +97,7 @@ export function Sidebar({
               <button
                 key={cell.dateKey}
                 aria-label={cell.dateKey}
+                aria-current={cell.dateKey === today ? 'date' : undefined}
                 className={`${cell.dateKey === date && view === 'day' ? 'picked' : ''} ${cell.inCurrentMonth ? '' : 'outside'}`}
                 onClick={() => select(cell.dateKey)}
               >
@@ -109,13 +116,23 @@ export function Sidebar({
         </div>
       </section>
       <footer>
-        <button
-          data-testid="btn-theme-toggle"
-          onClick={() => change({ type: 'settings', patch: { theme: dark ? 'light' : 'dark' } })}
-        >
-          <SunMoon />
-          {dark ? '深色外观' : '浅色外观'}
-        </button>
+        <div className="theme-switcher" role="group" aria-label="主题外观">
+          {([
+            ['light', '浅色', Sun],
+            ['dark', '深色', Moon],
+            ['miku', 'Miku', Headphones],
+          ] as const).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              aria-pressed={theme === value}
+              data-testid={value === alternateTheme ? 'btn-theme-toggle' : 'btn-theme-' + value}
+              onClick={() => change({ type: 'settings', patch: { theme: value } })}
+            >
+              <Icon />
+              {label}
+            </button>
+          ))}
+        </div>
         <button data-testid="btn-settings-open" onClick={settings}>
           <Settings2 />
           设置

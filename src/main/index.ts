@@ -6,6 +6,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeTheme,
   Tray,
   type IpcMainInvokeEvent,
   type Rectangle,
@@ -142,6 +143,17 @@ function layout(compact: boolean) {
   compactPinned = true
   main.setAlwaysOnTop(compact || data.settings.alwaysOnTop)
 }
+function windowBackground() {
+  const { theme } = data.settings
+  if (theme === 'miku') return '#EFFCFB'
+  if (theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)) return '#141619'
+  return '#FAF9F5'
+}
+
+function syncWindowBackgrounds() {
+  for (const win of [main, capture]) win?.setBackgroundColor(windowBackground())
+}
+
 function makeWindow(quick: boolean) {
   const url = quick ? captureUrl.href : entry.href
   const win = new BrowserWindow({
@@ -152,7 +164,7 @@ function makeWindow(quick: boolean) {
     resizable: !quick,
     alwaysOnTop: quick,
     skipTaskbar: quick,
-    backgroundColor: '#FAF9F5',
+    backgroundColor: windowBackground(),
     icon: join(assets, 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -225,6 +237,7 @@ function registerShortcut(previous?: string) {
 }
 
 function publish(previous: AppData) {
+  if (previous.settings.theme !== data.settings.theme) syncWindowBackgrounds()
   if (previous.settings.compactMode !== data.settings.compactMode) layout(data.settings.compactMode)
   else if (!data.settings.compactMode && previous.settings.alwaysOnTop !== data.settings.alwaysOnTop)
     main?.setAlwaysOnTop(data.settings.alwaysOnTop)
@@ -316,6 +329,9 @@ function handleUtilities() {
 
 async function start() {
   data = await storage.load()
+  nativeTheme.on('updated', () => {
+    if (data.settings.theme === 'system') syncWindowBackgrounds()
+  })
   const generated = todayTemplates(data)
   if (generated !== data) data = await storage.save(generated)
   registerShortcut()
