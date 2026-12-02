@@ -225,7 +225,7 @@ function handleUtilities() {
       path,
     ),
   )
-  ipcMain.handle(channels.importJson, async (event, sourcePath?: string) => {
+  async function importFile(event: IpcMainInvokeEvent, merge: boolean, sourcePath?: string) {
     const win = trusted(event)
     try {
       const path =
@@ -238,17 +238,20 @@ function handleUtilities() {
         ).filePaths[0]
       if (!path) return { ok: false, canceled: true }
       return await enqueue(async () => {
-        const result = await storage.importJson(path)
+        const result = merge ? await storage.importMergeJson(path) : await storage.importJson(path)
         if (!result.ok) return result
         const previous = data
         data = result.data
         history.clear()
-        return { ok: true, snapshot: publish(previous) }
+        const current = publish(previous)
+        return 'stats' in result ? { ok: true, snapshot: current, stats: result.stats } : { ok: true, snapshot: current }
       })
     } catch (error) {
       return { ok: false, error: String(error) }
     }
-  })
+  }
+  ipcMain.handle(channels.importJson, (event, path?: string) => importFile(event, false, path))
+  ipcMain.handle(channels.mergeImportJson, (event, path?: string) => importFile(event, true, path))
 }
 
 async function start() {

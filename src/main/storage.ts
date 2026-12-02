@@ -1,6 +1,7 @@
 import { constants, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AppData } from '../shared/types';
+import { mergeAppData, type MergeResult } from '../shared/merge';
 import {
   createEmptyAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
 } from '../shared/validation';
@@ -77,21 +78,23 @@ export class JsonFileStorage {
   }
 
   load(): Promise<AppData> {
-    return this.enqueue(async () => {
-      await mkdir(this.dataDir, { recursive: true });
-      const current = await this.readPrimary();
-      if (!current) return createEmptyAppData();
-      if (current.data) return current.data;
+    return this.enqueue(() => this.loadCurrent());
+  }
 
-      await this.preserveCorruptFile();
-      const backupText = await readIfPresent(this.backup);
-      const backup = backupText === undefined ? undefined : parseImportedBackup(backupText);
-      const recovered = backup?.ok ? backup.data : createEmptyAppData();
-      // Repair the primary too, so recovery survives another app restart.
-      await writeFile(this.temp, serialize(recovered), 'utf8');
-      await replaceFile(this.temp, this.primary);
-      return recovered;
-    });
+  private async loadCurrent(): Promise<AppData> {
+    await mkdir(this.dataDir, { recursive: true });
+    const current = await this.readPrimary();
+    if (!current) return createEmptyAppData();
+    if (current.data) return current.data;
+
+    await this.preserveCorruptFile();
+    const backupText = await readIfPresent(this.backup);
+    const backup = backupText === undefined ? undefined : parseImportedBackup(backupText);
+    const recovered = backup?.ok ? backup.data : createEmptyAppData();
+    // Repair the primary too, so recovery survives another app restart.
+    await writeFile(this.temp, serialize(recovered), 'utf8');
+    await replaceFile(this.temp, this.primary);
+    return recovered;
   }
 
   private async writeSnapshot(snapshot: AppData): Promise<AppData> {
@@ -116,7 +119,20 @@ export class JsonFileStorage {
   }
 
   importJson(sourcePath: string): Promise<ImportResult> {
-    return this.enqueue<ImportResult>(async () => {
+    return this.importBackup(sourcePath, async data => ({ data: await this.writeSnapshot(data) }));
+  }
+
+  importMergeJson(sourcePath: string) {
+    return this.importBackup<MergeResult>(sourcePath, async incoming => {
+      const current = await this.loadCurrent();
+      const merged = mergeAppData(current, incoming);
+      if (merged.data !== current) await this.writeSnapshot(merged.data);
+      return merged;
+    });
+  }
+
+  private importBackup<T>(sourcePath: string, commit: (incoming: AppData) => Promise<T>) {
+    return this.enqueue<({ ok: true } & T) | { ok: false; error: string }>(async () => {
       let text: string;
       try {
         text = await readFile(sourcePath, 'utf8');
@@ -126,7 +142,7 @@ export class JsonFileStorage {
       const result = parseImportedBackup(text);
       if (!result.ok) return result;
       try {
-        return { ok: true, data: await this.writeSnapshot(result.data) };
+        return { ...await commit(result.data), ok: true };
       } catch (error) {
         const detail = error instanceof Error ? error.message : '';
         return { ok: false, error: '无法保存导入的数据。' + detail };

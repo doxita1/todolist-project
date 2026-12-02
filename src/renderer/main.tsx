@@ -303,7 +303,7 @@ function Desktop() {
         />
       )}
       {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
-      {modal === 'search' && <CommandSearchModal actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
+      {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
       {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />
       {notice && (

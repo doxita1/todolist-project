@@ -573,6 +573,17 @@ mark {
 .settings-content {
   min-height: min(285px, 45vh);
 }
+#merge-help { margin: 7px 0 16px; color: var(--soft); font-size: 13px; }
+.merge-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--green);
+}
+.merge-status svg { flex: none; }
 .add-template {
   margin: 14px 0;
 }

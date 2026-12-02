@@ -6,6 +6,7 @@ import type {
   AppData, AppSettings, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
 
+export { mergeAppData, type MergeResult, type MergeStats } from './merge'
 export {
   buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildWeeklySummaryReport, getAllTags, getDayStats,
   getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, searchAll,

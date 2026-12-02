@@ -4,13 +4,17 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { CommandHistory, todayTemplates } from '../../shared/commands'
 import { getTodayKey } from '../../shared/date'
-import type { ImportResult, Snapshot } from '../../shared/ipc'
+import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
+import { mergeAppData } from '../../shared/merge'
 import { parseImportedBackup } from '../../shared/validation'
-import { copyText, exportText, pickBackup } from './mobileFiles'
+import { copyText, exportText, importBackupFile } from './mobileFiles'
 import { mobileStorage } from './mobileStorage'
 import type { PlatformRuntime } from './runtime'
 
-export function createMobileRuntime(native: boolean): PlatformRuntime & { importJsonText(text: string): Promise<ImportResult> } {
+export function createMobileRuntime(native: boolean): PlatformRuntime & {
+  importJsonText(text: string): Promise<ImportResult>
+  importJsonText(text: string, mode: 'merge'): Promise<MergeImportResult>
+} {
   const storage = mobileStorage(native)
   const listeners = new Set<(snapshot: Snapshot) => void>()
   const history = new CommandHistory()
@@ -31,14 +35,18 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & { import
     listeners.forEach(listener => listener(state))
     return state
   }
-  async function importJsonText(text: string): Promise<ImportResult> {
+  function importJsonText(text: string): Promise<ImportResult>
+  function importJsonText(text: string, mode: 'merge'): Promise<MergeImportResult>
+  async function importJsonText(text: string, mode: 'merge' | 'replace' = 'replace'): Promise<ImportResult | MergeImportResult> {
     const parsed = parseImportedBackup(text)
     if (!parsed.ok) return parsed
     try {
       return await enqueue(async () => {
-        const saved = await storage.save(parsed.data)
+        const merged = mode === 'merge' ? mergeAppData(state.data, parsed.data) : undefined
+        const next = merged?.data ?? parsed.data
+        const saved = next === state.data ? next : await storage.save(next)
         history.clear()
-        return { ok: true as const, snapshot: publish(saved) }
+        return { ok: true as const, snapshot: publish(saved), ...(merged && { stats: merged.stats }) }
       })
     } catch (error) { return { ok: false, error: String(error) } }
   }
@@ -65,12 +73,8 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & { import
     exportMarkdown: (filename, text) => exportText(native, filename, text),
     exportJson: async () => exportText(native, '日清备份-' + getTodayKey() + '.json', JSON.stringify((await enqueue(async () => state)).data, null, 2) + '\n'),
     importJsonText,
-    async importJson() {
-      try {
-        const file = await pickBackup()
-        return file ? await importJsonText(await file.text()) : { ok: false, canceled: true }
-      } catch (error) { return { ok: false, error: String(error) } }
-    },
+    importJson: () => importBackupFile(text => importJsonText(text)),
+    mergeImportJson: () => importBackupFile(text => importJsonText(text, 'merge')),
     getDataInfo: async () => ({ dataDir: native ? '应用私有目录 / dayclear-data.json' : '浏览器本地存储 / dayclear:v1:data', shortcutRegistered: false }),
     haptic,
     async syncSystemChrome(theme) {

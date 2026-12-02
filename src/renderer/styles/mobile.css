@@ -40,6 +40,8 @@
 .mobile-layout .sheet::before { content: ''; flex: none; width: 36px; height: 4px; background: var(--line); border-radius: 4px; align-self: center; margin: 8px auto 2px; }
 .mobile-layout .sheet-body { overscroll-behavior: contain; min-height: 0; }
 .mobile-layout .sheet-close { width: 40px; height: 40px; top: 8px; right: 8px; }
+.mobile-layout .search-results button { min-height: 44px; }
+.mobile-layout .search-results:last-child { padding-bottom: 8px; }
 .mobile-layout .sheet-head, .mobile-layout .sheet-foot { flex-shrink: 0; }
 .mobile-layout .sheet-foot { gap: 6px; }
 .mobile-layout .sheet-foot button, .mobile-layout .row-buttons button, .mobile-layout .settings-tabs button { min-height: 36px; }

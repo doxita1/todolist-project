@@ -7,6 +7,7 @@ import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/d
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkOfflineMerge } from './merge-fixture'
 
 declare global {
   interface Window {
@@ -61,6 +62,24 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+test('desktop smart merge reconciles two offline backups and retains device preferences', async ({ desktop: { page, app, dir } }) => {
+  await checkOfflineMerge(page, {
+    async exportBackup(name) {
+      const path = join(dir, name)
+      await saveDialog(app, path)
+      await page.getByTestId('settings-export-json-btn').click()
+      await expect.poll(() => readFile(path, 'utf8').catch(() => '')).toContain('"todos"')
+    },
+    async importBackup(name, buttonId) {
+      await app.evaluate(({ dialog }, source) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] })
+      }, join(dir, name))
+      await page.getByTestId(buttonId).click()
+    },
+    captureResult: () => shot(page, 'iter10-desktop-backup-merge'),
+  })
+})
+
 test('palette executes a theme action and scheduled templates follow the selected weekdays', async ({ desktop: { page } }) => {
   await page.keyboard.press('Control+k')
   const input = page.getByTestId('search-input')

@@ -1,0 +1,131 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { JsonFileStorage } from '../../src/main/storage'
+import { mergeAppData, type MergeStats } from '../../src/shared/domain'
+import type { DailySummary, DailyTemplate, TodoItem } from '../../src/shared/types'
+import { createEmptyAppData } from '../../src/shared/validation'
+
+const old = '2026-12-03T10:00:00+08:00'
+const recent = '2026-12-03T03:30:00Z'
+const date = '2026-12-03'
+const zero: MergeStats = {
+  addedTodos: 0, updatedTodos: 0, addedTemplates: 0, updatedTemplates: 0, addedSummaries: 0, updatedSummaries: 0,
+}
+function todo(id: string, patch: Partial<TodoItem> = {}): TodoItem {
+  return { id, title: id, bucket: 'day', date, status: 'pending', tags: [], subtasks: [], priority: 'normal',
+    carryOverCount: 0, order: 0, createdAt: old, updatedAt: old, ...patch }
+}
+function summary(patch: Partial<DailySummary> = {}): DailySummary {
+  return { date, reflection: '写完初稿', nextDayFocus: '校对', updatedAt: old, ...patch }
+}
+function template(id: string): DailyTemplate {
+  return { id, title: id, tags: [], priority: 'normal', enabled: true, createdAt: old, schedule: { kind: 'daily' } }
+}
+
+describe('mergeAppData', () => {
+  it('unites distinct tasks and stably resolves order collisions within each affected scope', () => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.todos = [todo('PC 2', { order: 2 }), todo('PC 1'), todo('收件箱', { date: null, bucket: 'inbox', order: 9 })]
+    incoming.todos = [todo('手机 1'), todo('手机 2', { order: 2 }), todo('明天', { date: '2026-12-04' })]
+    const before = structuredClone({ local, incoming })
+    const { data, stats } = mergeAppData(local, incoming)
+    expect(data.todos.map(t => [t.id, t.order])).toEqual([
+      ['PC 2', 2], ['PC 1', 0], ['收件箱', 9], ['手机 1', 1], ['手机 2', 3], ['明天', 0],
+    ])
+    expect(stats).toEqual({ ...zero, addedTodos: 3 })
+    expect({ local, incoming }).toEqual(before)
+  })
+
+  it('takes the entire newer todo and keeps local edits on older or equal timestamps', () => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.todos = [todo('new'), todo('old', { updatedAt: recent }), todo('equal')]
+    incoming.todos = [todo('new', { title: '新版', updatedAt: recent, note: '笔记', tags: ['学习'],
+      subtasks: [{ id: 'step', title: '抄写', completed: true }] }),
+      todo('old', { title: '旧版' }), todo('equal', { title: '不同', updatedAt: '2026-12-03T02:00:00Z' })]
+    const { data, stats } = mergeAppData(local, incoming)
+    expect(data.todos[0]).toEqual(incoming.todos[0])
+    expect(data.todos.slice(1).map(t => t.title)).toEqual(['old', 'equal'])
+    expect(stats).toEqual({ ...zero, updatedTodos: 1 })
+  })
+
+  it.each([
+    ['', '  ', undefined, '写完初稿', '校对', recent],
+    ['手机笔记', '', old, '手机笔记', '校对', recent],
+    ['', '读书', '2026-12-04T09:00:00Z', '写完初稿', '读书', '2026-12-04T09:00:00Z'],
+  ] as const)('protects written notes and review time on a newer summary (%s, %s)', (
+    reflection, nextDayFocus, incomingReview, expectedNote, expectedFocus, expectedReview,
+  ) => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.summaries[date] = summary({ reviewedAt: recent })
+    incoming.summaries[date] = summary({ reflection, nextDayFocus, reviewedAt: incomingReview, updatedAt: recent })
+    const { data, stats } = mergeAppData(local, incoming)
+    expect(data.summaries[date]).toEqual(summary({ reflection: expectedNote, nextDayFocus: expectedFocus,
+      reviewedAt: expectedReview, updatedAt: recent }))
+    expect(stats).toEqual({ ...zero, updatedSummaries: 1 })
+    expect(mergeAppData(data, incoming)).toEqual({ data, stats: zero })
+  })
+
+  it('retains a later review marker from an otherwise stale summary', () => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.summaries[date] = summary({ updatedAt: recent })
+    incoming.summaries[date] = summary({ reflection: '旧版', reviewedAt: old })
+    const { data, stats } = mergeAppData(local, incoming)
+    expect(data.summaries[date]).toEqual({ ...local.summaries[date], reviewedAt: old })
+    expect(stats.updatedSummaries).toBe(1)
+    expect(mergeAppData(data, incoming).stats).toEqual(zero)
+  })
+
+  it('preserves device preferences and makes every counter zero on re-import', () => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.settings = { theme: 'miku', minimizeToTray: false, compactMode: true, alwaysOnTop: true,
+      globalQuickAddShortcut: '', completionSound: true, sidebarCollapsed: true }
+    local.todos = [todo('shared')]
+    incoming.todos = [todo('phone'), todo('shared', { updatedAt: recent })]
+    local.templates = [template('changed'), template('same'), template('local')]
+    const { title, ...rest } = template('same')
+    incoming.templates = [{ ...template('changed'), schedule: { kind: 'custom', days: [1, 3] } }, template('added'),
+      { title, ...rest }]
+    local.summaries[date] = summary()
+    incoming.summaries = { [date]: summary({ updatedAt: recent }), '2026-12-04': summary({ date: '2026-12-04' }) }
+    const { data, stats } = mergeAppData(local, incoming)
+    expect(data.settings).toEqual(local.settings)
+    expect(data.templates).toEqual([incoming.templates[0], local.templates[1], local.templates[2], incoming.templates[1]])
+    expect(stats).toEqual({ addedTodos: 1, updatedTodos: 1, addedTemplates: 1, updatedTemplates: 1,
+      addedSummaries: 1, updatedSummaries: 1 })
+    expect(mergeAppData(data, incoming)).toEqual({ data, stats: zero })
+  })
+})
+
+it('queues file merges with saves, keeps the prior bytes in .bak, and leaves disk intact on a failed write', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dayclear-merge-'))
+  try {
+    const storage = new JsonFileStorage(dir)
+    const primary = join(dir, 'data.json'), backup = join(dir, 'data.json.bak'), source = join(dir, 'phone.json')
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.todos = [todo('desktop')]
+    incoming.todos = [todo('phone')]
+    await storage.exportJson(source, incoming)
+    const [saved, result] = await Promise.all([storage.save(local), storage.importMergeJson(source)])
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw Error(result.error)
+    expect(result.stats).toEqual({ ...zero, addedTodos: 1 })
+    const previous = await readFile(backup, 'utf8')
+    expect(previous).toBe(JSON.stringify(saved, null, 2) + '\n')
+    expect(await new JsonFileStorage(dir).load()).toEqual(result.data)
+    expect(await readdir(dir)).not.toContain('data.json.tmp')
+    expect(await storage.importMergeJson(source)).toEqual({ ...result, stats: zero })
+    const committed = await readFile(primary, 'utf8')
+    await writeFile(source, '{')
+    expect((await storage.importMergeJson(source)).ok).toBe(false)
+    incoming.todos.push(todo('another'))
+    await storage.exportJson(source, incoming)
+    await mkdir(join(dir, 'data.json.tmp'))
+    expect((await storage.importMergeJson(source)).ok).toBe(false)
+    expect(await readFile(primary, 'utf8')).toBe(committed)
+    expect(await readFile(backup, 'utf8')).toBe(previous)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

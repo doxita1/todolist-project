@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   FolderOpen,
+  GitMerge,
   Pencil,
   Plus,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { formatTemplateSchedule } from '../shared/domain'
+import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
@@ -116,10 +118,24 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
   )
 }
 
+function mergeMessage(stats: MergeStats) {
+  const changes: string[] = []
+  for (const [added, updated, unit] of [
+    [stats.addedTodos, stats.updatedTodos, '条待办'],
+    [stats.addedTemplates, stats.updatedTemplates, '个模板'],
+    [stats.addedSummaries, stats.updatedSummaries, '篇复盘'],
+  ] as const) {
+    if (added) changes.push(`新增 ${added} ${unit}`)
+    if (updated) changes.push(`更新 ${updated} ${unit}`)
+  }
+  return changes.length ? '合并完成：' + changes.join('、') : '数据已是最新，无需合并'
+}
+
 export function TemplatesAndSettingsModal({ close, notify }: { close: () => void; notify: Notify }) {
   const { data, change } = useStore()
   const { settings } = data
   const [tab, setTab] = useState('每日模板')
+  const [mergeStatus, setMergeStatus] = useState('')
   const [text, setText] = useState('')
   const [schedule, setSchedule] = useState<TemplateSchedule>({ kind: 'daily' })
   const [shortcut, setShortcut] = useState(settings.globalQuickAddShortcut)
@@ -138,8 +154,22 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
   const prefs = (patch: Partial<AppSettings>) => change({ type: 'settings', patch })
   async function restoreBackup() {
     const result = await getPlatformRuntime().importJson()
-    if (result.ok) notify('已从备份恢复')
+    if (result.ok) {
+      setMergeStatus('')
+      notify('已从备份恢复')
+    }
     else if (!result.canceled) notify(result.error || '操作失败，请重试')
+  }
+  async function mergeBackup() {
+    const result = await getPlatformRuntime().mergeImportJson()
+    if (result.ok) {
+      const message = mergeMessage(result.stats)
+      setMergeStatus(message)
+      notify(message)
+    } else if (!result.canceled) {
+      setMergeStatus('')
+      notify(result.error || '操作失败，请重试')
+    }
   }
   return (
     <Modal name="settings-modal" label="设置" close={close}>
@@ -269,6 +299,11 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               <FolderOpen size={16} />
               <code>{info?.dataDir}</code>
             </div>
+            <button className="primary" data-testid="settings-merge-json-btn"
+              aria-describedby="merge-help" onClick={mergeBackup}>
+              <GitMerge size={15} />智能合并导入（跨端同步）
+            </button>
+            <p id="merge-help">保留本机与备份双端新增内容，按最新修改自动合并，不覆盖本机设备偏好。</p>
             <div className="report-actions">
               <button
                 className="quiet-btn"
@@ -283,9 +318,12 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
                 data-testid="settings-import-json-btn"
                 onClick={restoreBackup}
               >
-                <RefreshCw size={14} />从 JSON 备份恢复
+                <RefreshCw size={14} />完全覆盖恢复
               </button>
             </div>
+            {mergeStatus && <p className="merge-status" data-testid="settings-merge-status">
+              <Check size={15} />{mergeStatus}
+            </p>}
           </section>
         )}
       </div>

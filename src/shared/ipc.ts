@@ -1,3 +1,4 @@
+import type { MergeStats } from './merge'
 import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
@@ -44,9 +45,10 @@ export interface Snapshot {
   data: AppData
 }
 export type FileResult = { ok: true; path: string } | { ok: false; canceled?: boolean; error?: string }
-export type ImportResult =
-  | { ok: true; snapshot: Snapshot }
+export type ImportResult<Details extends object = {}> =
+  | ({ ok: true; snapshot: Snapshot } & Details)
   | { ok: false; canceled?: boolean; error?: string }
+export type MergeImportResult = ImportResult<{ stats: MergeStats }>
 export interface TodoApi {
   read(): Promise<Snapshot>
   change(command: Command): Promise<Snapshot>
@@ -57,6 +59,7 @@ export interface TodoApi {
   exportMarkdown(defaultFilename: string, content: string, targetPath?: string): Promise<FileResult>
   exportJson(targetPath?: string): Promise<FileResult>
   importJson(sourcePath?: string): Promise<ImportResult>
+  mergeImportJson(sourcePath?: string): Promise<MergeImportResult>
   getDataInfo(): Promise<{ dataDir: string; shortcutRegistered: boolean }>
   onUpdate(listener: (snapshot: Snapshot) => void): () => void
 }
@@ -70,6 +73,7 @@ export const channels = {
   exportMarkdown: 'dayclear:export-markdown',
   exportJson: 'dayclear:export-json',
   importJson: 'dayclear:import-json',
+  mergeImportJson: 'dayclear:merge-import-json',
   getDataInfo: 'dayclear:data-info',
   updated: 'dayclear:data-updated',
 } as const

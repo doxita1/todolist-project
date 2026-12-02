@@ -31,11 +31,13 @@ export function CommandSearchModal({
   choose,
   actions,
   initialQuery,
+  isMobile,
 }: {
   close: () => void
   choose: (hit: SearchHit) => void
   actions: CommandAction[]
   initialQuery: string
+  isMobile: boolean
 }) {
   const { data } = useStore()
   const [query, setQuery] = useState(initialQuery)
@@ -121,18 +123,18 @@ export function CommandSearchModal({
               data-testid="command-action-hit" onClick={() => void run()}>
               <Icon size={17} aria-hidden="true" />
               <span className="hit-content"><strong>{title}</strong></span>
-              {position === active && <CornerDownLeft size={13} aria-hidden="true" />}
+              {!isMobile && position === active && <CornerDownLeft size={13} aria-hidden="true" />}
             </button>
           })}
         </div>}
       </div>
       {!term && <p className="command-hint">输入关键词搜索待办/复盘，或输入 &gt; 查看全部快捷指令</p>}
       {!!term && !count && <p className="search-empty">{actionMode ? '没有匹配的快捷指令' : '没有找到相关记录'}</p>}
-      <footer className="search-help">
+      {!isMobile && <footer className="search-help">
         <span>↑ ↓ 选择</span>
         <span>Enter 打开</span>
         <span>Esc 关闭</span>
-      </footer>
+      </footer>}
     </Modal>
   )
 }

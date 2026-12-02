@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
 import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkOfflineMerge } from './merge-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -26,6 +27,20 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android smart merge reconciles downloaded backups through the file picker', async ({ page }, testInfo) => {
+  await page.goto(origin + '/?platform=android')
+  await checkOfflineMerge(page, {
+    async exportBackup(name) {
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('settings-export-json-btn').tap()])
+      await download.saveAs(testInfo.outputPath(name))
+    },
+    async importBackup(name, buttonId) {
+      const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId(buttonId).tap()])
+      await picker.setFiles(testInfo.outputPath(name))
+    },
+  })
+})
+
 test('Android palette offers six shortcuts and applies Miku by touch', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const open = page.getByTestId('btn-search-open')
@@ -36,6 +51,10 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
   await expect(page.getByTestId('search-modal')).not.toBeVisible()
   await open.tap()
+  await expect(page.locator('.search-help')).toHaveCount(0)
+  await expect(page.getByTestId('command-action-hit').locator('.lucide-corner-down-left')).toHaveCount(0)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter10-android-palette-clean.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(9)

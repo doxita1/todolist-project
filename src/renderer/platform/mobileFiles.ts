@@ -57,3 +57,12 @@ export function pickBackup(): Promise<File | undefined> {
     input.click()
   })
 }
+
+export async function importBackupFile<T>(readText: (text: string) => Promise<T>) {
+  try {
+    const file = await pickBackup()
+    return file ? await readText(await file.text()) : { ok: false as const, canceled: true }
+  } catch (error) {
+    return { ok: false as const, error: String(error) }
+  }
+}

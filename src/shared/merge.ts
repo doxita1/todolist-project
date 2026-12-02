@@ -1,0 +1,104 @@
+import type { AppData, DailySummary, DailyTemplate, TodoItem } from './types'
+
+export interface MergeStats {
+  addedTodos: number
+  updatedTodos: number
+  addedTemplates: number
+  updatedTemplates: number
+  addedSummaries: number
+  updatedSummaries: number
+}
+
+export interface MergeResult {
+  data: AppData
+  stats: MergeStats
+}
+
+function sameList<T>(a: readonly T[], b: readonly T[]) {
+  return a.length === b.length && a.every((value, i) => value === b[i])
+}
+
+function sameTemplate(a: DailyTemplate, b: DailyTemplate) {
+  return a.title === b.title && a.priority === b.priority && a.enabled === b.enabled &&
+    a.createdAt === b.createdAt && sameList(a.tags, b.tags) && a.schedule.kind === b.schedule.kind &&
+    (a.schedule.kind !== 'custom' || (b.schedule.kind === 'custom' && sameList(a.schedule.days, b.schedule.days)))
+}
+
+function mergeSummary(local: DailySummary, incoming: DailySummary) {
+  let result = local
+  if (Date.parse(incoming.updatedAt) > Date.parse(local.updatedAt)) {
+    result = { ...incoming }
+    if (!incoming.reflection.trim() && local.reflection.trim()) result.reflection = local.reflection
+    if (!incoming.nextDayFocus.trim() && local.nextDayFocus.trim()) result.nextDayFocus = local.nextDayFocus
+  }
+  const other = result === local ? incoming : local
+  if (other.reviewedAt && (!result.reviewedAt || Date.parse(other.reviewedAt) > Date.parse(result.reviewedAt))) {
+    result = { ...result, reviewedAt: other.reviewedAt }
+  }
+  return result
+}
+
+function scope(todo: TodoItem) {
+  return todo.bucket + '/' + (todo.date ?? '')
+}
+
+function normalizeOrders(todos: Map<string, TodoItem>, changedScopes: Set<string>) {
+  const groups = new Map<string, TodoItem[]>()
+  for (const todo of todos.values()) {
+    const key = scope(todo)
+    if (!changedScopes.has(key)) continue
+    const group = groups.get(key)
+    if (group) group.push(todo)
+    else groups.set(key, [todo])
+  }
+  for (const group of groups.values()) {
+    // Stable sort keeps the local sequence before newly appended items on ties.
+    group.sort((a, b) => a.order - b.order).forEach((todo, order) => {
+      if (todo.order !== order) todos.set(todo.id, { ...todo, order })
+    })
+  }
+}
+
+export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
+  const stats: MergeStats = {
+    addedTodos: 0, updatedTodos: 0, addedTemplates: 0, updatedTemplates: 0, addedSummaries: 0, updatedSummaries: 0,
+  }
+  const todos = new Map(local.todos.map(todo => [todo.id, todo]))
+  const changedScopes = new Set<string>()
+  for (const todo of incoming.todos) {
+    const previous = todos.get(todo.id)
+    if (previous) {
+      if (!(Date.parse(todo.updatedAt) > Date.parse(previous.updatedAt))) continue
+      stats.updatedTodos++
+      changedScopes.add(scope(previous))
+    } else {
+      stats.addedTodos++
+    }
+    todos.set(todo.id, todo)
+    changedScopes.add(scope(todo))
+  }
+  normalizeOrders(todos, changedScopes)
+
+  const templates = new Map(local.templates.map(template => [template.id, template]))
+  for (const template of incoming.templates) {
+    const previous = templates.get(template.id)
+    if (previous && sameTemplate(previous, template)) continue
+    if (previous) stats.updatedTemplates++
+    else stats.addedTemplates++
+    templates.set(template.id, template)
+  }
+
+  const summaries = { ...local.summaries }
+  for (const [date, summary] of Object.entries(incoming.summaries)) {
+    const previous = summaries[date]
+    const merged = previous ? mergeSummary(previous, summary) : summary
+    if (merged === previous) continue
+    if (previous) stats.updatedSummaries++
+    else stats.addedSummaries++
+    summaries[date] = merged
+  }
+  const data = Object.values(stats).some(count => count > 0)
+    ? { ...local, todos: [...todos.values()], templates: [...templates.values()], summaries }
+    : local
+  return { data, stats }
+}
