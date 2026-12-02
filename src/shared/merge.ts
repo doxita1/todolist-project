@@ -1,4 +1,4 @@
-import type { AppData, DailySummary, DailyTemplate, TodoItem } from './types'
+import type { AppData, DailySummary, DailyTemplate, TodoItem, TrashedTodo } from './types'
 
 export interface MergeStats {
   addedTodos: number
@@ -7,6 +7,7 @@ export interface MergeStats {
   updatedTemplates: number
   addedSummaries: number
   updatedSummaries: number
+  changedTrash?: number
 }
 
 export interface MergeResult {
@@ -80,6 +81,20 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
   }
   normalizeOrders(todos, changedScopes)
 
+  const localTrash = local.trash ?? []
+  const entries = new Map<string, TrashedTodo>()
+  for (const entry of [...localTrash, ...(incoming.trash ?? [])]) {
+    if (todos.has(entry.item.id)) continue
+    const previous = entries.get(entry.item.id)
+    if (!previous || Date.parse(entry.deletedAt) > Date.parse(previous.deletedAt)) entries.set(entry.item.id, entry)
+  }
+  const trash = [...entries.values()]
+  if (!sameList(localTrash, trash)) {
+    const previous = new Set(localTrash)
+    stats.changedTrash = localTrash.filter(entry => !entries.has(entry.item.id)).length +
+      trash.filter(entry => !previous.has(entry)).length
+  }
+
   const templates = new Map(local.templates.map(template => [template.id, template]))
   for (const template of incoming.templates) {
     const previous = templates.get(template.id)
@@ -98,8 +113,8 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
     else stats.addedSummaries++
     summaries[date] = merged
   }
-  const data = Object.values(stats).some(count => count > 0)
-    ? { ...local, todos: [...todos.values()], templates: [...templates.values()], summaries }
+  const data = stats.changedTrash !== undefined || Object.values(stats).some(count => count > 0)
+    ? { ...local, todos: [...todos.values()], templates: [...templates.values()], summaries, trash }
     : local
   return { data, stats }
 }

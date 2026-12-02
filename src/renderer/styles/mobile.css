@@ -57,6 +57,13 @@
 .mobile-layout .sheet input, .mobile-layout .sheet textarea, .mobile-layout .entry input { min-width: 0; }
 .mobile-layout .toast { bottom: calc(80px + var(--safe-bottom)); }
 .mobile-layout .notice { pointer-events: none; }
+.mobile-layout .settings-tabs { gap: 3px; padding-inline: 12px; flex-wrap: wrap; }
+.mobile-layout .settings-tabs button { padding-inline: 8px; }
+.mobile-layout .multi-day .banner-actions { width: 100%; order: 1; padding-left: 24px; }
+.mobile-layout .multi-day .banner-actions button { min-height: 34px; }
+.mobile-layout .recovery-list li { flex-direction: column; align-items: stretch; }
+.mobile-layout .recovery-actions button, .mobile-layout .catch-up-heading button,
+.mobile-layout .trash-panel .section-head button { min-height: 40px; }
 .todo:has(> .swipe-underlay) {
   overflow: clip;
   touch-action: pan-y pinch-zoom;

@@ -119,7 +119,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(18)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(19)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)
@@ -160,6 +160,65 @@ const rows = (page: Page, title: string) =>
 const change = (page: Page, command: Command) => page.evaluate((c) => window.todoApi.change(c), command)
 const snapshot = (page: Page) => page.evaluate(() => window.todoApi.read())
 const clipboard = (page: Page) => page.evaluate(() => window.todoApi.readClipboardText())
+
+test('desktop trash restores a deleted Today task intact and opens from the palette', async ({ desktop }) => {
+  const { page } = desktop
+  await add(page, '整理排练曲谱 #乐谱 !')
+  const original = (await snapshot(page)).data.todos[0]
+  const row = page.getByTestId('todo-row').filter({ hasText: original.title })
+  await row.hover()
+  await row.getByTitle('删除', { exact: true }).click()
+  await expect(row).toHaveCount(0)
+  await page.getByTestId('btn-settings-open').click()
+  await page.getByTestId('settings-tab-trash').click()
+  const entry = page.getByRole('listitem').filter({ hasText: original.title })
+  await expect(entry).toContainText('#乐谱')
+  await expect(entry).toContainText(original.date!)
+  await entry.getByTestId('trash-restore-btn').click()
+  await expect(page.getByTestId('settings-modal')).toContainText('回收站干干净净，没有最近删除的待办。')
+  await page.getByRole('button', { name: '关闭弹窗' }).click()
+  await expect(row).toBeVisible()
+  const saved = (await snapshot(page)).data
+  expect(saved.trash).toEqual([])
+  expect(saved.todos).toEqual([{ ...original, updatedAt: saved.todos[0].updatedAt }])
+  await page.keyboard.press('Control+k')
+  await page.getByTestId('search-input').fill('> 回收站')
+  await page.getByRole('option', { name: '打开回收站（最近删除）' }).click()
+  await expect(page.getByTestId('settings-tab-trash')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('desktop Miku Night triage carries, returns and drops tasks from multiple days', async ({ desktop: { page } }) => {
+  const today = '2026-12-03', yesterday = addDays(today, -1), monday = addDays(today, -3)
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.reload()
+  await change(page, { type: 'settings', patch: { theme: 'miku-dark' } })
+  const tasks = [
+    { title: '校对周末演出的曲目单', date: yesterday },
+    { title: '收集冬日歌单的封面参考', date: monday },
+    { title: '确认旧排练室的空档', date: monday },
+  ]
+  await change(page, { type: 'batch-add', items: tasks.map(task => ({ ...task, bucket: 'day', priority: 'normal', tags: [] })) })
+  await expect(page.getByTestId('yesterday-banner')).toContainText('近 7 天还有 3 项未完成')
+  await page.getByTestId('overdue-triage-btn').click()
+  const modal = page.getByTestId('overdue-modal')
+  await expect(modal.locator('h3 time')).toHaveText(['2026年12月2日 周三', '2026年11月30日 周一'])
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku-dark')
+  await shot(page, 'iter20-desktop-overdue-miku-night')
+  for (const [i, action] of ['顺延今天', '退回待定池', '标记放弃'].entries()) {
+    const item = modal.getByRole('listitem').filter({ hasText: tasks[i].title })
+    await item.getByRole('button', { name: action, exact: true }).click()
+    await expect(item).toHaveCount(0)
+  }
+  await modal.getByRole('button', { name: '关闭弹窗' }).click()
+  await expect(page.getByTestId('yesterday-banner')).toHaveCount(0)
+  await expect(page.getByTestId('todo-title')).toHaveText(tasks[0].title)
+  const { todos } = (await snapshot(page)).data
+  expect(todos).toEqual(expect.arrayContaining([
+    expect.objectContaining({ title: tasks[0].title, date: today, originDate: yesterday }),
+    expect.objectContaining({ title: tasks[1].title, bucket: 'inbox', date: null }),
+    expect.objectContaining({ title: tasks[2].title, status: 'dropped', date: monday }),
+  ]))
+})
 
 test('Miku Night persists across windows and celebrates an unfiltered daily list', async ({ desktop }) => {
   let page = desktop.page

@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
 import { generateSyncCode } from '../shared/syncCode'
 import { getTodayKey, isValidDateKey } from '../shared/date'
-import { CommandHistory, todayTemplates } from '../shared/commands'
+import { CommandHistory, prepareStartupData } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
 import type { AppData } from '../shared/types'
 
@@ -278,7 +278,7 @@ async function start() {
   nativeTheme.on('updated', () => {
     if (data.settings.theme === 'system') syncWindowBackgrounds()
   })
-  const generated = todayTemplates(data)
+  const generated = prepareStartupData(data)
   if (generated !== data) data = await storage.save(generated)
   registerShortcut()
   handleUtilities()

@@ -190,10 +190,23 @@ describe('mobile command runtime', () => {
     const { id } = (await change({ type:'add', important:false, date:today, text:'备忘' })).data.todos[0]
     await change({ type:'delete', id })
     vi.advanceTimersByTime(5999)
-    expect((await change({ type:'undo', id })).data.todos).toHaveLength(1)
+    expect((await change({ type:'undo', id })).data).toMatchObject({ todos: [{ id }], trash: [] })
     await change({ type:'delete', id })
     vi.advanceTimersByTime(6000)
-    expect((await change({ type:'undo', id })).data.todos).toHaveLength(0)
+    expect((await change({ type:'undo', id })).data).toMatchObject({ todos: [], trash: [{ item: { id } }] })
+  })
+
+  it('prunes expired trash on startup and prevents stale batch undo after permanent deletion', async () => {
+    const runtime = createMobileRuntime(false)
+    for (const text of ['甲', '乙']) await runtime.change({ type: 'add', text, date: today, important: false })
+    const ids = (await runtime.read()).data.todos.map(t => t.id)
+    const deleted = await runtime.change({ type: 'batch-delete', ids, batchId: 'two' })
+    await runtime.change({ type: 'trash-delete', id: ids[0] })
+    expect((await runtime.change({ type: 'undo-batch', batchId: 'two' })).data.todos.map(t => t.id)).toEqual(ids.slice(1))
+    const trash = deleted.data.trash!
+    entries.set(primary, JSON.stringify({ ...deleted.data, trash: [{ ...trash[0], deletedAt: '2000-01-01T00:00:00Z' }, trash[1]] }))
+    expect((await createMobileRuntime(false).read()).data.trash).toEqual(trash.slice(1))
+    expect(JSON.parse(entries.get(primary)!).trash).toEqual(trash.slice(1))
   })
 
   it('serializes batch commands with one primary write and one publication per changed snapshot', async () => {

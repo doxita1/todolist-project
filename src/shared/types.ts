@@ -33,6 +33,11 @@ export interface TodoItem {
   templateId?: string;
 }
 
+export interface TrashedTodo {
+  item: TodoItem;
+  deletedAt: string;
+}
+
 /** ISO weekday: 1 = Monday ... 7 = Sunday */
 export type WeekdayNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type TemplateSchedule =
@@ -86,6 +91,7 @@ export interface AppSettings {
 export interface AppData {
   version: 1;
   todos: TodoItem[];
+  trash?: TrashedTodo[];
   templates: DailyTemplate[];
   summaries: Record<DateKey, DailySummary>;
   settings: AppSettings;

@@ -153,6 +153,22 @@ export function getUnreviewedYesterdayPending(data: AppData, todayKey: DateKey):
   return getDayTodos(data, addDays(todayKey, -1)).filter(todo => todo.status === 'pending');
 }
 
+export function getRecentOverduePending(data: AppData, todayKey: DateKey, lookbackDays = 7) {
+  const start = addDays(todayKey, -lookbackDays);
+  const byDate = new Map<DateKey, TodoItem[]>();
+  let total = 0;
+  for (const todo of data.todos) {
+    if (todo.bucket !== 'day' || todo.status !== 'pending' || !todo.date || todo.date < start || todo.date >= todayKey) continue;
+    const items = byDate.get(todo.date);
+    if (items) items.push(todo);
+    else byDate.set(todo.date, [todo]);
+    total++;
+  }
+  const yesterdayCount = byDate.get(addDays(todayKey, -1))?.length ?? 0;
+  const groups = [...byDate.keys()].sort().reverse().map(date => ({ date, items: byDate.get(date)!.sort(byOrder) }));
+  return { total, yesterdayCount, earlierCount: total - yesterdayCount, groups };
+}
+
 function reportItems(todos: TodoItem[]) {
   return {
     stats: statsFor(todos),

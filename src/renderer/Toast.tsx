@@ -26,12 +26,13 @@ export function DateToast({ destination, jump, clear }: {
 export type DeletionNotice = { id: string; count?: number }
 
 export function Toast({ deletion, clear }: { deletion: DeletionNotice; clear: () => void }) {
-  const { change } = useStore()
+  const { data, change } = useStore()
   const { id, count } = deletion
   useEffect(() => {
-    const timer = setTimeout(clear, count === undefined ? 5000 : 6000)
+    const timer = setTimeout(clear, 6000)
     return () => clearTimeout(timer)
   }, [deletion, clear])
+  if (!data.trash?.length || (count === undefined && !data.trash.some(entry => entry.item.id === id))) return null
   return (
     <div className="toast" role="status">
       {count === undefined ? '已删除待办' : `已删除 ${count} 项`}

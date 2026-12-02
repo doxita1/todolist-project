@@ -25,6 +25,19 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it('unites trash by latest deletion, excludes live IDs on either device, and is idempotent', () => {
+    const local = createEmptyAppData(), incoming = createEmptyAppData()
+    local.todos = [todo('pc')]
+    incoming.todos = [todo('phone')]
+    local.trash = ['phone', 'newer', 'older'].map(id => ({ item: todo(id), deletedAt: recent }))
+    incoming.trash = ['pc', 'older', 'newer', 'unique'].map(id => ({ item: todo(id, { title: '手机' }),
+      deletedAt: id === 'newer' ? '2026-12-04T00:00:00Z' : old }))
+    const { data } = mergeAppData(local, incoming)
+    expect(data.trash).toEqual([incoming.trash[2], local.trash[2], incoming.trash[3]])
+    expect(mergeAppData(data, incoming).data).toBe(data)
+    const trashOnly = mergeAppData(createEmptyAppData(), { ...createEmptyAppData(), trash: local.trash })
+    expect(trashOnly.data.trash).toEqual(local.trash)
+  })
   it('unites distinct tasks and stably resolves order collisions within each affected scope', () => {
     const local = createEmptyAppData(), incoming = createEmptyAppData()
     local.todos = [todo('PC 2', { order: 2 }), todo('PC 1'), todo('收件箱', { date: null, bucket: 'inbox', order: 9 })]

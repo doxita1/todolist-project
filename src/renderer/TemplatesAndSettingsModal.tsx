@@ -13,7 +13,8 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
-import { formatTemplateSchedule } from '../shared/domain'
+import { formatTemplateSchedule, TRASH_RETENTION_DAYS } from '../shared/domain'
+import { DAY_MS, formatLocalDate, formatTimeShort } from '../shared/date'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
@@ -130,6 +131,7 @@ function mergeMessage(stats: MergeStats) {
     if (added) changes.push(`新增 ${added} ${unit}`)
     if (updated) changes.push(`更新 ${updated} ${unit}`)
   }
+  if (stats.changedTrash) changes.push(`更新 ${stats.changedTrash} 条回收站记录`)
   return changes.length ? '合并完成：' + changes.join('、') : '数据已是最新，无需合并'
 }
 
@@ -182,10 +184,42 @@ function SyncCodeSection({ notify }: { notify: Notify }) {
   </section>
 }
 
-export function TemplatesAndSettingsModal({ close, notify }: { close: () => void; notify: Notify }) {
+function TrashPanel() {
+  const { data, change } = useStore()
+  const entries = [...(data.trash ?? [])].sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt))
+  const now = Date.now()
+  return <section className="trash-panel">
+    <div className="section-head"><h3>最近删除</h3>
+      {entries.length > 0 && <button className="quiet-btn" data-testid="trash-empty-btn"
+        onClick={() => change({ type: 'trash-empty' })}><Trash2 size={14} />清空回收站</button>}
+    </div>
+    <p>已删除的待办会在此安全保留 30 天，可随时一键恢复。</p>
+    {entries.length ? <ul className="recovery-list">{entries.map(({ item, deletedAt }) => {
+      const deleted = new Date(deletedAt)
+      const days = Math.max(0, Math.min(TRASH_RETENTION_DAYS, TRASH_RETENTION_DAYS - Math.floor((now - deleted.getTime()) / DAY_MS)))
+      return <li key={item.id}>
+        <div className="trash-info">
+          <strong>{item.title}</strong>
+          <div className="trash-meta"><span>{item.date ?? '待定池'}</span>
+            {item.tags.map(tag => <span className="tag" key={tag}>#{tag}</span>)}
+          </div>
+          <div className="trash-meta"><time dateTime={deletedAt}>{formatLocalDate(deleted)} {formatTimeShort(deletedAt)} 删除</time>
+            <span>剩余 {days} 天</span>
+          </div>
+        </div>
+        <div className="recovery-actions">
+          <button data-testid="trash-restore-btn" onClick={() => change({ type: 'trash-restore', id: item.id })}>恢复</button>
+          <button data-testid="trash-delete-btn" onClick={() => change({ type: 'trash-delete', id: item.id })}>彻底删除</button>
+        </div>
+      </li>
+    })}</ul> : <div className="empty">回收站干干净净，没有最近删除的待办。</div>}
+  </section>
+}
+
+export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initialTab: string; close: () => void; notify: Notify }) {
   const { data, change } = useStore()
   const { settings } = data
-  const [tab, setTab] = useState('每日模板')
+  const [tab, setTab] = useState(initialTab)
   const [mergeStatus, setMergeStatus] = useState('')
   const [text, setText] = useState('')
   const [schedule, setSchedule] = useState<TemplateSchedule>({ kind: 'daily' })
@@ -232,13 +266,16 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
         <h2>设置</h2>
       </header>
       <div className="settings-tabs">
-        {['每日模板', '通用设置', '数据备份'].map((name) => (
-          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+        {['每日模板', '通用设置', '数据备份', '回收站'].map((name) => (
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
+            data-testid={name === '回收站' ? 'settings-tab-trash' : undefined}>
             {name}
+            {name === '回收站' && !!data.trash?.length && <small className="trash-count">{data.trash.length}</small>}
           </button>
         ))}
       </div>
       <div className="sheet-body settings-content">
+        {tab === '回收站' && <TrashPanel />}
         {tab === '每日模板' && (
           <section>
             <h3>每日固定待办模板</h3>

@@ -33,6 +33,82 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+async function expectFitsPhone(region: Locator) {
+  await expect(region).toBeVisible()
+  expect(await region.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+  })).toBe(true)
+}
+
+test('Android trash fits the phone and restores a tagged Today task by touch', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T15:20:00'))
+  await page.addInitScript(() => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+    version: 1, todos: [], trash: [
+      { item: { id: 'library', title: '归还图书馆的借书', date: '2026-11-29', tags: ['阅读'] }, deletedAt: '2026-11-29T09:30:00' },
+      { item: { id: 'inbox', title: '挑选下一张速写本', bucket: 'inbox', tags: ['手绘'] }, deletedAt: '2026-12-01T18:05:00' },
+    ],
+  })))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('quick-add-input').fill('整理冬日散步的照片 #摄影')
+  await id('quick-add-submit').tap()
+  const row = id('todo-row').filter({ hasText: '整理冬日散步的照片' })
+  await row.getByTestId('todo-expand-btn').tap()
+  await row.getByTitle('删除', { exact: true }).tap()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  await id('settings-tab-trash').tap()
+  const sheet = id('settings-modal'), items = sheet.getByRole('listitem')
+  await expect(items.locator('strong')).toHaveText(['整理冬日散步的照片', '挑选下一张速写本', '归还图书馆的借书'])
+  await expect(items.first()).toContainText('剩余 30 天')
+  await expect(items.nth(1)).toContainText('待定池')
+  for (const region of [page.locator('html'), sheet, sheet.locator('.settings-tabs'), sheet.locator('.sheet-body'), items.first()]) {
+    await expectFitsPhone(region)
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter20-android-trash.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await items.first().getByTestId('trash-restore-btn').tap()
+  await expect(items).toHaveCount(2)
+  await items.first().getByTestId('trash-delete-btn').tap()
+  await expect(items).toHaveCount(1)
+  await id('trash-empty-btn').tap()
+  await expect(sheet).toContainText('回收站干干净净，没有最近删除的待办。')
+  await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+  await expect(row).toContainText('#摄影')
+})
+
+test('Android multi-day catch-up fits all themes and both bulk actions carry to Today', async ({ page }) => {
+  const today = '2026-12-03'
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.addInitScript(() => localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1, todos: [
+    { title: '绘制散步路线', date: '2026-11-30' }, { title: '校对展览日期', date: '2026-12-02' },
+  ] })))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const banner = id('yesterday-banner'), sheet = id('overdue-modal')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(banner).toContainText('近 7 天还有 2 项未完成')
+    await expectFitsPhone(banner)
+    await id('overdue-triage-btn').tap()
+    for (const region of [sheet, sheet.locator('.sheet-body'), sheet.getByRole('listitem').first(), id('overdue-carry-all-btn')]) {
+      await expectFitsPhone(region)
+    }
+    if (theme !== 'miku-dark') await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+  }
+  await id('overdue-carry-all-btn').tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(banner).toHaveCount(0)
+  await expect(id('todo-row')).toHaveCount(2)
+  await page.reload()
+  await id('yesterday-carry-today-btn').tap()
+  await expect(page.getByRole('status')).toContainText('已顺延到今天')
+  await expect(banner).toHaveCount(0)
+  await expect(id('todo-row')).toHaveCount(2)
+})
+
 test('Android Miku Night links a blank day to pending ideas and celebrates completion', async ({ page }) => {
   const id = (name: string) => page.getByTestId(name)
   await page.goto(origin + '/?platform=android')
@@ -337,7 +413,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(14)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(15)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

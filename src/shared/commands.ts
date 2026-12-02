@@ -8,6 +8,10 @@ export function todayTemplates(source: AppData) {
   return domain.materializeTemplatesForDate(source, getTodayKey())
 }
 
+export function prepareStartupData(data: AppData) {
+  return todayTemplates(domain.pruneExpiredTrash(data))
+}
+
 export function reduceCommand(data: AppData, command: Command, deleted: ReadonlyMap<string, TodoItem | TodoItem[]>): AppData {
   const entry = command.type === 'undo' ? deleted.get(command.id)
     : command.type === 'undo-batch' ? deleted.get(command.batchId) : undefined
@@ -21,9 +25,13 @@ function prepareCommand(data: AppData, command: Command, undoItems: readonly Tod
     return domain.batchDeleteTodos(data, command.type === 'batch-delete' ? command.ids : [command.id])
   }
   if (command.type === 'undo' || command.type === 'undo-batch') {
+    if (!undoItems.length || !data.trash?.length) return { data }
+    const ids = new Set(undoItems.map(todo => todo.id))
+    const trash = data.trash.filter(entry => !ids.has(entry.item.id))
+    if (trash.length === data.trash.length) return { data }
     const existing = new Set(data.todos.map(todo => todo.id))
-    const restored = undoItems.filter(todo => !existing.has(todo.id))
-    return { data: restored.length ? { ...data, todos: [...data.todos, ...restored] } : data }
+    const restored = data.trash.filter(({ item }) => ids.has(item.id) && !existing.has(item.id)).map(entry => entry.item)
+    return { data: { ...data, trash, todos: [...data.todos, ...restored] } }
   }
   return { data: applyEdit(data, command) }
 }
@@ -46,6 +54,10 @@ export class CommandHistory {
     if (entry && command.type === 'batch-delete') return data
     const result = prepareCommand(data, command, entry?.items)
     const saved = result.data === data ? data : await save(result.data)
+    if (command.type === 'trash-empty') this.clear()
+    if (command.type === 'trash-restore' || command.type === 'trash-delete') {
+      for (const cached of this.entries.values()) cached.items = cached.items.filter(todo => todo.id !== command.id)
+    }
     if (key !== undefined) {
       if (result.deleted?.length) {
         clearTimeout(cached?.timer)
@@ -62,6 +74,14 @@ export class CommandHistory {
 
 function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'trash-restore':
+      return domain.restoreFromTrash(data, command.id)
+    case 'trash-delete':
+      return domain.permanentlyDeleteFromTrash(data, command.id)
+    case 'trash-empty':
+      return domain.emptyTrash(data)
+    case 'carry-recent':
+      return domain.carryOverRecentOverdueToDate(data, command.today, command.targetDate).data
     case 'batch-add':
       return domain.batchAddTodos(data, command.items).data
     case 'batch-complete':

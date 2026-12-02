@@ -4,6 +4,20 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('loads v1 backups without trash and safely normalizes recent deletions', () => {
+    const legacy = { version: 1, todos: [{ id: 'live', title: '保留' }] };
+    expect(parseImportedBackup(JSON.stringify(legacy))).toMatchObject({ ok: true, data: { trash: [] } });
+    const deletedAt = '2026-12-03T12:00:00.000Z';
+    const entry = { item: { id: 'gone', title: ' 恢复 ', tags: ['阅读'] }, deletedAt };
+    const data = validateAndNormalizeAppData({ ...legacy, trash: [
+      null, {}, { item: { id: 'bad-time', title: '无效' }, deletedAt: '123' }, { ...entry, item: {} },
+      { ...entry, item: legacy.todos[0] }, { ...entry, item: { title: '无编号' } },
+      entry, { ...entry, deletedAt: '2026-12-01T00:00:00Z' },
+    ] });
+    expect(data.trash).toHaveLength(1);
+    expect(data.trash?.[0]).toMatchObject({ deletedAt, item: { id: 'gone', title: '恢复', tags: ['阅读'], subtasks: [] } });
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it.each(['smooth', 'fulfilled', 'calm', 'tired'])('round-trips the %s mood in a v1 backup', mood => {
     const raw = { version: 1, summaries: { '2026-12-03': { reflection: '', mood } } };
     const data = validateAndNormalizeAppData(raw);

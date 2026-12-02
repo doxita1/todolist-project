@@ -7,9 +7,11 @@ import {
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary,
+  carryOverRecentOverdueToDate, getRecentOverduePending, restoreFromTrash, emptyTrash, permanentlyDeleteFromTrash, pruneExpiredTrash,
 } from '../../src/shared/domain'
 import type { AppData, BatchAddItem, TemplateSchedule } from '../../src/shared/types'
 import { CommandHistory, reduceCommand } from '../../src/shared/commands'
+import { addDays, DAY_MS } from '../../src/shared/date'
 import { createEmptyAppData, validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const day = '2026-12-02'
@@ -139,7 +141,76 @@ describe('atomic batch triage', () => {
     expect(restored.todos.filter(todo => todo.id === a)).toEqual([edited])
     expect(getDayTodos(restored, day).map(todo => todo.id)).toEqual([b, a, c])
     expect(findTodo(restored, c)).toBe(findTodo(data, c))
+    expect(restored.trash).toEqual([])
     expect(reduceCommand(restored, undo, history)).toBe(restored)
+  })
+})
+
+describe('30-day trash', () => {
+  it('soft-deletes once and restores the original task after its bucket peers', () => {
+    const a = addDay(), b = addDay(addSubtask(a.data, a.item.id, '校对'), '阅读')
+    const item = findTodo(b.data, a.item.id)
+    const removed = deleteTodo(frozen(b.data), item.id, now)
+    expect(removed.trash).toEqual([{ item, deletedAt: now.toISOString() }])
+    expect(deleteTodo(removed, item.id, later)).toBe(removed)
+    const restored = restoreFromTrash(frozen(removed), item.id, later)
+    expect(restored.trash).toEqual([])
+    expect(restored.todos).toEqual([b.item, { ...item, order: 2, updatedAt: later.toISOString() }])
+    expect(restoreFromTrash(restored, item.id)).toBe(restored)
+    expect(restoreFromTrash({ ...restored, trash: removed.trash }, item.id)).toEqual(restored)
+  })
+
+  it('permanently deletes only the requested entry and empties the rest', () => {
+    const a = addDay(), b = addTodo(a.data, { rawTitle: '灵感', bucket: 'inbox' })
+    const { data } = batchDeleteTodos(frozen(b.data), [a.item.id, b.item.id, a.item.id], now)
+    expect(data.trash?.map(entry => entry.deletedAt)).toEqual([now.toISOString(), now.toISOString()])
+    const next = permanentlyDeleteFromTrash(frozen(data), a.item.id)
+    expect(next.trash?.map(entry => entry.item)).toEqual([b.item])
+    expect(restoreFromTrash(next, a.item.id)).toBe(next)
+    expect(restoreFromTrash(next, b.item.id).todos[0]).toMatchObject({ bucket: 'inbox', date: null, order: 0 })
+    const empty = emptyTrash(next)
+    expect(empty.trash).toEqual([])
+    expect(emptyTrash(empty)).toBe(empty)
+  })
+
+  it('retains the exact 30-day boundary and prunes only older deletions', () => {
+    const { item } = addDay()
+    const data = frozen({ ...createEmptyAppData(), trash: [29, 30, 31].map(age => ({
+      item: { ...item, id: String(age) }, deletedAt: new Date(+now - age * DAY_MS).toISOString(),
+    })) })
+    const pruned = pruneExpiredTrash(data, now)
+    expect(pruned.trash?.map(entry => entry.item.id)).toEqual(['29', '30'])
+    expect(pruneExpiredTrash(pruned, now)).toBe(pruned)
+    expect(pruneExpiredTrash(pruned, new Date(+now + 1)).trash).toHaveLength(1)
+  })
+
+})
+
+describe('recent overdue catch-up', () => {
+  const offsets = [-8, -7, -3, -1, -1, 0, 1]
+  const data = validateAndNormalizeAppData({ todos: [
+    ...offsets.map((offset, index) => ({ id: 't' + index, title: '待办', date: addDays(day, offset), order: 10 - index })),
+    ...['completed', 'carried_over', 'dropped'].map(status => ({ title: '归档', date: addDays(day, -2), status })),
+    { title: '待定', bucket: 'inbox' },
+  ] })
+  it('includes both calendar boundaries and groups only pending day tasks in manual order', () => {
+    const { groups, total, yesterdayCount, earlierCount } = getRecentOverduePending(frozen(data), day)
+    expect({ total, yesterdayCount, earlierCount }).toEqual({ total: 4, yesterdayCount: 2, earlierCount: 2 })
+    expect(groups.map(g => [g.date, g.items.map(t => t.id)])).toEqual([
+      [addDays(day, -1), ['t4', 't3']], [addDays(day, -3), ['t2']], [addDays(day, -7), ['t1']],
+    ])
+    expect(getRecentOverduePending(data, day, 2).total).toBe(2)
+  })
+
+  it('writes all eligible days once and skips a repeated carry', async () => {
+    const history = new CommandHistory(), save = vi.fn(async (next: AppData) => next)
+    const command = { type: 'carry-recent' as const, today: day, targetDate: day }
+    const next = await history.commit(frozen(data), command, save)
+    expect(getDayTodos(next, day).map(t => t.carriedFromId)).toEqual([undefined, 't4', 't3', 't2', 't1'])
+    expect(getRecentOverduePending(next, day).total).toBe(0)
+    expect(await history.commit(next, command, save)).toBe(next)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(carryOverRecentOverdueToDate(data, day, tomorrow, 2, now).carriedItems).toHaveLength(2)
   })
 })
 

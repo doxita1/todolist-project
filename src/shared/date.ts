@@ -1,6 +1,6 @@
 import type { CalendarCell, DateKey } from './types';
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const;
 
 function dateKeyFromParts(year: number, month: number, day: number): DateKey {

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun } from 'lucide-react'
+import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun, Trash2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -19,6 +19,7 @@ import { DateToast, Toast, type DeletionNotice } from './Toast'
 import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
+import { OverdueCatchUpModal } from './OverdueCatchUpModal'
 import { CommandSearchModal, type CommandAction } from './CommandSearchModal'
 import { copySyncCode, exportBackup } from './Modal'
 import { ShortcutHelpModal } from './ShortcutHelpModal'
@@ -51,7 +52,7 @@ function Desktop() {
     [priorityFirst, setPriorityFirst] = useState(false),
     [weekOpen, setWeekOpen] = useState(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
@@ -143,6 +144,12 @@ function Desktop() {
   }, [items, stats.pending])
   const toggleImportant = () => setImportant(value => !value)
   const notify = useCallback((message: string) => setNotice({ message }), [])
+  async function carryRecent() {
+    if (await change({ type: 'carry-recent', today, targetDate: today })) {
+      notify('近 7 天未完成的待办已顺延到今天')
+      if (modal === 'overdue') setModal('')
+    }
+  }
   const clearDestination = useCallback(() => setDestination(undefined), [])
   const afterAdd = useCallback((date?: string, message?: string) => {
     setDestination(date ? { date, message } : undefined)
@@ -214,6 +221,7 @@ function Desktop() {
       { id: 'history', title: '查看历史总结与 28 天洞察', keywords: 'history insights 周报 热力图 历史', icon: History, run: () => showView('history') },
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
+      { id: 'trash', title: '打开回收站（最近删除）', keywords: 'trash recycle 回收站 最近删除', icon: Trash2, run: () => open('trash') },
       { id: 'miku-dark', title: '切换至 Miku 夜场主题', keywords: 'miku-dark 夜场 miku 深色 二次元 主题', icon: Palette, run: theme('miku-dark') },
       { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
       { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
@@ -307,7 +315,7 @@ function Desktop() {
                 {weekOpen && !compact && <WeekStrip date={shownDate} {...{ today, select, reschedule }} />}
                 {shownDate === today && dismissedDay !== today && (
                   <YesterdayBanner
-                    {...{ today, review, notify }}
+                    {...{ today, review, notify, carryRecent }} triage={() => open('overdue')}
                     dismiss={() => {
                       sessionStorage.setItem('dismissedYesterday', today)
                       setDismissedDay(today)
@@ -375,7 +383,8 @@ function Desktop() {
           close={() => open('')}
         />
       )}
-      {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
+      {(modal === 'settings' || modal === 'trash') && <TemplatesAndSettingsModal initialTab={modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
+      {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
       {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
       {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />

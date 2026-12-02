@@ -1,7 +1,7 @@
-import { getTodayKey, isValidDateKey, mondayOffset } from './date'
+import { DAY_MS, getTodayKey, isValidDateKey, mondayOffset } from './date'
 import { normalizeTemplateSchedule } from './validation'
 import { parseQuickInput } from './parser'
-import { getDayTodos, getInboxTodos } from './reports'
+import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
   AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
@@ -10,7 +10,7 @@ export { mergeAppData, type MergeResult, type MergeStats } from './merge'
 export { encodeSyncCode, decodeSyncCode } from './syncCode'
 export {
   buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, getAllTags, getDayStats,
-  getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, searchAll,
+  getDayTodos, getInboxTodos, getMonthCalendarIndicators, getRecentOverduePending, getUnreviewedYesterdayPending, searchAll,
 } from './reports'
 
 let fallbackSequence = 0
@@ -148,16 +148,46 @@ export function updateTodo(data: AppData, id: string, patch: TodoPatch, now = ne
   }))
 }
 
-export function deleteTodo(data: AppData, id: string): AppData {
-  const todos = data.todos.filter(todo => todo.id !== id)
-  return todos.length === data.todos.length ? data : { ...data, todos }
+export function deleteTodo(data: AppData, id: string, now = new Date()): AppData {
+  return batchDeleteTodos(data, [id], now).data
 }
 
-export function batchDeleteTodos(data: AppData, ids: string[]): { data: AppData; deleted: TodoItem[] } {
+export function batchDeleteTodos(data: AppData, ids: string[], now = new Date()): { data: AppData; deleted: TodoItem[] } {
   const selected = new Set(ids)
   const deleted: TodoItem[] = [], remaining: TodoItem[] = []
   for (const todo of data.todos) (selected.has(todo.id) ? deleted : remaining).push(todo)
-  return { data: deleted.length ? { ...data, todos: remaining } : data, deleted }
+  if (!deleted.length) return { data, deleted }
+  const deletedIds = new Set(deleted.map(item => item.id))
+  const trash = (data.trash ?? []).filter(entry => !deletedIds.has(entry.item.id))
+  const deletedAt = now.toISOString()
+  for (const item of deleted) trash.push({ item, deletedAt })
+  return { data: { ...data, todos: remaining, trash }, deleted }
+}
+
+export function permanentlyDeleteFromTrash(data: AppData, id: string): AppData {
+  const trash = data.trash?.filter(entry => entry.item.id !== id)
+  return trash?.length === data.trash?.length ? data : { ...data, trash }
+}
+
+export function restoreFromTrash(data: AppData, id: string, now = new Date()): AppData {
+  const item = data.trash?.find(entry => entry.item.id === id)?.item
+  if (!item) return data
+  const next = permanentlyDeleteFromTrash(data, id)
+  if (data.todos.some(todo => todo.id === id)) return next
+  const restored = { ...item, order: nextOrder(data, item.bucket, item.date), updatedAt: now.toISOString() }
+  return { ...next, todos: [...data.todos, restored] }
+}
+
+export function emptyTrash(data: AppData): AppData {
+  return data.trash?.length ? { ...data, trash: [] } : data
+}
+
+export const TRASH_RETENTION_DAYS = 30
+
+export function pruneExpiredTrash(data: AppData, now = new Date(), retentionDays = TRASH_RETENTION_DAYS): AppData {
+  const cutoff = now.getTime() - retentionDays * DAY_MS
+  const trash = data.trash?.filter(entry => Date.parse(entry.deletedAt) >= cutoff)
+  return trash?.length === data.trash?.length ? data : { ...data, trash }
 }
 
 export function batchCompleteTodos(data: AppData, ids: string[], now = new Date()): AppData {
@@ -303,6 +333,11 @@ export function carryOverAllPending(data: AppData, fromDate: DateKey, targetDate
 } {
   requireDate(fromDate)
   return carryPending(data, getDayTodos(data, fromDate), targetDate, now)
+}
+
+export function carryOverRecentOverdueToDate(data: AppData, todayKey: DateKey, targetDate: DateKey, lookbackDays = 7, now = new Date()) {
+  const { groups } = getRecentOverduePending(data, todayKey, lookbackDays)
+  return carryPending(data, groups.flatMap(group => group.items), targetDate, now)
 }
 
 export function batchCarryOverTodos(data: AppData, ids: string[], targetDate: DateKey, now = new Date()): {

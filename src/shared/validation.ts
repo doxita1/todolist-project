@@ -1,6 +1,6 @@
 import { isValidDateKey } from './date';
 import { DAILY_MOODS } from './types';
-import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, WeekdayNumber } from './types';
+import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, TrashedTodo, WeekdayNumber } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   theme: 'system',
@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
 });
 
 export function createEmptyAppData(): AppData {
-  return { version: 1, todos: [], templates: [], summaries: {}, settings: { ...DEFAULT_SETTINGS } };
+  return { version: 1, todos: [], trash: [], templates: [], summaries: {}, settings: { ...DEFAULT_SETTINGS } };
 }
 
 type Fields = Record<string, unknown>;
@@ -162,11 +162,30 @@ function normalizeSettings(value: unknown): AppSettings {
   return settings;
 }
 
+function normalizeTrash(value: unknown, todos: TodoItem[]): TrashedTodo[] {
+  if (!Array.isArray(value) || !value.length) return [];
+  const live = new Set(todos.map(todo => todo.id));
+  const entries = new Map<string, TrashedTodo>();
+  for (const row of value) {
+    if (!isRecord(row) || !isRecord(row.item)) continue;
+    const id = text(row.item.id).trim(), title = text(row.item.title).trim();
+    const deletedAt = timestamp(row.deletedAt);
+    if (!id || !title || !deletedAt || deletedAt[10] !== 'T' || !isValidDateKey(deletedAt.slice(0, 10)) || live.has(id)) continue;
+    const previous = entries.get(id);
+    if (!previous || Date.parse(deletedAt) > Date.parse(previous.deletedAt)) {
+      entries.set(id, { item: normalizeTodo(row.item, id, title, entries.size), deletedAt: new Date(deletedAt).toISOString() });
+    }
+  }
+  return [...entries.values()];
+}
+
 export function validateAndNormalizeAppData(raw: unknown): AppData {
   if (!isRecord(raw)) return createEmptyAppData();
+  const todos = normalizeEntries(raw.todos, 'todo', normalizeTodo);
   return {
     version: 1,
-    todos: normalizeEntries(raw.todos, 'todo', normalizeTodo),
+    todos,
+    trash: normalizeTrash(raw.trash, todos),
     templates: normalizeEntries(raw.templates, 'template', normalizeTemplate),
     summaries: normalizeSummaries(raw.summaries),
     settings: normalizeSettings(raw.settings),

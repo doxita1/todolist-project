@@ -3,7 +3,7 @@ import { themeColors } from '../theme'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
-import { CommandHistory, todayTemplates } from '../../shared/commands'
+import { CommandHistory, prepareStartupData } from '../../shared/commands'
 import { getTodayKey } from '../../shared/date'
 import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
 import { mergeAppData } from '../../shared/merge'
@@ -23,7 +23,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
   let revision = 0
   let state: Snapshot
   const ready = (async () => {
-    const data = await storage.load(), generated = todayTemplates(data)
+    const data = await storage.load(), generated = prepareStartupData(data)
     state = { revision, data: generated === data ? data : await storage.save(generated) }
   })()
   let tail = Promise.resolve()
