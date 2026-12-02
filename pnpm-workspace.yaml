@@ -1,0 +1,6 @@
+storeDir: .tmp/pnpm-store
+cacheDir: .tmp/pnpm-cache
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  esbuild: true

@@ -1,0 +1,194 @@
+import { isValidDateKey } from './date';
+import type { AppData, AppSettings, DailySummary, DailyTemplate, TodoItem, TodoStatus } from './types';
+
+export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
+  theme: 'system',
+  alwaysOnTop: false,
+  compactMode: false,
+  minimizeToTray: true,
+  completionSound: false,
+  globalQuickAddShortcut: 'CommandOrControl+Shift+Space',
+  sidebarCollapsed: false,
+});
+
+export function createEmptyAppData(): AppData {
+  return { version: 1, todos: [], templates: [], summaries: {}, settings: { ...DEFAULT_SETTINGS } };
+}
+
+type Fields = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function tags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(tag => text(tag).trim()).filter(Boolean))];
+}
+
+function timestamp(value: unknown): string | undefined {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+// A stable fallback for legacy entries that never recorded a time.
+const EPOCH = '1970-01-01T00:00:00.000Z';
+
+function normalizeEntries<T>(
+  value: unknown,
+  prefix: string,
+  convert: (row: Fields, id: string, title: string, index: number) => T,
+): T[] {
+  if (!Array.isArray(value)) return [];
+  const rows = value.filter(isRecord).filter(row => text(row.title).trim());
+  // Reserve all original IDs before assigning missing IDs, so later links still resolve.
+  const reserved = new Set(rows.map(row => text(row.id).trim()));
+  const seen = new Set<string>();
+  let sequence = 0;
+  return rows.map((row, index) => {
+    let id = text(row.id).trim();
+    if (!id || seen.has(id)) {
+      do { id = `${prefix}-legacy-${++sequence}`; } while (reserved.has(id));
+    }
+    seen.add(id);
+    return convert(row, id, text(row.title).trim(), index);
+  });
+}
+
+function normalizeTodo(row: Fields, id: string, title: string, index: number): TodoItem {
+  const date = row.bucket !== 'inbox' && typeof row.date === 'string' && isValidDateKey(row.date)
+    ? row.date : null;
+  const statuses: readonly TodoStatus[] = ['pending', 'completed', 'carried_over', 'dropped'];
+  const status = statuses.find(value => value === row.status) ?? (row.completed === true ? 'completed' : 'pending');
+  const createdAt = timestamp(row.createdAt) ?? timestamp(row.updatedAt) ?? EPOCH;
+  const todo: TodoItem = {
+    id,
+    title,
+    bucket: date ? 'day' : 'inbox',
+    date,
+    tags: tags(row.tags),
+    subtasks: normalizeEntries(row.subtasks, `subtask-${id}`, (sub, subId, subTitle) => ({
+      id: subId, title: subTitle, completed: sub.completed === true,
+    })),
+    status,
+    priority: row.priority === 'high' ? 'high' : 'normal',
+    order: typeof row.order === 'number' && Number.isFinite(row.order) ? row.order : index,
+    createdAt,
+    updatedAt: timestamp(row.updatedAt) ?? createdAt,
+    carryOverCount: typeof row.carryOverCount === 'number' && Number.isSafeInteger(row.carryOverCount)
+      && row.carryOverCount >= 0 ? row.carryOverCount : 0,
+  };
+  if (typeof row.note === 'string') todo.note = row.note;
+  if (status === 'completed') {
+    const completedAt = timestamp(row.completedAt);
+    if (completedAt) todo.completedAt = completedAt;
+  }
+  if (status === 'dropped' && typeof row.dropReason === 'string') todo.dropReason = row.dropReason;
+  for (const key of ['carriedFromId', 'carriedToId', 'templateId'] as const) {
+    const link = text(row[key]).trim();
+    if (link) todo[key] = link;
+  }
+  for (const key of ['originDate', 'carriedToDate'] as const) {
+    const keyDate = row[key];
+    if (typeof keyDate === 'string' && isValidDateKey(keyDate)) todo[key] = keyDate;
+  }
+  return todo;
+}
+
+function normalizeTemplate(row: Fields, id: string, title: string): DailyTemplate {
+  return {
+    id, title, tags: tags(row.tags),
+    priority: row.priority === 'high' ? 'high' : 'normal',
+    enabled: typeof row.enabled === 'boolean' ? row.enabled : true,
+    createdAt: timestamp(row.createdAt) ?? EPOCH,
+  };
+}
+
+function normalizeSummaries(value: unknown): AppData['summaries'] {
+  const summaries: AppData['summaries'] = {};
+  if (!isRecord(value)) return summaries;
+  for (const [date, row] of Object.entries(value)) {
+    if (!isValidDateKey(date) || !isRecord(row)) continue;
+    const reviewedAt = timestamp(row.reviewedAt);
+    const summary: DailySummary = {
+      date,
+      reflection: text(row.reflection),
+      nextDayFocus: text(row.nextDayFocus),
+      updatedAt: timestamp(row.updatedAt) ?? reviewedAt ?? EPOCH,
+    };
+    if (reviewedAt) summary.reviewedAt = reviewedAt;
+    summaries[date] = summary;
+  }
+  return summaries;
+}
+
+function normalizeSettings(value: unknown): AppSettings {
+  const settings = { ...DEFAULT_SETTINGS };
+  if (!isRecord(value)) return settings;
+  if (value.theme === 'dark' || value.theme === 'light' || value.theme === 'system') settings.theme = value.theme;
+  for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'completionSound', 'sidebarCollapsed'] as const) {
+    if (typeof value[key] === 'boolean') settings[key] = value[key];
+  }
+  if (typeof value.globalQuickAddShortcut === 'string') settings.globalQuickAddShortcut = value.globalQuickAddShortcut;
+  return settings;
+}
+
+export function validateAndNormalizeAppData(raw: unknown): AppData {
+  if (!isRecord(raw)) return createEmptyAppData();
+  return {
+    version: 1,
+    todos: normalizeEntries(raw.todos, 'todo', normalizeTodo),
+    templates: normalizeEntries(raw.templates, 'template', normalizeTemplate),
+    summaries: normalizeSummaries(raw.summaries),
+    settings: normalizeSettings(raw.settings),
+  };
+}
+
+function hasDayClearData(raw: Fields): boolean {
+  const versioned = typeof raw.version === 'number' && Number.isSafeInteger(raw.version) && raw.version >= 1;
+  if (Array.isArray(raw.todos) && (raw.todos.length === 0 || raw.todos.some(row => isRecord(row) && text(row.title).trim()))) {
+    return true;
+  }
+  if (Array.isArray(raw.templates) && raw.templates.some(row =>
+    isRecord(row) && text(row.title).trim() && (versioned || (
+      typeof row.enabled === 'boolean' && (row.priority === 'normal' || row.priority === 'high' || Array.isArray(row.tags))
+    )),
+  )) return true;
+  if (isRecord(raw.summaries) && Object.entries(raw.summaries).some(([key, row]) =>
+    isValidDateKey(key) && isRecord(row) && (typeof row.reflection === 'string' || typeof row.nextDayFocus === 'string'),
+  )) return true;
+  const settings = raw.settings;
+  if (!isRecord(settings)) return false;
+  if (typeof settings.globalQuickAddShortcut === 'string') return true;
+  if (versioned && (settings.theme === 'dark' || settings.theme === 'light' || settings.theme === 'system')) return true;
+  const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'completionSound', 'sidebarCollapsed'];
+  return flags.filter(key => typeof settings[key] === 'boolean').length >= (versioned ? 1 : 2);
+}
+
+type StoredAppDataResult =
+  | { ok: true; data: AppData }
+  | { ok: false; reason: 'unsupported_version' | 'invalid_data'; error: string };
+
+export function parseStoredAppData(rawText: string): StoredAppDataResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rawText.replace(/^\uFEFF/, ''));
+  } catch {
+    return { ok: false, reason: 'invalid_data', error: '无法读取备份，JSON 格式有误。' };
+  }
+  if (!isRecord(raw) || !hasDayClearData(raw)) {
+    return { ok: false, reason: 'invalid_data', error: '文件不包含日清备份数据。' };
+  }
+  if (raw.version !== undefined && raw.version !== 1) {
+    return { ok: false, reason: 'unsupported_version', error: '暂不支持此日清备份版本。' };
+  }
+  return { ok: true, data: validateAndNormalizeAppData(raw) };
+}
+
+export function parseImportedBackup(rawText: string): { ok: true; data: AppData } | { ok: false; error: string } {
+  const result = parseStoredAppData(rawText);
+  return result.ok ? result : { ok: false, error: result.error };
+}

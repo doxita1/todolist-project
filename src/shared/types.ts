@@ -1,0 +1,129 @@
+/** A local calendar date in YYYY-MM-DD form. */
+export type DateKey = string;
+export type TodoBucket = 'day' | 'inbox';
+export type TodoStatus = 'pending' | 'completed' | 'carried_over' | 'dropped';
+export type TodoPriority = 'normal' | 'high';
+
+export interface SubTask {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface TodoItem {
+  id: string;
+  bucket: TodoBucket;
+  date: DateKey | null;
+  title: string;
+  note?: string;
+  tags: string[];
+  subtasks: SubTask[];
+  status: TodoStatus;
+  priority: TodoPriority;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  originDate?: DateKey;
+  carriedFromId?: string;
+  carriedToDate?: DateKey;
+  carriedToId?: string;
+  carryOverCount: number;
+  dropReason?: string;
+  templateId?: string;
+}
+
+export interface DailyTemplate {
+  id: string;
+  title: string;
+  tags: string[];
+  priority: TodoPriority;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface DailySummary {
+  date: DateKey;
+  reflection: string;
+  nextDayFocus: string;
+  reviewedAt?: string;
+  updatedAt: string;
+}
+
+export interface AppSettings {
+  theme: 'light' | 'dark' | 'system';
+  alwaysOnTop: boolean;
+  compactMode: boolean;
+  minimizeToTray: boolean;
+  completionSound: boolean;
+  globalQuickAddShortcut: string;
+  sidebarCollapsed: boolean;
+}
+
+export interface AppData {
+  version: 1;
+  todos: TodoItem[];
+  templates: DailyTemplate[];
+  summaries: Record<DateKey, DailySummary>;
+  settings: AppSettings;
+}
+
+export interface ParsedQuickInput {
+  title: string;
+  tags: string[];
+  priority: TodoPriority;
+}
+
+export interface DayStats {
+  total: number;
+  pending: number;
+  completed: number;
+  carriedOver: number;
+  dropped: number;
+  /** Rounded percentage from 0 to 100. */
+  completionRate: number;
+}
+
+export interface CalendarDayIndicator extends DayStats {
+  date: DateKey;
+  reviewed: boolean;
+  hasSummary: boolean;
+}
+
+export interface DailyReport {
+  date: DateKey;
+  stats: DayStats;
+  completedItems: TodoItem[];
+  pendingItems: TodoItem[];
+  carriedOverItems: TodoItem[];
+  droppedItems: TodoItem[];
+  summary: DailySummary | null;
+}
+
+export interface WeeklySummaryReport {
+  start: DateKey;
+  end: DateKey;
+  dates: DateKey[];
+  stats: DayStats;
+  completedItems: TodoItem[];
+  pendingItems: TodoItem[];
+  carriedOverItems: TodoItem[];
+  droppedItems: TodoItem[];
+  reflections: DailySummary[];
+  markdown: string;
+}
+
+export interface SearchHit {
+  type: 'todo' | 'summary';
+  id: string;
+  date: DateKey | null;
+  bucket: TodoBucket | null;
+  title: string;
+  snippet: string;
+}
+
+export interface CalendarCell {
+  dateKey: DateKey;
+  dayOfMonth: number;
+  inCurrentMonth: boolean;
+}

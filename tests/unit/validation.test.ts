@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createEmptyAppData, DEFAULT_SETTINGS, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
+} from '../../src/shared/validation';
+
+describe('app data normalization', () => {
+  it('creates independent defaults for each new database', () => {
+    const first = createEmptyAppData();
+    const second = createEmptyAppData();
+    first.settings.theme = 'dark';
+    expect(second.settings).toEqual(DEFAULT_SETTINGS);
+    expect(first.todos).not.toBe(second.todos);
+    expect(first.templates).not.toBe(second.templates);
+    expect(first.summaries).not.toBe(second.summaries);
+  });
+
+  it.each([null, 7, 'old', [], { todos: {}, templates: null, summaries: [], settings: 'dark' }])(
+    'normalizes missing collections and malformed top-level data', raw => {
+      expect(validateAndNormalizeAppData(raw)).toEqual(createEmptyAppData());
+    },
+  );
+
+  it('recovers titled legacy items and original IDs while repairing invalid data', () => {
+    const raw = {
+      todos: [
+        null,
+        { title: '   ', id: 'empty' },
+        {
+          title: '  梳理需求 ', date: '2024-02-29', completed: true, priority: 'high',
+          tags: ['工作', 7, '', ' 工作 '], subtasks: [{ title: '盘点', completed: true }, null],
+        },
+        { id: 'todo-legacy-1', title: '有编号', bucket: 'day', date: '2026-02-30', carryOverCount: -2 },
+        { id: 'todo-legacy-1', title: '重复编号', bucket: 'inbox', date: '2024-02-29', status: 'unknown' },
+      ],
+      templates: [{ title: '晨读', enabled: false, tags: 'invalid' }],
+      settings: { theme: 'dark', alwaysOnTop: 'false', compactMode: true, minimizeToTray: false },
+      summaries: {
+        '2024-02-29': { date: '2026-01-01', reflection: '按期完成', nextDayFocus: 9 },
+        '2026-02-30': { reflection: '无效日期' },
+      },
+    };
+    const before = structuredClone(raw);
+    const data = validateAndNormalizeAppData(raw);
+    expect(data.todos).toHaveLength(3);
+    expect(data.todos[0]).toMatchObject({
+      title: '梳理需求', date: '2024-02-29', bucket: 'day', priority: 'high', status: 'completed',
+      tags: ['工作'], subtasks: [{ id: expect.any(String), title: '盘点', completed: true }],
+    });
+    expect(data.todos[1]).toMatchObject({ id: 'todo-legacy-1', bucket: 'inbox', date: null, carryOverCount: 0 });
+    expect(data.todos[2]).toMatchObject({ status: 'pending', date: null });
+    expect(new Set(data.todos.map(todo => todo.id)).size).toBe(3);
+    expect(data.templates[0]).toMatchObject({ title: '晨读', enabled: false, tags: [], priority: 'normal' });
+    expect(data.summaries).toEqual({
+      '2024-02-29': { date: '2024-02-29', reflection: '按期完成', nextDayFocus: '', updatedAt: expect.any(String) },
+    });
+    expect(data.settings).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark', compactMode: true, minimizeToTray: false });
+    expect(validateAndNormalizeAppData(raw)).toEqual(data);
+    expect(validateAndNormalizeAppData(data)).toEqual(data);
+    expect(raw).toEqual(before);
+  });
+
+  it('preserves carry-over links and template identity across repeated loads', () => {
+    const source = { id: 'source', title: '任务', date: '2026-12-01', status: 'carried_over', carriedToId: 'copy', carriedToDate: '2026-12-02' };
+    const copy = { id: 'copy', title: '任务', date: '2026-12-02', carriedFromId: 'source', originDate: '2026-12-01', carryOverCount: 1, templateId: 'routine' };
+    const data = validateAndNormalizeAppData({ todos: [source, copy], templates: [{ id: 'routine', title: '任务' }] });
+    const parsed = parseImportedBackup(JSON.stringify(data));
+    expect(parsed).toEqual({ ok: true, data });
+    expect(data.todos[0]).toMatchObject(source);
+    expect(data.todos[1]).toMatchObject(copy);
+  });
+});
+
+describe('backup identification', () => {
+  it('accepts an empty DayClear database and UTF-8 BOM exports', () => {
+    const data = createEmptyAppData();
+    expect(parseImportedBackup('\uFEFF' + JSON.stringify(data))).toEqual({ ok: true, data });
+  });
+
+  it('accepts an unversioned legacy todo list', () => {
+    const result = parseImportedBackup('{"todos":[{"title":"旧任务"}]}');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.todos[0]).toMatchObject({ title: '旧任务', bucket: 'inbox' });
+  });
+
+  it.each([
+    { summaries: { '2026-12-01': { nextDayFocus: '交稿' } } },
+    { templates: [{ title: '固定待办', enabled: true, tags: ['日常'] }] },
+    { settings: { globalQuickAddShortcut: 'Control+Shift+Space' } },
+    { version: 1, templates: [{ title: '晨读' }] },
+    { version: 1, settings: { theme: 'dark' } },
+  ])('accepts identifiable partial DayClear data', partial => {
+    expect(parseImportedBackup(JSON.stringify(partial))).toEqual({ ok: true, data: validateAndNormalizeAppData(partial) });
+  });
+
+  it('identifies a newer DayClear format so disk recovery can preserve it', () => {
+    const future = '{"version":2,"todos":[]}';
+    expect(parseStoredAppData(future)).toMatchObject({ ok: false, reason: 'unsupported_version' });
+    expect(parseImportedBackup(future)).toEqual({ ok: false, error: expect.any(String) });
+  });
+
+  it.each([
+    '{', '[]', 'null', '{}', '{"version":1}', '{"settings":{"volume":2}}', '{"todos":"wrong"}',
+    '{"settings":{"theme":"dark"}}', '{"summaries":{"foo":"bar"}}', '{"templates":[{"title":"Newsletter"}]}',
+    '{"todos":[null,3]}',
+  ])(
+    'rejects unsupported input %s with a Chinese message', source => {
+      const result = parseImportedBackup(source);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/[\u4e00-\u9fff]/u);
+    },
+  );
+});

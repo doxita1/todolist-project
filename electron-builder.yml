@@ -1,0 +1,12 @@
+appId: com.dayclear.todo
+productName: 日清
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+npmRebuild: false
+win:
+  target:
+    - dir
+    - portable

@@ -1,0 +1,136 @@
+import { constants, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AppData } from '../shared/types';
+import {
+  createEmptyAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
+} from '../shared/validation';
+
+type ImportResult = ReturnType<typeof parseImportedBackup>;
+
+function hasCode(error: unknown, code: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
+}
+
+async function readIfPresent(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined;
+    throw error;
+  }
+}
+
+function serialize(data: AppData): string {
+  return JSON.stringify(data, null, 2) + '\n';
+}
+
+async function replaceFile(source: string, destination: string): Promise<void> {
+  // Windows file indexers can briefly lock the destination. Keep the last
+  // committed file in place throughout the retries.
+  const delays = [10, 25, 50, 100, 200];
+  for (const delay of delays) {
+    try {
+      return await rename(source, destination);
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].some(code => hasCode(error, code))) throw error;
+      await new Promise<void>(resolve => setTimeout(resolve, delay));
+    }
+  }
+  await rename(source, destination);
+}
+
+export class JsonFileStorage {
+  private readonly primary: string;
+  private readonly temp: string;
+  private readonly backup: string;
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly dataDir: string) {
+    this.primary = join(dataDir, 'data.json');
+    this.temp = join(dataDir, 'data.json.tmp');
+    this.backup = join(dataDir, 'data.json.bak');
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation);
+    this.queue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private async readPrimary(): Promise<{ text: string; data: AppData | null } | undefined> {
+    const text = await readIfPresent(this.primary);
+    if (text === undefined) return undefined;
+    const result = parseStoredAppData(text);
+    if (result.ok) return { text, data: result.data };
+    if (result.reason === 'unsupported_version') throw new Error(result.error);
+    return { text, data: null };
+  }
+
+  private async preserveCorruptFile(): Promise<void> {
+    for (let timestamp = Date.now(); ; timestamp++) {
+      try {
+        return await copyFile(this.primary, this.primary + '.corrupt.' + timestamp, constants.COPYFILE_EXCL);
+      } catch (error) {
+        if (!hasCode(error, 'EEXIST')) throw error;
+      }
+    }
+  }
+
+  load(): Promise<AppData> {
+    return this.enqueue(async () => {
+      await mkdir(this.dataDir, { recursive: true });
+      const current = await this.readPrimary();
+      if (!current) return createEmptyAppData();
+      if (current.data) return current.data;
+
+      await this.preserveCorruptFile();
+      const backupText = await readIfPresent(this.backup);
+      const backup = backupText === undefined ? undefined : parseImportedBackup(backupText);
+      const recovered = backup?.ok ? backup.data : createEmptyAppData();
+      // Repair the primary too, so recovery survives another app restart.
+      await writeFile(this.temp, serialize(recovered), 'utf8');
+      await replaceFile(this.temp, this.primary);
+      return recovered;
+    });
+  }
+
+  private async writeSnapshot(snapshot: AppData): Promise<AppData> {
+    await mkdir(this.dataDir, { recursive: true });
+    const current = await this.readPrimary();
+    await writeFile(this.temp, serialize(snapshot), 'utf8');
+    if (current?.data) {
+      await writeFile(this.backup, current.text, 'utf8');
+    }
+    await replaceFile(this.temp, this.primary);
+    return snapshot;
+  }
+
+  async save(data: AppData): Promise<AppData> {
+    // Capture the caller's state before a preceding write can delay this one.
+    const snapshot = validateAndNormalizeAppData(data);
+    return this.enqueue(() => this.writeSnapshot(snapshot));
+  }
+
+  async exportJson(targetPath: string, data: AppData): Promise<void> {
+    await writeFile(targetPath, serialize(validateAndNormalizeAppData(data)), 'utf8');
+  }
+
+  importJson(sourcePath: string): Promise<ImportResult> {
+    return this.enqueue<ImportResult>(async () => {
+      let text: string;
+      try {
+        text = await readFile(sourcePath, 'utf8');
+      } catch {
+        return { ok: false, error: '无法读取备份文件，请检查文件路径和访问权限。' };
+      }
+      const result = parseImportedBackup(text);
+      if (!result.ok) return result;
+      try {
+        return { ok: true, data: await this.writeSnapshot(result.data) };
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : '';
+        return { ok: false, error: '无法保存导入的数据。' + detail };
+      }
+    });
+  }
+}

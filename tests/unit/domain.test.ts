@@ -1,0 +1,407 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  addDailyTemplate, addSubtask, addTodo, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
+  carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
+  getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
+  materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
+  toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
+  updateTodo, upsertDailySummary,
+} from '../../src/shared/domain'
+import type { AppData } from '../../src/shared/types'
+import { createEmptyAppData, validateAndNormalizeAppData } from '../../src/shared/validation'
+
+const day = '2026-12-02'
+const tomorrow = '2026-12-03'
+const afterTomorrow = '2026-12-04'
+const now = new Date('2026-12-02T08:15:30.000Z')
+const later = new Date('2026-12-02T09:45:00.000Z')
+
+function must<T>(value: T | null | undefined): T {
+  if (value == null) throw new Error('Expected fixture item to exist')
+  return value
+}
+
+function findTodo(data: AppData, id: string) {
+  return must(data.todos.find(todo => todo.id === id))
+}
+
+function frozen<T extends object>(object: T): T {
+  for (const value of Object.values(object)) {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) frozen(value)
+  }
+  return Object.freeze(object)
+}
+
+function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
+  return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
+}
+
+describe('todo creation, editing and ordering', () => {
+  it('creates distinct IDs with or without crypto.randomUUID', () => {
+    expect(createId()).toBeTruthy()
+    expect(createId('todo')).toMatch(/^todo/)
+    try {
+      vi.stubGlobal('crypto', undefined)
+      const ids = Array.from({ length: 100 }, () => createId('sub'))
+      expect(new Set(ids).size).toBe(100)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('merges parsed tags and priority with explicit fields and appends within each scope', () => {
+    const original = frozen(createEmptyAppData())
+    const first = addTodo(original, {
+      rawTitle: '写日报 #工作 #工作 !重要', tags: [' 工作 ', 'review', ''], priority: 'normal',
+      note: '第一段\n第二段', bucket: 'day', date: day, now,
+    })
+    expect(first.item).toMatchObject({
+      title: '写日报', priority: 'high', tags: ['工作', 'review'], note: '第一段\n第二段',
+      status: 'pending', date: day, bucket: 'day', order: 0, carryOverCount: 0, subtasks: [],
+      createdAt: now.toISOString(), updatedAt: now.toISOString(),
+    })
+    expect(original.todos).toEqual([])
+    const second = addDay(first.data)
+    expect(second.item.order).toBe(1)
+    const inbox = addTodo(second.data, { rawTitle: '其他', bucket: 'inbox', date: day, priority: 'high', now })
+    expect(inbox.item).toMatchObject({ date: null, order: 0, priority: 'high' })
+  })
+
+  it('rejects empty titles and missing or impossible day dates', () => {
+    const data = createEmptyAppData()
+    expect(() => addDay(data, ' \n ')).toThrow()
+    expect(() => addTodo(data, { rawTitle: 'x', bucket: 'day' })).toThrow()
+    expect(() => addDay(data, 'x', '2026-02-30')).toThrow()
+  })
+
+  it('edits and deletes only the selected todo, leaving the original snapshot intact', () => {
+    const first = addDay()
+    const second = addDay(first.data, '第二项')
+    const initial = frozen(second.data)
+    const updated = updateTodo(initial, first.item.id, {
+      title: '  审核  ', tags: ['新', '新'], priority: 'high', note: '草稿',
+    }, later)
+    expect(findTodo(updated, first.item.id)).toMatchObject({
+      title: '审核', tags: ['新'], priority: 'high', note: '草稿', updatedAt: later.toISOString(),
+    })
+    expect(findTodo(initial, first.item.id)).toEqual(first.item)
+    expect(findTodo(updated, second.item.id)).toEqual(second.item)
+    expect(updateTodo(updated, 'missing', { title: '无' })).toEqual(updated)
+    expect(deleteTodo(updated, first.item.id).todos).toEqual([second.item])
+    expect(updated.todos).toHaveLength(2)
+  })
+
+  it('restricts reorder to its scope, ignores foreign and duplicate IDs, and retains omitted items', () => {
+    const a = addDay()
+    const b = addDay(a.data, 'B')
+    const c = addDay(b.data, 'C')
+    const other = addDay(c.data, 'D', tomorrow)
+    const inbox = addTodo(other.data, { rawTitle: 'E', bucket: 'inbox', now })
+    const secondInbox = addTodo(inbox.data, { rawTitle: 'F', bucket: 'inbox', now })
+    const original = frozen(secondInbox.data)
+    const reordered = reorderTodos(original, { bucket: 'day', date: day }, [
+      inbox.item.id, c.item.id, c.item.id, 'missing', other.item.id,
+    ], later)
+    expect(getDayTodos(reordered, day).map(todo => todo.id)).toEqual([c.item.id, a.item.id, b.item.id])
+    expect(findTodo(reordered, c.item.id).updatedAt).toBe(later.toISOString())
+    expect(findTodo(reordered, other.item.id)).toEqual(other.item)
+    expect(findTodo(reordered, inbox.item.id)).toEqual(inbox.item)
+    const inboxReordered = reorderTodos(reordered, { bucket: 'inbox' }, [secondInbox.item.id], later)
+    expect(getInboxTodos(inboxReordered).map(todo => todo.id)).toEqual([secondInbox.item.id, inbox.item.id])
+    expect(getDayTodos(inboxReordered, day)).toEqual(getDayTodos(reordered, day))
+  })
+})
+
+describe('subtask progress and bucket changes', () => {
+  it('adds, renames, toggles and deletes subtasks without losing progress on a parent toggle', () => {
+    const first = addDay()
+    const id = first.item.id
+    let data = addSubtask(frozen(first.data), id, '  草稿 ', now)
+    const subId = must(findTodo(data, id).subtasks[0]).id
+    data = addSubtask(data, id, '校对', now)
+    data = updateSubtask(data, id, subId, '初稿', later)
+    data = toggleSubtask(frozen(data), id, subId, later)
+    const completed = toggleTodoComplete(frozen(data), id, now)
+    expect(findTodo(completed, id)).toMatchObject({
+      status: 'completed', completedAt: now.toISOString(),
+      subtasks: [{ title: '初稿', completed: true }, { title: '校对', completed: false }],
+    })
+    const reopened = toggleTodoComplete(frozen(completed), id, later)
+    expect(findTodo(reopened, id)).toMatchObject({ status: 'pending', updatedAt: later.toISOString() })
+    expect(findTodo(reopened, id)).not.toHaveProperty('completedAt')
+    expect(findTodo(reopened, id).subtasks).toEqual(findTodo(data, id).subtasks)
+    expect(findTodo(toggleSubtask(reopened, id, subId, later), id).subtasks[0]?.completed).toBe(false)
+    expect(findTodo(deleteSubtask(reopened, id, subId), id).subtasks.map(sub => sub.title)).toEqual(['校对'])
+    expect(toggleSubtask(reopened, id, 'missing')).toEqual(reopened)
+  })
+
+  it('moves an inbox item to a date, reschedules it, and returns it to the inbox using its original ID', () => {
+    const existing = addDay()
+    const inbox = addTodo(existing.data, { rawTitle: '提案', bucket: 'inbox', now })
+    const id = inbox.item.id
+    const scheduled = moveTodoToDate(frozen(inbox.data), id, day, later)
+    expect(findTodo(scheduled, id)).toMatchObject({ bucket: 'day', date: day, status: 'pending', order: 1 })
+    expect(moveTodoToDate(scheduled, id, day)).toEqual(scheduled)
+    expect(() => moveTodoToDate(scheduled, id, '2026-13-01')).toThrow()
+    const rescheduled = moveTodoToDate(scheduled, id, tomorrow, later)
+    expect(findTodo(rescheduled, id)).toMatchObject({ date: tomorrow, order: 0, carryOverCount: 0 })
+    const reset = moveTodoToInbox(frozen(rescheduled), id, later)
+    expect(findTodo(reset, id)).toMatchObject({ bucket: 'inbox', date: null, status: 'pending' })
+    expect(reset.todos).toHaveLength(2)
+    const completed = toggleTodoComplete(scheduled, id, later)
+    expect(moveTodoToInbox(completed, id)).toBe(completed)
+    expect(moveTodoToDate(completed, id, tomorrow)).toBe(completed)
+  })
+})
+
+describe('carry-over', () => {
+  it('links a source and copy, clones subtask IDs and completion, and never duplicates on retry', () => {
+    const first = addTodo(createEmptyAppData(), {
+      rawTitle: '提案 #工作 !', note: '保留笔记', bucket: 'day', date: day, now,
+    })
+    const id = first.item.id
+    const withSub = addSubtask(first.data, id, '附件', now)
+    const subId = must(findTodo(withSub, id).subtasks[0]).id
+    const sourceData = frozen(toggleSubtask(withSub, id, subId, now))
+    const carried = carryOverTodoToDate(sourceData, id, tomorrow, later)
+    const copy = must(carried.carriedItem)
+    expect(carried.skipped).toBe(false)
+    expect(copy.id).not.toBe(id)
+    expect(copy).toMatchObject({
+      bucket: 'day', date: tomorrow, title: '提案', note: '保留笔记', tags: ['工作'], priority: 'high',
+      status: 'pending', subtasks: [{ title: '附件', completed: true }], originDate: day, carriedFromId: id,
+      carryOverCount: 1, createdAt: later.toISOString(),
+    })
+    expect(copy.subtasks[0]?.id).not.toBe(subId)
+    expect(copy.tags).not.toBe(findTodo(sourceData, id).tags)
+    expect(findTodo(carried.data, id)).toMatchObject({ status: 'carried_over', carriedToDate: tomorrow, carriedToId: copy.id })
+    expect(findTodo(sourceData, id).status).toBe('pending')
+    const retry = carryOverTodoToDate(carried.data, id, afterTomorrow)
+    expect(retry).toEqual({ data: carried.data, carriedItem: copy, skipped: true })
+    expect(retry.data).toBe(carried.data)
+    const deletedCopy = deleteTodo(carried.data, copy.id)
+    expect(carryOverTodoToDate(deletedCopy, id, tomorrow)).toEqual({ data: deletedCopy, carriedItem: null, skipped: true })
+    const linkedPending: AppData = {
+      ...carried.data, todos: carried.data.todos.map(todo => todo.id === id ? { ...todo, status: 'pending' } : todo),
+    }
+    expect(carryOverTodoToDate(linkedPending, id, tomorrow)).toEqual({ data: linkedPending, carriedItem: copy, skipped: true })
+    expect(carryOverAllPending(linkedPending, day, tomorrow).carriedCount).toBe(0)
+  })
+
+  it('preserves the first date across multiple carries and increments the chain count', () => {
+    const first = addDay()
+    const next = carryOverTodoToDate(first.data, first.item.id, tomorrow, now)
+    const nextItem = must(next.carriedItem)
+    const final = carryOverTodoToDate(next.data, nextItem.id, afterTomorrow, later)
+    expect(final.carriedItem).toMatchObject({ date: afterTomorrow, originDate: day, carriedFromId: nextItem.id, carryOverCount: 2 })
+    expect(findTodo(final.data, first.item.id).carriedToId).toBe(nextItem.id)
+    expect(findTodo(final.data, nextItem.id).carriedToId).toBe(final.carriedItem?.id)
+    expect(final.data.todos).toHaveLength(3)
+  })
+
+  it('skips same-day, missing, inbox, completed, and dropped sources', () => {
+    const first = addDay()
+    const inbox = addTodo(first.data, { rawTitle: '未安排', bucket: 'inbox', now })
+    expect(carryOverTodoToDate(inbox.data, first.item.id, day).skipped).toBe(true)
+    expect(carryOverTodoToDate(inbox.data, 'missing', tomorrow).skipped).toBe(true)
+    expect(carryOverTodoToDate(inbox.data, inbox.item.id, tomorrow).skipped).toBe(true)
+    for (const data of [toggleTodoComplete(inbox.data, first.item.id), dropTodo(inbox.data, first.item.id)]) {
+      expect(carryOverTodoToDate(data, first.item.id, tomorrow)).toEqual({ data, carriedItem: null, skipped: true })
+    }
+    expect(() => carryOverTodoToDate(first.data, first.item.id, '2026-02-30')).toThrow()
+  })
+
+  it('carries only pending items from the selected day and appends them in source order', () => {
+    const a = addDay()
+    const b = addDay(a.data, 'B')
+    const closed = addDay(b.data, '完成')
+    const dropped = addDay(closed.data, '放弃')
+    const target = addDay(dropped.data, '原有项', tomorrow)
+    let data = dropTodo(toggleTodoComplete(target.data, closed.item.id), dropped.item.id)
+    data = reorderTodos(data, { bucket: 'day', date: day }, [b.item.id, a.item.id])
+    expect(carryOverAllPending(data, day, day).carriedCount).toBe(0)
+    const batch = carryOverAllPending(frozen(data), day, tomorrow, later)
+    expect(batch.carriedCount).toBe(2)
+    expect(batch.carriedItems.map(todo => todo.carriedFromId)).toEqual([b.item.id, a.item.id])
+    expect(getDayTodos(batch.data, tomorrow).map(todo => todo.order)).toEqual([0, 1, 2])
+    expect(findTodo(batch.data, closed.item.id)).toEqual(findTodo(data, closed.item.id))
+    expect(findTodo(batch.data, dropped.item.id)).toEqual(findTodo(data, dropped.item.id))
+    expect(carryOverAllPending(batch.data, day, tomorrow)).toEqual({ data: batch.data, carriedCount: 0, carriedItems: [] })
+  })
+})
+
+describe('drop, restore and daily templates', () => {
+  it('records a reason and removes it on restore, preserving subtask progress', () => {
+    const first = addDay()
+    const id = first.item.id
+    const before = addSubtask(first.data, id, '计划', now)
+    const dropped = dropTodo(frozen(before), id, '  调整目标 ', later)
+    expect(findTodo(dropped, id)).toMatchObject({ status: 'dropped', dropReason: '调整目标' })
+    expect(toggleTodoComplete(dropped, id)).toBe(dropped)
+    const restored = restoreTodo(frozen(dropped), id, later)
+    expect(findTodo(restored, id).status).toBe('pending')
+    expect(findTodo(restored, id)).not.toHaveProperty('dropReason')
+    expect(findTodo(restored, id).subtasks).toEqual(findTodo(before, id).subtasks)
+  })
+
+  it('materializes each enabled template once per date across all four task statuses', () => {
+    let data = createEmptyAppData()
+    for (const title of ['待办', '完成', '放弃', '顺延', '停用']) {
+      data = addDailyTemplate(data, { title, tags: ['例行', '例行'], priority: 'high' }, now)
+    }
+    const disabled = must(data.templates.find(template => template.title === '停用'))
+    const first = materializeTemplatesForDate(updateDailyTemplate(frozen(data), disabled.id, { enabled: false }), day, now)
+    expect(first.todos).toHaveLength(4)
+    expect(first.todos.map(todo => todo.templateId)).toEqual(data.templates.slice(0, 4).map(template => template.id))
+    expect(first.todos.every(todo => todo.priority === 'high' && todo.tags.join() === '例行')).toBe(true)
+    const completed = must(first.todos.find(todo => todo.title === '完成'))
+    const dropped = must(first.todos.find(todo => todo.title === '放弃'))
+    const carried = must(first.todos.find(todo => todo.title === '顺延'))
+    let changed = toggleTodoComplete(first, completed.id, later)
+    changed = dropTodo(changed, dropped.id, undefined, later)
+    changed = carryOverTodoToDate(changed, carried.id, tomorrow, later).data
+    expect(materializeTemplatesForDate(frozen(changed), day)).toBe(changed)
+    const next = materializeTemplatesForDate(changed, afterTomorrow, later)
+    expect(getDayTodos(next, afterTomorrow).map(todo => todo.templateId)).toEqual(first.todos.map(todo => todo.templateId))
+  })
+
+  it('edits templates for future dates and keeps existing todos when a template is deleted', () => {
+    const data = addDailyTemplate(createEmptyAppData(), { title: '整理 #原样' }, now)
+    const template = must(data.templates[0])
+    const first = materializeTemplatesForDate(data, day, now)
+    expect(first.todos[0]?.title).toBe('整理 #原样')
+    const updated = updateDailyTemplate(frozen(first), template.id, { title: '归档', tags: ['整理'], priority: 'high' })
+    const next = materializeTemplatesForDate(updated, tomorrow, now)
+    expect(getDayTodos(next, tomorrow)[0]).toMatchObject({ title: '归档', tags: ['整理'], priority: 'high' })
+    const deleted = deleteDailyTemplate(frozen(next), template.id)
+    expect(deleted.templates).toEqual([])
+    expect(deleted.todos).toEqual(next.todos)
+    expect(materializeTemplatesForDate(deleted, afterTomorrow)).toBe(deleted)
+  })
+})
+
+describe('summaries and settings', () => {
+  it('partially updates summaries and retains the review timestamp and other dates', () => {
+    const initial = upsertDailySummary(createEmptyAppData(), day, { reflection: '回顾', markReviewed: true }, now)
+    expect(initial.summaries[day]).toEqual({
+      date: day, reflection: '回顾', nextDayFocus: '', updatedAt: now.toISOString(), reviewedAt: now.toISOString(),
+    })
+    const second = upsertDailySummary(frozen(initial), day, { nextDayFocus: '提交', markReviewed: false }, later)
+    expect(second.summaries[day]).toMatchObject({
+      reflection: '回顾', nextDayFocus: '提交', reviewedAt: now.toISOString(), updatedAt: later.toISOString(),
+    })
+    const third = upsertDailySummary(second, tomorrow, { reflection: '新的开始' }, now)
+    expect(third.summaries[day]).toEqual(second.summaries[day])
+    expect(third.summaries[tomorrow]).not.toHaveProperty('reviewedAt')
+    expect(upsertDailySummary(third, day, { reflection: '' }, later).summaries[day]?.reflection).toBe('')
+  })
+
+  it('patches settings while preserving all omitted preferences', () => {
+    const data = frozen(createEmptyAppData())
+    const changed = updateSettings(data, { theme: 'dark', alwaysOnTop: true, compactMode: undefined })
+    expect(changed.settings).toEqual({ ...data.settings, theme: 'dark', alwaysOnTop: true })
+    expect(changed.settings).not.toBe(data.settings)
+  })
+})
+
+describe('reports, calendar and search', () => {
+  const date = '2025-12-31'
+  const sunday = '2026-01-04'
+  const data = frozen(validateAndNormalizeAppData({
+    todos: [
+      { id: 'sunday', date: sunday, title: '整理凭证', carriedFromId: 'carried' },
+      { id: 'done', date, title: '发布 Draft', status: 'completed', tags: ['alpha'] },
+      { id: 'open', date, title: '待确认订单', tags: ['beta'], note: '背景说明 '.repeat(50) + 'Reconcile the balances' },
+      { id: 'carried', date, title: '整理凭证', status: 'carried_over', carriedToDate: sunday, carriedToId: 'sunday' },
+      { id: 'dropped', date, title: '准备旧提案', status: 'dropped', dropReason: '预算调整' },
+      { id: 'monday', date: '2025-12-29', title: '周一寄件', status: 'completed' },
+      { id: 'before', date: '2025-12-28', title: '上周任务' },
+      { id: 'after', date: '2026-01-05', title: '下周任务' },
+      { id: 'inbox', title: '未安排事项', subtasks: [{ title: '电话核实 Logistics' }] },
+    ],
+    summaries: {
+      [date]: { reflection: '联调提前完成', nextDayFocus: '核对订单', reviewedAt: now.toISOString() },
+      [sunday]: { reflection: '处理完回执', nextDayFocus: '回访 Avery' },
+      '2026-01-05': { reflection: '下周复盘' },
+    },
+    templates: [{ title: '例行', tags: ['alpha', 'gamma'] }],
+  }))
+
+  it('counts every disposition and keeps the monthly calendar inside the requested month', () => {
+    const stats = { total: 4, completed: 1, pending: 1, carriedOver: 1, dropped: 1, completionRate: 25 }
+    expect(getDayStats(data, date)).toEqual(stats)
+    const indicators = getMonthCalendarIndicators(data, 2025, 12)
+    expect(Object.keys(indicators)).toHaveLength(31)
+    expect(indicators[date]).toEqual({ date, ...stats, hasSummary: true, reviewed: true })
+    expect(indicators['2025-12-01']).toMatchObject({ total: 0, completionRate: 0, hasSummary: false })
+    expect(indicators[sunday]).toBeUndefined()
+    expect(getUnreviewedYesterdayPending(data, '2026-01-01').map(todo => todo.id)).toEqual(['open'])
+    expect(getAllTags(data)).toEqual(['alpha', 'beta', 'gamma'])
+  })
+
+  it('includes each outcome, the carry destination, the drop reason and both summary fields in the daily report', () => {
+    const report = buildDailyReport(data, date)
+    expect(report.completedItems.map(todo => todo.id)).toEqual(['done'])
+    expect(report.pendingItems.map(todo => todo.id)).toEqual(['open'])
+    expect(report.carriedOverItems.map(todo => todo.id)).toEqual(['carried'])
+    expect(report.droppedItems.map(todo => todo.id)).toEqual(['dropped'])
+    expect(report.summary).toEqual(data.summaries[date])
+    const markdown = buildDailyMarkdownReport(data, date)
+    for (const line of [
+      '# ' + date, '完成率 25%', '## 已完成', '发布 Draft', '## 未完成与去向', '待确认订单',
+      '顺延至 ' + sunday, '预算调整', '## 今日复盘', '联调提前完成', '## 明日重点', '核对订单',
+    ]) {
+      expect(markdown).toContain(line)
+    }
+    expect(markdown).not.toContain('未安排事项')
+  })
+
+  it('builds a Monday–Sunday summary across the year boundary with dated items and reflections', () => {
+    const week = buildWeeklySummaryReport(data, date)
+    expect(week.start).toBe('2025-12-29')
+    expect(week.end).toBe(sunday)
+    expect(week.dates).toHaveLength(7)
+    expect(week.stats).toEqual({ total: 6, pending: 2, completed: 2, carriedOver: 1, dropped: 1, completionRate: 33 })
+    expect(week.completedItems.map(todo => todo.id)).toEqual(['monday', 'done'])
+    expect(week.pendingItems.map(todo => todo.id)).toEqual(['open', 'sunday'])
+    expect(week.carriedOverItems.map(todo => todo.id)).toEqual(['carried'])
+    expect(week.reflections.map(summary => summary.date)).toEqual([date, sunday])
+    for (const text of ['2025-12-29 · 周一寄件', '2025-12-31 · 发布 Draft', '## 待完成', '## 已顺延', '处理完回执', '回访 Avery']) {
+      expect(week.markdown).toContain(text)
+    }
+    for (const excluded of ['未安排事项', '上周任务', '下周任务', '下周复盘']) {
+      expect(week.markdown).not.toContain(excluded)
+    }
+  })
+
+  it('handles a day or week with no entries', () => {
+    const empty = createEmptyAppData()
+    expect(buildDailyReport(empty, date)).toMatchObject({ summary: null, stats: { total: 0, completionRate: 0 } })
+    expect(buildDailyMarkdownReport(empty, date)).toContain('## 今日复盘\n\n未填写')
+    expect(buildWeeklySummaryReport(empty, date).markdown).toContain('完成率 0%')
+    expect(getUnreviewedYesterdayPending(empty, date)).toEqual([])
+  })
+
+  it.each([
+    [' draft ', 'done', 'day', date, 'Draft'],
+    ['reCONCILE', 'open', 'day', date, 'Reconcile'],
+    ['#BETA', 'open', 'day', date, '#beta'],
+    ['gIsTiCs', 'inbox', 'inbox', null, 'Logistics'],
+    ['提前', date, null, date, '联调提前完成'],
+    ['avery', sunday, null, sunday, 'Avery'],
+  ] as const)('finds %s and returns the matching text and location', (query, id, bucket, expectedDate, match) => {
+    const results = searchAll(data, query)
+    expect(results).toHaveLength(1)
+    expect(results[0]).toMatchObject({
+      id, type: bucket === null ? 'summary' : 'todo', bucket, date: expectedDate,
+      snippet: expect.stringContaining(match),
+    })
+    expect(results[0]!.snippet.length).toBeLessThan(120)
+  })
+
+  it('emits one hit per entity when several fields match and ignores a blank query', () => {
+    const manyFields = addTodo(createEmptyAppData(), { rawTitle: 'Review #review', bucket: 'inbox', note: 'review again' })
+    expect(searchAll(manyFields.data, 'review')).toHaveLength(1)
+    expect(searchAll(data, ' \t')).toEqual([])
+  })
+})

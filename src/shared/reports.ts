@@ -1,0 +1,176 @@
+import { addDays, getMonthCalendarGrid, getWeekRange } from './date';
+import type {
+  AppData, CalendarDayIndicator, DailyReport, DateKey, DayStats, SearchHit,
+  TodoItem, WeeklySummaryReport,
+} from './types';
+
+function byOrder(a: TodoItem, b: TodoItem): number {
+  return a.order - b.order;
+}
+
+export function getDayTodos(data: AppData, dateKey: DateKey): TodoItem[] {
+  return data.todos.filter(todo => todo.bucket === 'day' && todo.date === dateKey).sort(byOrder);
+}
+
+export function getInboxTodos(data: AppData): TodoItem[] {
+  return data.todos.filter(todo => todo.bucket === 'inbox').sort(byOrder);
+}
+
+export function getAllTags(data: AppData): string[] {
+  const tags = new Set<string>();
+  for (const item of [...data.todos, ...data.templates]) {
+    for (const tag of item.tags) tags.add(tag);
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+function emptyStats(): DayStats {
+  return { total: 0, pending: 0, completed: 0, carriedOver: 0, dropped: 0, completionRate: 0 };
+}
+
+function countItem(stats: DayStats, todo: TodoItem): void {
+  stats.total++;
+  stats[todo.status === 'carried_over' ? 'carriedOver' : todo.status]++;
+  stats.completionRate = Math.round(100 * stats.completed / stats.total);
+}
+
+function statsFor(todos: TodoItem[]): DayStats {
+  const stats = emptyStats();
+  for (const todo of todos) countItem(stats, todo);
+  return stats;
+}
+
+export function getDayStats(data: AppData, dateKey: DateKey): DayStats {
+  return statsFor(getDayTodos(data, dateKey));
+}
+
+export function getMonthCalendarIndicators(
+  data: AppData, year: number, month: number,
+): Record<DateKey, CalendarDayIndicator> {
+  const indicators: Record<DateKey, CalendarDayIndicator> = {};
+  for (const cell of getMonthCalendarGrid(year, month)) {
+    if (!cell.inCurrentMonth) continue;
+    const date = cell.dateKey;
+    const summary = data.summaries[date];
+    indicators[date] = {
+      date, ...emptyStats(), hasSummary: Boolean(summary), reviewed: Boolean(summary?.reviewedAt),
+    };
+  }
+  for (const todo of data.todos) {
+    const indicator = todo.bucket === 'day' && todo.date && indicators[todo.date];
+    if (indicator) countItem(indicator, todo);
+  }
+  return indicators;
+}
+
+export function getUnreviewedYesterdayPending(data: AppData, todayKey: DateKey): TodoItem[] {
+  return getDayTodos(data, addDays(todayKey, -1)).filter(todo => todo.status === 'pending');
+}
+
+function reportItems(todos: TodoItem[]) {
+  return {
+    stats: statsFor(todos),
+    completedItems: todos.filter(todo => todo.status === 'completed'),
+    pendingItems: todos.filter(todo => todo.status === 'pending'),
+    carriedOverItems: todos.filter(todo => todo.status === 'carried_over'),
+    droppedItems: todos.filter(todo => todo.status === 'dropped'),
+  };
+}
+
+export function buildDailyReport(data: AppData, dateKey: DateKey): DailyReport {
+  return {
+    date: dateKey, ...reportItems(getDayTodos(data, dateKey)), summary: data.summaries[dateKey] ?? null,
+  };
+}
+
+function list(lines: string[]): string {
+  return lines.length ? lines.map(line => '- ' + line).join('\n') : '无';
+}
+
+function inlineText(text: string): string {
+  return text.trim().replace(/\s+/gu, ' ');
+}
+
+function describeTodo(todo: TodoItem): string {
+  const title = inlineText(todo.title);
+  switch (todo.status) {
+    case 'pending': return title + '（待完成）';
+    case 'carried_over': return title + (todo.carriedToDate ? `（已顺延至 ${todo.carriedToDate}）` : '（已顺延）');
+    case 'dropped': return title + (todo.dropReason ? `（已放弃：${inlineText(todo.dropReason)}）` : '（已放弃）');
+    default: return title;
+  }
+}
+
+function completionLine(stats: DayStats): string {
+  return `完成率 ${stats.completionRate}%（${stats.completed}/${stats.total}）`;
+}
+
+export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): string {
+  const report = buildDailyReport(data, dateKey);
+  const unfinished = [...report.pendingItems, ...report.carriedOverItems, ...report.droppedItems];
+  return [
+    `# ${dateKey} 日清日报`, completionLine(report.stats),
+    '## 已完成', list(report.completedItems.map(describeTodo)),
+    '## 未完成与去向', list(unfinished.map(describeTodo)),
+    '## 今日复盘', report.summary?.reflection.trim() || '未填写',
+    '## 明日重点', report.summary?.nextDayFocus.trim() || '未填写',
+  ].join('\n\n');
+}
+
+export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey): WeeklySummaryReport {
+  const range = getWeekRange(anchorDateKey);
+  const todos = data.todos.filter(todo =>
+    todo.bucket === 'day' && todo.date !== null && todo.date >= range.start && todo.date <= range.end,
+  );
+  todos.sort((a, b) => a.date!.localeCompare(b.date!) || byOrder(a, b));
+  const items = reportItems(todos);
+  const reflections = range.dates.flatMap(date => data.summaries[date] ?? []);
+  const datedList = (rows: TodoItem[]) => list(rows.map(todo => `${todo.date} · ${describeTodo(todo)}`));
+  const notes = reflections.map(summary => [
+    '### ' + summary.date,
+    '今日复盘：' + (summary.reflection.trim() || '未填写'),
+    '明日重点：' + (summary.nextDayFocus.trim() || '未填写'),
+  ].join('\n\n'));
+  const markdown = [
+    `# 日清周报（${range.start} 至 ${range.end}）`, completionLine(items.stats),
+    '## 已完成', datedList(items.completedItems),
+    '## 待完成', datedList(items.pendingItems),
+    '## 已顺延', datedList(items.carriedOverItems),
+    '## 已放弃', datedList(items.droppedItems),
+    '## 每日复盘', notes.join('\n\n') || '未填写',
+  ].join('\n\n');
+  return { ...range, ...items, reflections, markdown };
+}
+
+// Keep a match in a long note or reflection visible in the result preview.
+function matchingSnippet(fields: string[], needle: string): string | undefined {
+  for (const text of fields) {
+    const index = text.toLowerCase().indexOf(needle);
+    if (index < 0) continue;
+    const start = Math.max(0, index - 30);
+    const end = Math.min(text.length, index + needle.length + 50);
+    return (start > 0 ? '…' : '') + inlineText(text.slice(start, end)) + (end < text.length ? '…' : '');
+  }
+  return undefined;
+}
+
+export function searchAll(data: AppData, query: string): SearchHit[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const hits: SearchHit[] = [];
+  for (const todo of data.todos) {
+    const snippet = matchingSnippet([
+      todo.title, todo.note ?? '', ...todo.tags.map(tag => '#' + tag), ...todo.subtasks.map(sub => sub.title),
+    ], needle);
+    if (snippet !== undefined) {
+      hits.push({ type: 'todo', id: todo.id, date: todo.date, bucket: todo.bucket, title: todo.title, snippet });
+    }
+  }
+  for (const summary of Object.values(data.summaries)) {
+    const snippet = matchingSnippet([summary.reflection, summary.nextDayFocus], needle);
+    if (snippet !== undefined) {
+      hits.push({ type: 'summary', id: summary.date, date: summary.date, bucket: null, title: summary.date + ' 复盘', snippet });
+    }
+  }
+  return hits;
+}
