@@ -1,5 +1,5 @@
 import { isValidDateKey } from './date';
-import type { AppData, AppSettings, DailySummary, DailyTemplate, TodoItem, TodoStatus } from './types';
+import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, WeekdayNumber } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   theme: 'system',
@@ -98,8 +98,21 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
   return todo;
 }
 
+export function normalizeTemplateSchedule(value: unknown): TemplateSchedule {
+  if (isRecord(value)) {
+    if (value.kind === 'weekdays' || value.kind === 'weekends') return { kind: value.kind };
+    if (value.kind === 'custom' && Array.isArray(value.days)) {
+      const days = [...new Set(value.days.filter((day): day is WeekdayNumber =>
+        Number.isInteger(day) && day >= 1 && day <= 7))].sort((left, right) => left - right);
+      if (days.length) return { kind: 'custom', days };
+    }
+  }
+  return { kind: 'daily' };
+}
+
 function normalizeTemplate(row: Fields, id: string, title: string): DailyTemplate {
   return {
+    schedule: normalizeTemplateSchedule(row.schedule),
     id, title, tags: tags(row.tags),
     priority: row.priority === 'high' ? 'high' : 'normal',
     enabled: typeof row.enabled === 'boolean' ? row.enabled : true,

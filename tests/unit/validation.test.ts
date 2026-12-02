@@ -4,6 +4,17 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('upgrades legacy schedules and repairs malformed custom days on import', () => {
+    const templates = [
+      {}, { schedule: { kind: 'custom', days: [7, 3, 3, 0, -1, 1, 8, 2.5, '4'] } },
+      { schedule: { kind: 'custom', days: [] } }, { schedule: { kind: 'custom' } }, { schedule: { kind: 'weekly' } },
+    ].map((row, index) => ({ ...row, title: '模板' + index }));
+    const data = validateAndNormalizeAppData({ templates });
+    expect(data.templates.map(template => template.schedule)).toEqual([
+      { kind: 'daily' }, { kind: 'custom', days: [1, 3, 7] }, { kind: 'daily' }, { kind: 'daily' }, { kind: 'daily' },
+    ]);
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it('creates independent defaults for each new database', () => {
     const first = createEmptyAppData();
     const second = createEmptyAppData();

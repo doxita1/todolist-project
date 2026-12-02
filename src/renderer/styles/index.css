@@ -554,6 +554,9 @@ mark {
 .search-empty {
   padding: 0 20px;
 }
+.command-heading, .command-hint { color: var(--soft); font-size: 12px; }
+.command-heading { margin: 8px 12px 5px; }
+.command-hint { margin: 9px 20px 13px; }
 .search-help {
   border-top: 1px solid var(--line);
   padding: 10px 20px;
@@ -573,6 +576,19 @@ mark {
 .add-template {
   margin: 14px 0;
 }
+.template-form { flex-wrap: wrap; }
+.template-row:has(.template-form) > button { display: none; }
+.schedule-picker { flex-basis: 100%; display: grid; gap: 6px; }
+.schedule-options { display: flex; gap: 4px; }
+.schedule-options button, .schedule-badge {
+  border: 1px solid var(--line); border-radius: 1em; color: var(--soft);
+  padding: 3px 10px; font-size: 12px;
+}
+.schedule-options button[aria-pressed='true'] { color: var(--blue); background: var(--tint); border-color: currentColor; }
+.weekdays button { padding-inline: 0; width: min(12%, 36px); }
+.mobile-layout .schedule-options button { min-height: 34px; }
+.template-title .badges { flex-wrap: wrap; }
+.schedule-badge { padding: 1px 7px; font-size: 11px; }
 .template-row,
 .preference {
   border-bottom: 1px solid var(--line);

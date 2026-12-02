@@ -1,8 +1,9 @@
-import { getTodayKey, isValidDateKey } from './date'
+import { getTodayKey, isValidDateKey, mondayOffset } from './date'
+import { normalizeTemplateSchedule } from './validation'
 import { parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos } from './reports'
 import type {
-  AppData, AppSettings, DailyTemplate, DateKey, SubTask, TodoBucket, TodoItem, TodoPriority,
+  AppData, AppSettings, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
 
 export {
@@ -316,13 +317,33 @@ export function restoreTodo(data: AppData, id: string, now = new Date()): AppDat
   })
 }
 
-type TemplateInput = { title: string; tags?: string[]; priority?: TodoPriority }
-type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled'>>
+export function templateMatchesDate({ schedule }: DailyTemplate, dateKey: DateKey): boolean {
+  const weekday = (mondayOffset(dateKey) + 1) as WeekdayNumber
+  switch (schedule.kind) {
+    case 'daily': return true
+    case 'weekdays': return weekday <= 5
+    case 'weekends': return weekday >= 6
+    case 'custom': return schedule.days.includes(weekday)
+  }
+}
+
+export function formatTemplateSchedule(schedule: TemplateSchedule): string {
+  switch (schedule.kind) {
+    case 'daily': return '每天'
+    case 'weekdays': return '工作日'
+    case 'weekends': return '周末'
+    case 'custom': return '每周' + schedule.days.map(day => '一二三四五六日'[day - 1]).join('、')
+  }
+}
+
+type TemplateInput = { title: string; tags?: string[]; priority?: TodoPriority; schedule?: TemplateSchedule }
+type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
 
 export function addDailyTemplate(data: AppData, input: TemplateInput, now = new Date()): AppData {
   const template: DailyTemplate = {
     id: createId('template'), title: requireTitle(input.title), tags: cleanTags(input.tags ?? []),
     priority: input.priority ?? 'normal', enabled: true, createdAt: now.toISOString(),
+    schedule: normalizeTemplateSchedule(input.schedule),
   }
   return { ...data, templates: [...data.templates, template] }
 }
@@ -336,6 +357,7 @@ export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePa
       ...(patch.tags !== undefined && { tags: cleanTags(patch.tags) }),
       ...(patch.priority !== undefined && { priority: patch.priority }),
       ...(patch.enabled !== undefined && { enabled: patch.enabled }),
+      ...(patch.schedule !== undefined && { schedule: normalizeTemplateSchedule(patch.schedule) }),
     }),
   }
 }
@@ -351,7 +373,7 @@ export function materializeTemplatesForDate(data: AppData, dateKey: DateKey, now
   const stamp = now.toISOString()
   const additions: TodoItem[] = []
   for (const template of data.templates) {
-    if (!template.enabled || existing.has(template.id)) continue
+    if (!template.enabled || existing.has(template.id) || !templateMatchesDate(template, dateKey)) continue
     additions.push({
       id: createId('todo'), bucket: 'day', date: dateKey, title: template.title, tags: [...template.tags],
       priority: template.priority, subtasks: [], status: 'pending', order: firstOrder + additions.length,

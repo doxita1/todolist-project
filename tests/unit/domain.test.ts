@@ -5,10 +5,10 @@ import {
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
-  toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
+  formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary,
 } from '../../src/shared/domain'
-import type { AppData } from '../../src/shared/types'
+import type { AppData, TemplateSchedule } from '../../src/shared/types'
 import { reduceCommand } from '../../src/shared/commands'
 import { createEmptyAppData, validateAndNormalizeAppData } from '../../src/shared/validation'
 
@@ -304,6 +304,28 @@ describe('carry-over', () => {
 })
 
 describe('drop, restore and daily templates', () => {
+  it.each<[TemplateSchedule, string, string]>([
+    [{ kind: 'daily' }, '1111111', '每天'],
+    [{ kind: 'weekdays' }, '1111100', '工作日'],
+    [{ kind: 'weekends' }, '0000011', '周末'],
+    [{ kind: 'custom', days: [1, 3, 5] }, '1010100', '每周一、三、五'],
+  ])('matches calendar dates for %j', (schedule, matches, label) => {
+    const [template] = addDailyTemplate(createEmptyAppData(), { title: '例行', schedule }, now).templates
+    const week = ['2025-12-29', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']
+    expect(week.map(date => Number(templateMatchesDate(template, date))).join('')).toBe(matches)
+    expect(formatTemplateSchedule(template.schedule)).toBe(label)
+  })
+
+  it('skips Saturday, creates Monday once and keeps existing todos after a schedule edit', () => {
+    const data = addDailyTemplate(createEmptyAppData(), { title: '例行', schedule: { kind: 'weekdays' } }, now)
+    expect(materializeTemplatesForDate(frozen(data), '2026-01-03', now)).toBe(data)
+    const monday = materializeTemplatesForDate(data, '2026-01-05', now)
+    expect(monday.todos).toHaveLength(1)
+    expect(materializeTemplatesForDate(frozen(monday), '2026-01-05', now)).toBe(monday)
+    const edited = updateDailyTemplate(monday, data.templates[0].id, { schedule: { kind: 'weekends' } })
+    expect(edited.todos).toEqual(monday.todos)
+    expect(materializeTemplatesForDate(edited, '2026-01-06', now)).toBe(edited)
+  })
   it('records a reason and removes it on restore, preserving subtask progress', () => {
     const first = addDay()
     const id = first.item.id

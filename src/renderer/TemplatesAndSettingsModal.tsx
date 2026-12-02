@@ -11,15 +11,40 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
-import type { AppSettings, DailyTemplate } from '../shared/types'
-import { Modal, type Notify } from './Modal'
+import { formatTemplateSchedule } from '../shared/domain'
+import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
+import { exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
+
+function SchedulePicker({ value, onChange }: { value: TemplateSchedule; onChange: (next: TemplateSchedule) => void }) {
+  return <div className="schedule-picker">
+    <div className="schedule-options" role="group" aria-label="重复周期">
+      {(['daily', 'weekdays', 'weekends', 'custom'] as const).map(kind => (
+        <button type="button" key={kind} aria-pressed={value.kind === kind} data-testid={'template-schedule-' + kind}
+          onClick={() => { if (value.kind !== kind) onChange(kind === 'custom' ? { kind, days: [1] } : { kind }) }}>
+          {kind === 'custom' ? '自选' : formatTemplateSchedule({ kind })}
+        </button>
+      ))}
+    </div>
+    {value.kind === 'custom' && <div className="schedule-options weekdays" role="group" aria-label="重复日">
+      {([1, 2, 3, 4, 5, 6, 7] as const).map(day => {
+        const selected = value.days.includes(day)
+        return <button type="button" key={day} aria-label={'星期' + '一二三四五六日'[day - 1]} aria-pressed={selected}
+          data-testid={'template-weekday-' + day} onClick={() => {
+            const days = selected ? value.days.filter(other => other !== day) : [...value.days, day].sort((left, right) => left - right)
+            if (days.length) onChange({ kind: 'custom', days })
+          }}>{'一二三四五六日'[day - 1]}</button>
+      })}
+    </div>}
+  </div>
+}
 
 function TemplateRow({ template }: { template: DailyTemplate }) {
   const { change } = useStore()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(template.title)
-  const update = (patch: Partial<Pick<DailyTemplate, 'title' | 'enabled' | 'priority' | 'tags'>>) =>
+  const [schedule, setSchedule] = useState(template.schedule)
+  const update = (patch: Partial<Pick<DailyTemplate, 'title' | 'enabled' | 'priority' | 'tags' | 'schedule'>>) =>
     change({ type: 'template-update', id: template.id, patch })
   return (
     <div className="template-row">
@@ -34,10 +59,10 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
       </button>
       {editing ? (
         <form
-          className="inline-form"
+          className="inline-form template-form"
           onSubmit={async (e) => {
             e.preventDefault()
-            if (title.trim() && (await update({ title }))) setEditing(false)
+            if (title.trim() && (await update({ title, schedule }))) setEditing(false)
           }}
         >
           <input
@@ -52,11 +77,13 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
           <button type="button" onClick={() => setEditing(false)}>
             取消
           </button>
+          <SchedulePicker value={schedule} onChange={setSchedule} />
         </form>
       ) : (
         <div className="template-title">
           <strong>{template.title}</strong>
           <div className="badges">
+            <span className="schedule-badge">{formatTemplateSchedule(template.schedule)}</span>
             {template.tags.map((tag) => (
               <span key={tag} className="tag">
                 #{tag}
@@ -76,6 +103,7 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
         title="重命名模板"
         onClick={() => {
           setTitle(template.title)
+          setSchedule(template.schedule)
           setEditing(true)
         }}
       >
@@ -93,6 +121,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
   const { settings } = data
   const [tab, setTab] = useState('每日模板')
   const [text, setText] = useState('')
+  const [schedule, setSchedule] = useState<TemplateSchedule>({ kind: 'daily' })
   const [shortcut, setShortcut] = useState(settings.globalQuickAddShortcut)
   const desktop = getPlatformRuntime().platform === 'desktop'
   const [info, setInfo] = useState<{ dataDir: string; shortcutRegistered: boolean }>()
@@ -107,9 +136,9 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
     }
   }, [settings.globalQuickAddShortcut])
   const prefs = (patch: Partial<AppSettings>) => change({ type: 'settings', patch })
-  async function backup(restore: boolean) {
-    const result = restore ? await getPlatformRuntime().importJson() : await getPlatformRuntime().exportJson()
-    if (result.ok) notify(restore ? '已从备份恢复' : '已导出 JSON 备份')
+  async function restoreBackup() {
+    const result = await getPlatformRuntime().importJson()
+    if (result.ok) notify('已从备份恢复')
     else if (!result.canceled) notify(result.error || '操作失败，请重试')
   }
   return (
@@ -133,18 +162,20 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
           <section>
             <h3>每日固定待办模板</h3>
             <form
-              className="inline-form add-template"
+              className="inline-form add-template template-form"
               onSubmit={async (e) => {
                 e.preventDefault()
                 const raw = text
-                if (raw.trim() && (await change({ type: 'template-add', rawTitle: raw })))
+                if (raw.trim() && (await change({ type: 'template-add', rawTitle: raw, schedule }))) {
                   setText((last) => (last === raw ? '' : last))
+                  setSchedule(last => last === schedule ? { kind: 'daily' } : last)
+                }
               }}
             >
               <input
                 aria-label="添加每日模板"
                 data-testid="template-add-input"
-                placeholder="添加每天要做的事，支持 #标签 和 !"
+                placeholder="添加周期待办，支持 #标签 和 !"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -152,11 +183,12 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
                 <Plus size={14} />
                 添加
               </button>
+              <SchedulePicker value={schedule} onChange={setSchedule} />
             </form>
             {data.templates.map((template) => (
               <TemplateRow key={template.id} template={template} />
             ))}
-            {!data.templates.length && <p className="empty">添加一个模板，每天自动生成待办。</p>}
+            {!data.templates.length && <p className="empty">添加一个模板，按所选周期自动生成待办。</p>}
             <button
               className="quiet-btn sync"
               data-testid="template-sync-today-btn"
@@ -241,7 +273,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               <button
                 className="quiet-btn"
                 data-testid="settings-export-json-btn"
-                onClick={() => backup(false)}
+                onClick={() => exportBackup(notify)}
               >
                 <Download size={14} />
                 导出 JSON 备份
@@ -249,7 +281,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               <button
                 className="quiet-btn"
                 data-testid="settings-import-json-btn"
-                onClick={() => backup(true)}
+                onClick={restoreBackup}
               >
                 <RefreshCw size={14} />从 JSON 备份恢复
               </button>

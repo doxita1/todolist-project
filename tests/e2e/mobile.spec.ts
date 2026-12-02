@@ -26,6 +26,22 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android palette offers six shortcuts and applies Miku by touch', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const open = page.getByTestId('btn-search-open')
+  await open.tap()
+  await expect(page.getByText('常用快捷指令')).toBeVisible()
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
+  await page.getByRole('option', { name: '切换至 Miku 二次元主题' }).tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await expect(page.getByTestId('search-modal')).not.toBeVisible()
+  await open.tap()
+  await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
+  await page.getByTestId('search-input').fill('>')
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(9)
+  await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
+})
+
 test('Android Inbox triage floats above navigation and schedules selected ideas together', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   await page.getByTestId('mobile-nav-inbox').tap()

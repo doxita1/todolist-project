@@ -21,11 +21,11 @@ export type Command =
       nextDayFocus?: string
       markReviewed?: boolean
     }
-  | { type: 'template-add'; rawTitle: string; priority?: TodoPriority }
+  | { type: 'template-add'; rawTitle: string; priority?: TodoPriority; schedule?: DailyTemplate['schedule'] }
   | {
       type: 'template-update'
       id: string
-      patch: Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled'>>
+      patch: Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
     }
   | { type: 'template-delete'; id: string }
   | { type: 'materialize-templates'; date: DateKey }

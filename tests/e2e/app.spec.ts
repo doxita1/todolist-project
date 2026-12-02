@@ -61,6 +61,47 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+test('palette executes a theme action and scheduled templates follow the selected weekdays', async ({ desktop: { page } }) => {
+  await page.keyboard.press('Control+k')
+  const input = page.getByTestId('search-input')
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
+  await input.fill('>')
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(13)
+  await input.fill('> miku')
+  await expect(page.getByTestId('command-action-hit')).toHaveText('切换至 Miku 二次元主题')
+  await expect(page.getByTestId('search-hit')).toHaveCount(0)
+  await shot(page, 'iter9-desktop-command-palette')
+  await input.press('Enter')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+
+  await page.getByTestId('btn-settings-open').click()
+  const entry = page.getByTestId('template-add-input')
+  await entry.fill('晨间规划 #工作')
+  await page.getByTestId('template-schedule-weekdays').click()
+  await page.getByTestId('template-add-btn').click()
+  await expect(entry).toHaveValue('')
+  await entry.fill('午后阅读 #阅读')
+  await page.getByTestId('template-schedule-custom').click()
+  await page.getByTestId('template-weekday-1').click()
+  await expect(page.getByTestId('template-weekday-1')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('template-weekday-3').click()
+  await page.getByTestId('template-weekday-5').click()
+  await page.getByTestId('template-add-btn').click()
+  const reading = page.locator('.template-row').filter({ has: page.locator('[aria-label="启用 午后阅读"]') })
+  await expect(reading).toContainText('每周一、三、五')
+  await expect(page.locator('.template-row').filter({ hasText: '晨间规划' })).toContainText('工作日')
+  await shot(page, 'iter9-desktop-templates-schedule')
+  for (const [date, titles] of [
+    ['2030-03-02', []], ['2030-03-04', ['晨间规划', '午后阅读']], ['2030-03-04', ['晨间规划', '午后阅读']], ['2030-03-05', ['晨间规划']],
+  ] as const) {
+    const { data } = await change(page, { type: 'materialize-templates', date })
+    expect(data.todos.filter(todo => todo.date === date).map(todo => todo.title)).toEqual(titles)
+  }
+  await reading.getByTitle('重命名模板').click()
+  await reading.getByTestId('template-schedule-weekends').click()
+  await reading.getByLabel('保存模板').click()
+  await expect(reading).toContainText('周末')
+})
 const rows = (page: Page, title: string) =>
   page.getByTestId('todo-row').filter({ has: page.getByText(title, { exact: true }) })
 const change = (page: Page, command: Command) => page.evaluate((c) => window.todoApi.change(c), command)

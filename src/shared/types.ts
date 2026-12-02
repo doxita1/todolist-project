@@ -33,7 +33,16 @@ export interface TodoItem {
   templateId?: string;
 }
 
+/** ISO weekday: 1 = Monday ... 7 = Sunday */
+export type WeekdayNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type TemplateSchedule =
+  | { kind: 'daily' }
+  | { kind: 'weekdays' }
+  | { kind: 'weekends' }
+  | { kind: 'custom'; days: WeekdayNumber[] };
+
 export interface DailyTemplate {
+  schedule: TemplateSchedule;
   id: string;
   title: string;
   tags: string[];

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Feather } from 'lucide-react'
+import { BookOpen, CalendarDays, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -15,7 +15,8 @@ import { Toast, type DeletionNotice } from './Toast'
 import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
-import { CommandSearchModal } from './CommandSearchModal'
+import { CommandSearchModal, type CommandAction } from './CommandSearchModal'
+import { exportBackup } from './Modal'
 import { ShortcutHelpModal } from './ShortcutHelpModal'
 import { FocusModal } from './FocusModal'
 import { isTextEntry } from './keyboard'
@@ -59,6 +60,7 @@ function Desktop() {
     runtime = getPlatformRuntime(),
     compact = runtime.platform === 'desktop' && data.settings.compactMode
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
+  const [initialQuery, setInitialQuery] = useState('')
   const openFocus = useCallback((id: string) => {
     setFocusId(id)
     setModal('focus')
@@ -116,8 +118,9 @@ function Desktop() {
     const timeout = setTimeout(() => setNotice(undefined), 2800)
     return () => clearTimeout(timeout)
   }, [notice])
-  async function open(next: typeof modal, day = shownDate) {
+  async function open(next: typeof modal, day = shownDate, query = '') {
     if (beforeLeave.current && !(await beforeLeave.current())) return
+    if (next === 'search') setInitialQuery(query)
     if (next === 'summary') setSummaryDate(day)
     setModal(next)
   }
@@ -144,6 +147,40 @@ function Desktop() {
     setHighlight(hit.type === 'todo' ? { id: hit.id } : undefined)
     void open(hit.type === 'summary' ? 'summary' : '', hit.date ?? shownDate)
   }
+  async function showView(next: View) {
+    if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
+    navigate(next)
+    setHighlight(undefined)
+    setModal('')
+  }
+  function paletteActions(): CommandAction[] {
+    const afterClose = (run: CommandAction['run']) => () => {
+      setModal('')
+      return run()
+    }
+    const theme = (value: 'miku' | 'light' | 'dark') => afterClose(() => change({ type: 'settings', patch: { theme: value } }))
+    const actions: CommandAction[] = [
+      { id: 'today', title: '回到今天', keywords: 'today 今天 回到今天', icon: CalendarDays, run: () => jump(getTodayKey()) },
+      { id: 'summary', title: '打开今日总结', keywords: 'summary review 总结 复盘 日报', icon: BookOpen, run: () => review(getTodayKey()) },
+      { id: 'inbox', title: '前往待定池 (Inbox)', keywords: 'inbox 待定池 收集箱', icon: Inbox, run: () => showView('inbox') },
+      { id: 'history', title: '查看历史总结与 28 天洞察', keywords: 'history insights 周报 热力图 历史', icon: History, run: () => showView('history') },
+      { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
+      { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
+      { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
+      { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
+      { id: 'export', title: '导出 JSON 备份', keywords: 'export backup 导出 备份', icon: Download, run: afterClose(() => exportBackup(notify)) },
+    ]
+    if (runtime.platform === 'desktop') actions.push(
+      { id: 'compact', title: '切换迷你置顶便签模式', keywords: 'compact mini 迷你 便签', icon: PanelsTopLeft, run: afterClose(() => {
+        if (!compact) select(getTodayKey())
+        return change({ type: 'settings', patch: { compactMode: !compact } })
+      }) },
+      { id: 'pin', title: '切换窗口置顶', keywords: 'pin top 置顶', icon: Pin, run: afterClose(() => change(compact ? { type: 'compact-pin' } : { type: 'settings', patch: { alwaysOnTop: !data.settings.alwaysOnTop } })) },
+      { id: 'capture', title: '打开全局快记浮窗', keywords: 'capture 快记', icon: Pencil, run: afterClose(() => runtime.window('capture')) },
+      { id: 'shortcuts', title: '打开快捷键速查', keywords: 'shortcut help 快捷键 帮助', icon: Keyboard, run: () => open('shortcuts') },
+    )
+    return actions
+  }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return
@@ -163,6 +200,11 @@ function Desktop() {
         return
       }
       if (modal) return
+      if (letter === '>' && !editing && !mod && !event.altKey) {
+        event.preventDefault()
+        void open('search', shownDate, '>')
+        return
+      }
       if ((mod && letter === 'n') || (letter === '/' && !editing && !mod && !event.altKey)) {
         const input = document.querySelector<HTMLInputElement>('.quick .entry input')
         if (input) {
@@ -261,7 +303,7 @@ function Desktop() {
         />
       )}
       {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
-      {modal === 'search' && <CommandSearchModal choose={choose} close={() => open('')} />}
+      {modal === 'search' && <CommandSearchModal actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
       {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />
       {notice && (

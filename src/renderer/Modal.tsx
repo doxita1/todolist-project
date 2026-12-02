@@ -4,6 +4,12 @@ import { Copy, Download, X } from 'lucide-react'
 
 export type Notify = (message: string) => void
 
+export async function exportBackup(notify: Notify) {
+  const result = await getPlatformRuntime().exportJson()
+  if (result.ok) notify('已导出 JSON 备份')
+  else if (!result.canceled) notify(result.error || '操作失败，请重试')
+}
+
 export function Modal({
   name,
   label,

@@ -121,6 +121,7 @@ function applyEdit(data: AppData, command: Command): AppData {
       return todayTemplates(
         domain.addDailyTemplate(data, {
           ...parsed,
+          schedule: command.schedule,
           priority: command.priority === 'high' ? 'high' : parsed.priority,
         }),
       )
