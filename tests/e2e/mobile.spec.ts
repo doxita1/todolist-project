@@ -26,6 +26,54 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android Inbox triage floats above navigation and schedules selected ideas together', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const titles = ['记录雨后的街声', '收集沿途的颜色', '画一张散步地图']
+  const input = page.getByTestId('inbox-add-input')
+  for (const title of titles) {
+    await input.fill(title)
+    await page.getByTestId('quick-add-submit').tap()
+    await expect(input).toHaveValue('')
+  }
+  const entry = page.getByTestId('btn-bulk-mode')
+  const bar = page.getByTestId('bulk-action-bar')
+  await entry.tap()
+  await expect(page.getByTestId('todo-expand-btn')).toHaveCount(0)
+  await expect(page.locator('.swipe-underlay')).toHaveCount(0)
+  await expect(page.getByTestId('bulk-move-tomorrow-btn')).toBeDisabled()
+  await page.getByTestId('bulk-select-checkbox').first().tap()
+  await page.getByText(titles[1], { exact: true }).tap()
+  await expect(page.getByTestId('bulk-selected-count')).toHaveText('已选 2 项')
+  for (const region of [page.locator('html'), page.locator('main.scroll'), bar]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const bounds = (await bar.boundingBox())!, nav = (await page.getByRole('navigation', { name: '主导航' }).boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  expect(bounds.y + bounds.height).toBeLessThan(nav.y)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter8-android-bulk.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await page.getByTestId('bulk-move-today-btn').tap()
+  await expect(bar).toHaveCount(0)
+  await expect(entry).toHaveCount(0)
+  await expect(page.getByTestId('todo-title')).toHaveText([titles[2]])
+  await page.getByTestId('mobile-nav-today').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText(titles.slice(0, 2))
+  await page.getByRole('button', { name: '切换主题' }).tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await entry.tap()
+  await page.getByTestId('btn-bulk-select-all').tap()
+  await page.getByTestId('bulk-inbox-btn').tap()
+  await page.getByTestId('mobile-nav-inbox').tap()
+  await entry.tap()
+  await page.getByTestId('btn-bulk-select-all').tap()
+  await page.getByTestId('bulk-delete-btn').tap()
+  await expect(page.getByTestId('todo-title')).toHaveCount(0)
+  await page.getByTestId('toast-undo-btn').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText([titles[2], titles[0], titles[1]])
+})
+
 test('Android expanded Inbox row opens a fitted focus sheet and saves completion', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   await page.getByTestId('mobile-nav-inbox').tap()

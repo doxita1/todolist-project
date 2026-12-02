@@ -2,10 +2,9 @@ import { App } from '@capacitor/app'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
-import { reduceCommand, todayTemplates } from '../../shared/commands'
+import { CommandHistory, todayTemplates } from '../../shared/commands'
 import { getTodayKey } from '../../shared/date'
 import type { ImportResult, Snapshot } from '../../shared/ipc'
-import type { TodoItem } from '../../shared/types'
 import { parseImportedBackup } from '../../shared/validation'
 import { copyText, exportText, pickBackup } from './mobileFiles'
 import { mobileStorage } from './mobileStorage'
@@ -14,7 +13,7 @@ import type { PlatformRuntime } from './runtime'
 export function createMobileRuntime(native: boolean): PlatformRuntime & { importJsonText(text: string): Promise<ImportResult> } {
   const storage = mobileStorage(native)
   const listeners = new Set<(snapshot: Snapshot) => void>()
-  const deleted = new Map<string, TodoItem>(), expires = new Map<string, number>()
+  const history = new CommandHistory()
   let revision = 0
   let state: Snapshot
   const ready = (async () => {
@@ -38,7 +37,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & { import
     try {
       return await enqueue(async () => {
         const saved = await storage.save(parsed.data)
-        deleted.clear(); expires.clear()
+        history.clear()
         return { ok: true as const, snapshot: publish(saved) }
       })
     } catch (error) { return { ok: false, error: String(error) } }
@@ -51,15 +50,9 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & { import
     isMobileLayout: () => native || new URLSearchParams(location.search).get('platform') === 'android' || innerWidth < 768,
     read: () => enqueue(async () => state),
     change: command => enqueue(async () => {
-      for (const [id, until] of expires) if (until <= Date.now()) { expires.delete(id); deleted.delete(id) }
-      const next = reduceCommand(state.data, command, deleted)
-      if (next === state.data) return state
-      const saved = await storage.save(next)
-      if (command.type === 'delete') {
-        const item = state.data.todos.find(todo => todo.id === command.id)
-        if (item) { deleted.set(item.id, item); expires.set(item.id, Date.now() + 6000) }
-      }
-      if (command.type === 'undo') { expires.delete(command.id); deleted.delete(command.id) }
+      const saved = await history.commit(state.data, command, storage.save)
+      if (saved === state.data) return state
+      if (command.type.startsWith('batch-')) void haptic(command.type === 'batch-delete' ? 'medium' : 'light')
       if (command.type === 'summary-upsert' && command.markReviewed) void haptic('medium')
       if (command.type === 'complete' || (command.type === 'toggle' && saved.todos.find(todo => todo.id === command.id)?.status === 'completed') ||
         (command.type === 'sub-toggle' && saved.todos.find(todo => todo.id === command.id)?.subtasks.find(sub => sub.id === command.subId)?.completed)) void haptic('light')

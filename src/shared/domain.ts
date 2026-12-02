@@ -122,6 +122,25 @@ export function deleteTodo(data: AppData, id: string): AppData {
   return todos.length === data.todos.length ? data : { ...data, todos }
 }
 
+export function batchDeleteTodos(data: AppData, ids: string[]): { data: AppData; deleted: TodoItem[] } {
+  const selected = new Set(ids)
+  const deleted: TodoItem[] = [], remaining: TodoItem[] = []
+  for (const todo of data.todos) (selected.has(todo.id) ? deleted : remaining).push(todo)
+  return { data: deleted.length ? { ...data, todos: remaining } : data, deleted }
+}
+
+export function batchCompleteTodos(data: AppData, ids: string[], now = new Date()): AppData {
+  const selected = new Set(ids)
+  const stamp = now.toISOString()
+  let changed = false
+  const todos = data.todos.map(todo => {
+    if (todo.status !== 'pending' || !selected.has(todo.id)) return todo
+    changed = true
+    return { ...todo, status: 'completed' as const, completedAt: stamp, updatedAt: stamp }
+  })
+  return changed ? { ...data, todos } : data
+}
+
 type TodoScope = { bucket: 'day'; date: DateKey } | { bucket: 'inbox' }
 
 export function reorderTodos(data: AppData, scope: TodoScope, orderedIds: string[], now = new Date()): AppData {
@@ -190,6 +209,34 @@ export function moveTodoToInbox(data: AppData, id: string, now = new Date()): Ap
   })
 }
 
+function orderedPending(data: AppData, ids: string[]) {
+  const selected = new Set(ids)
+  return data.todos.filter(todo => selected.has(todo.id) && todo.status === 'pending')
+    .sort((a, b) => a.order - b.order)
+}
+
+function batchMove(data: AppData, ids: string[], date: DateKey | null, now: Date): AppData {
+  const bucket = date === null ? 'inbox' : 'day'
+  const moving = orderedPending(data, ids).filter(todo => todo.bucket !== bucket || todo.date !== date)
+  if (!moving.length) return data
+  const firstOrder = nextOrder(data, bucket, date)
+  const orders = new Map(moving.map((todo, index) => [todo.id, firstOrder + index]))
+  const updatedAt = now.toISOString()
+  return { ...data, todos: data.todos.map(todo => {
+    const order = orders.get(todo.id)
+    return order === undefined ? todo : { ...todo, bucket, date, order, updatedAt }
+  }) }
+}
+
+export function batchMoveTodosToDate(data: AppData, ids: string[], targetDate: DateKey, now = new Date()): AppData {
+  requireDate(targetDate)
+  return batchMove(data, ids, targetDate, now)
+}
+
+export function batchMoveTodosToInbox(data: AppData, ids: string[], now = new Date()): AppData {
+  return batchMove(data, ids, null, now)
+}
+
 function makeCarryPair(source: TodoItem, targetDate: DateKey, order: number, stamp: string) {
   requireDate(source.date)
   const carriedItem: TodoItem = {
@@ -224,15 +271,26 @@ export function carryOverAllPending(data: AppData, fromDate: DateKey, targetDate
   data: AppData; carriedCount: number; carriedItems: TodoItem[]
 } {
   requireDate(fromDate)
+  return carryPending(data, getDayTodos(data, fromDate), targetDate, now)
+}
+
+export function batchCarryOverTodos(data: AppData, ids: string[], targetDate: DateKey, now = new Date()): {
+  data: AppData; carriedCount: number
+} {
+  const result = carryPending(data, orderedPending(data, ids), targetDate, now)
+  return { data: result.data, carriedCount: result.carriedCount }
+}
+
+function carryPending(data: AppData, sources: TodoItem[], targetDate: DateKey, now: Date) {
   requireDate(targetDate)
-  if (fromDate === targetDate) return { data, carriedCount: 0, carriedItems: [] }
   const existingIds = new Set(data.todos.map(todo => todo.id))
   const archivedById = new Map<string, TodoItem>()
   const carriedItems: TodoItem[] = []
   const firstOrder = nextOrder(data, 'day', targetDate)
   const stamp = now.toISOString()
-  for (const source of getDayTodos(data, fromDate)) {
-    if (source.status !== 'pending' || (source.carriedToId && existingIds.has(source.carriedToId))) continue
+  for (const source of sources) {
+    if (source.bucket !== 'day' || source.date === targetDate || source.status !== 'pending' ||
+      (source.carriedToId && existingIds.has(source.carriedToId))) continue
     const { archived, carriedItem } = makeCarryPair(source, targetDate, firstOrder + carriedItems.length, stamp)
     archivedById.set(source.id, archived)
     carriedItems.push(carriedItem)

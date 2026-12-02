@@ -8,8 +8,68 @@ export function todayTemplates(source: AppData) {
   return domain.materializeTemplatesForDate(source, getTodayKey())
 }
 
-export function reduceCommand(data: AppData, command: Command, deleted: ReadonlyMap<string, TodoItem>): AppData {
+export function reduceCommand(data: AppData, command: Command, deleted: ReadonlyMap<string, TodoItem | TodoItem[]>): AppData {
+  const entry = command.type === 'undo' ? deleted.get(command.id)
+    : command.type === 'undo-batch' ? deleted.get(command.batchId) : undefined
+  return prepareCommand(data, command, entry && !Array.isArray(entry) ? [entry] : entry).data
+}
+
+function prepareCommand(data: AppData, command: Command, undoItems: readonly TodoItem[] = []): {
+  data: AppData; deleted?: TodoItem[]
+} {
+  if (command.type === 'delete' || command.type === 'batch-delete') {
+    return domain.batchDeleteTodos(data, command.type === 'batch-delete' ? command.ids : [command.id])
+  }
+  if (command.type === 'undo' || command.type === 'undo-batch') {
+    const existing = new Set(data.todos.map(todo => todo.id))
+    const restored = undoItems.filter(todo => !existing.has(todo.id))
+    return { data: restored.length ? { ...data, todos: [...data.todos, ...restored] } : data }
+  }
+  return { data: applyEdit(data, command) }
+}
+
+// Both runtimes call this inside their write queue. Undo entries change only after a successful save.
+export class CommandHistory {
+  private entries = new Map<string, { items: TodoItem[]; until: number; timer: ReturnType<typeof setTimeout> }>()
+
+  clear() {
+    for (const entry of this.entries.values()) clearTimeout(entry.timer)
+    this.entries.clear()
+  }
+
+  async commit(data: AppData, command: Command, save: (next: AppData) => Promise<AppData>) {
+    let key: string | undefined
+    if (command.type === 'delete' || command.type === 'undo') key = 'todo:' + command.id
+    if (command.type === 'batch-delete' || command.type === 'undo-batch') key = 'batch:' + command.batchId
+    const cached = key === undefined ? undefined : this.entries.get(key)
+    const entry = cached && cached.until > Date.now() ? cached : undefined
+    if (entry && command.type === 'batch-delete') return data
+    const result = prepareCommand(data, command, entry?.items)
+    const saved = result.data === data ? data : await save(result.data)
+    if (key !== undefined) {
+      if (result.deleted?.length) {
+        clearTimeout(cached?.timer)
+        const timer = setTimeout(() => this.entries.delete(key), 6000)
+        this.entries.set(key, { items: result.deleted, until: Date.now() + 6000, timer })
+      } else if (command.type === 'undo' || command.type === 'undo-batch') {
+        clearTimeout(cached?.timer)
+        this.entries.delete(key)
+      }
+    }
+    return saved
+  }
+}
+
+function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'batch-complete':
+      return domain.batchCompleteTodos(data, command.ids)
+    case 'batch-carry':
+      return domain.batchCarryOverTodos(data, command.ids, command.date).data
+    case 'batch-move':
+      return domain.batchMoveTodosToDate(data, command.ids, command.date)
+    case 'batch-inbox':
+      return domain.batchMoveTodosToInbox(data, command.ids)
     case 'add':
       return domain.addTodo(data, {
         rawTitle: command.text,
@@ -34,14 +94,6 @@ export function reduceCommand(data: AppData, command: Command, deleted: Readonly
       return domain.carryOverTodoToDate(data, command.id, command.date).data
     case 'restore':
       return domain.restoreTodo(data, command.id)
-    case 'delete':
-      return domain.deleteTodo(data, command.id)
-    case 'undo': {
-      const item = deleted.get(command.id)
-      return item && !data.todos.some((todo) => todo.id === item.id)
-        ? { ...data, todos: [...data.todos, item] }
-        : data
-    }
     case 'sub-add':
       return domain.addSubtask(data, command.id, command.title)
     case 'sub-toggle':

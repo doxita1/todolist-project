@@ -1,6 +1,10 @@
 import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
+  | { type: 'batch-complete' | 'batch-inbox'; ids: string[] }
+  | { type: 'batch-carry' | 'batch-move'; ids: string[]; date: DateKey }
+  | { type: 'batch-delete'; ids: string[]; batchId: string }
+  | { type: 'undo-batch'; batchId: string }
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }

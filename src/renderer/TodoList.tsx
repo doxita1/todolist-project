@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Circle, CircleCheck, ChevronRight, Archive, ListTodo } from 'lucide-react'
+import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
 import type { TodoItem } from '../shared/types'
+import type { Command } from '../shared/ipc'
+import { BulkActionBar } from './BulkActionBar'
 import { TodoRow, type RowShortcuts } from './TodoRow'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
@@ -17,7 +19,7 @@ export function TodoList({
 }: {
   items: TodoItem[]
   date: string | null
-  removed: (id: string) => void
+  removed: (id: string, count?: number) => void
   highlight?: { id: string }
   tag?: string
   isMobile: boolean
@@ -48,6 +50,40 @@ export function TodoList({
       old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
     }
   }, [items, tag])
+  const [selection, setSelection] = useState<Set<string> | null>(null)
+  const [closingIds, setClosingIds] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const anchor = useRef<string | null>(null)
+  const bulk = selection !== null
+  const selectedIds = active.filter(todo => selection?.has(todo.id)).map(todo => todo.id)
+  const allSelected = active.length > 0 && selectedIds.length === active.length
+  function exitBulk() {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setClosingIds(selectedIds)
+    setSelection(null)
+  }
+  function toggleSelection(id: string, shift: boolean) {
+    if (!selection || busy) return
+    const next = new Set(selection)
+    const start = shift && !isMobile ? active.findIndex(todo => todo.id === anchor.current) : -1
+    if (start >= 0) {
+      const end = active.findIndex(todo => todo.id === id)
+      for (const todo of active.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(todo.id)
+    } else if (next.has(id)) next.delete(id)
+    else next.add(id)
+    anchor.current = id
+    setSelection(next)
+  }
+
+  async function submit(command: Command, message: string) {
+    if (busy || !selectedIds.length) return
+    setBusy(true)
+    if (await change(command)) {
+      exitBulk()
+      if (command.type === 'batch-delete') removed(command.batchId, command.ids.length)
+      else notify(message)
+    }
+    setBusy(false)
+  }
   const ids = useMemo(() => [...active, ...(completed ? done : []), ...(archive ? old : [])].map(todo => todo.id),
     [active, done, old, completed, archive])
   const [focusedTodoId, setFocusedTodoId] = useState<string | null>(null)
@@ -76,8 +112,16 @@ export function TodoList({
     row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }
   useEffect(() => {
-    if (isMobile || modalOpen) return
+    if (modalOpen) return
     function keydown(event: KeyboardEvent) {
+      if (bulk) {
+        if (event.key === 'Escape' && !busy && !event.isComposing) {
+          exitBulk()
+          event.preventDefault()
+        }
+        return
+      }
+      if (isMobile) return
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
@@ -101,7 +145,7 @@ export function TodoList({
     }
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
-  }, [ids, active, focusedTodoId, isMobile, modalOpen, openFocus])
+  }, [ids, active, focusedTodoId, isMobile, modalOpen, openFocus, selection, busy])
   useEffect(() => {
     if (!highlight) return
     setCompleted(true)
@@ -135,6 +179,9 @@ export function TodoList({
       <TodoRow
         key={todo.id}
         {...{ todo, reorder, removed, showRipple, isMobile, notify, openFocus }}
+        bulk={bulk}
+        selected={selection?.has(todo.id) ?? false}
+        toggleSelection={toggleSelection}
         focused={focusedTodoId === todo.id}
         shortcuts={focusedTodoId === todo.id ? shortcuts : undefined}
         first={!index}
@@ -150,6 +197,18 @@ export function TodoList({
       <div className="section-title">
         <Circle size={13} className="blue" />
         待完成 <small>{active.length}</small>
+        {bulk ? <div className="bulk-header">
+          <button data-testid="btn-bulk-select-all" disabled={busy} onClick={() => {
+            anchor.current = null
+            setSelection(new Set(allSelected ? [] : active.map(todo => todo.id)))
+          }}>{allSelected ? '取消全选' : '全选'}</button>
+          <button data-testid="btn-bulk-exit" disabled={busy} onClick={exitBulk}>退出</button>
+        </div> : active.length >= 2 && <button className="bulk-entry" data-testid="btn-bulk-mode" onClick={() => {
+          anchor.current = null
+          setClosingIds(null)
+          setFocusedTodoId(null)
+          setSelection(new Set())
+        }}><ListChecks size={13} />批量整理</button>}
       </div>
       {rows(active)}
       {!active.length && (
@@ -187,6 +246,8 @@ export function TodoList({
           {archive && rows(old)}
         </>
       )}
+      {(bulk || closingIds) && <BulkActionBar ids={closingIds ?? selectedIds} {...{ date, busy, submit }}
+        closing={closingIds !== null} onClosed={() => setClosingIds(null)} cancel={exitBulk} />}
     </div>
   )
 }

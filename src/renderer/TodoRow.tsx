@@ -34,6 +34,9 @@ export function TodoRow({
   shortcuts,
   openFocus,
   notify,
+  bulk,
+  selected,
+  toggleSelection,
 }: {
   todo: TodoItem
   reorder: (from: string, to: string | number) => void
@@ -46,6 +49,9 @@ export function TodoRow({
   shortcuts?: Ref<RowShortcuts>
   openFocus: (id: string) => void
   notify: (message: string) => void
+  bulk: boolean
+  selected: boolean
+  toggleSelection: (id: string, shift: boolean) => void
 }) {
   const { data, theme, change } = useStore(),
     [open, setOpen] = useState(false),
@@ -87,7 +93,7 @@ export function TodoRow({
   async function remove() {
     if (await change({ type: 'delete', id })) removed(id)
   }
-  const canSwipe = isMobile && !open && !editing && (done || active)
+  const canSwipe = !bulk && isMobile && !open && !editing && (done || active)
   const swipe = useRowSwipe(canSwipe, right => {
     if (right) {
       // The mobile runtime already provides the completion impact.
@@ -117,18 +123,20 @@ export function TodoRow({
       {...swipe.handlers}
       data-swipe-state={isMobile ? 'idle' : undefined}
       data-keyboard-focused={focused || undefined}
-      data-expanded={open}
+      data-expanded={!bulk && open}
+      data-bulk-selected={bulk && active ? selected : undefined}
+      onClick={bulk && active ? event => toggleSelection(id, event.shiftKey) : undefined}
       className={'todo ' + (done ? 'finished' : '')}
       id={'todo-' + id}
       tabIndex={-1}
       data-testid="todo-row"
       onDragOver={(event) => {
-        if (active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
+        if (!bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
       }}
       onDrop={(event) => {
         event.preventDefault()
         const from = event.dataTransfer.getData('application/dayclear')
-        if (active && from) reorder(from, id)
+        if (!bulk && active && from) reorder(from, id)
       }}
     >
       {canSwipe && <div className="swipe-underlay" aria-hidden="true">
@@ -140,19 +148,22 @@ export function TodoRow({
         </span>
       </div>}
       <div className="row" ref={swipe.face}>
-        <button
+        {bulk && active ? <button role="checkbox" aria-checked={selected} aria-label={'选择 ' + todo.title}
+          className="bulk-check" data-testid="bulk-select-checkbox">
+          {selected && <Check size={14} strokeWidth={2.6} />}
+        </button> : <button
           role="checkbox"
           aria-label={'完成 ' + todo.title}
           aria-checked={done}
-          disabled={!active && !done}
+          disabled={bulk || (!active && !done)}
           className={'check ' + (important ? 'priority' : '')}
           data-testid="todo-checkbox"
           onClick={toggle}
         >
           {done && <Check size={13} />}
-        </button>
+        </button>}
         <div className="row-text">
-          {editing ? (
+          {editing && !bulk ? (
             <input
               aria-label="编辑标题"
               autoFocus
@@ -167,7 +178,7 @@ export function TodoRow({
               }}
             />
           ) : (
-            <span className="todo-title" data-testid="todo-title" onDoubleClick={edit}>
+            <span className="todo-title" data-testid="todo-title" onDoubleClick={bulk ? undefined : edit}>
               {todo.title}
             </span>
           )}
@@ -193,10 +204,10 @@ export function TodoRow({
             {todo.status === 'carried_over' && <time>已顺延 → {todo.carriedToDate?.slice(5)}</time>}
           </div>
         </div>
-        {todo.status === 'dropped' && (
+        {!bulk && todo.status === 'dropped' && (
           <button onClick={() => change({ type: 'restore', id })}>恢复</button>
         )}
-        <button
+        {!bulk && <button
           className="expand"
           aria-label={open ? '收起详情' : '展开详情'}
           aria-expanded={open}
@@ -204,9 +215,9 @@ export function TodoRow({
           onClick={() => setOpen(!open)}
         >
           {open ? <ChevronUp /> : <ChevronDown />}
-        </button>
+        </button>}
       </div>
-      <div className="actions">
+      {!bulk && <div className="actions">
         {active && (
           <button title="进入专注" data-testid="todo-focus-btn" onClick={() => openFocus(id)}>
             <Focus />{isMobile && '专注'}
@@ -266,8 +277,8 @@ export function TodoRow({
         >
           <Trash2 />
         </button>
-      </div>
-      {open && (
+      </div>}
+      {!bulk && open && (
         <div className="details">
           <div className="eyebrow">子任务</div>
           {todo.subtasks.map((task) => (

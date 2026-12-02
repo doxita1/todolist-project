@@ -16,9 +16,9 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
 import { getTodayKey, isValidDateKey } from '../shared/date'
-import { reduceCommand, todayTemplates } from '../shared/commands'
+import { CommandHistory, todayTemplates } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
-import type { AppData, TodoItem } from '../shared/types'
+import type { AppData } from '../shared/types'
 
 const assets = join(__dirname, '../assets')
 const entry =
@@ -41,7 +41,7 @@ let data: AppData,
   normalBounds: Rectangle | undefined,
   wasMaximized = false
 let queue = Promise.resolve()
-const deleted = new Map<string, TodoItem>()
+const history = new CommandHistory()
 let compactPinned = true
 let shortcutRegistered = false
 const snapshot = () => ({ revision, data, compactPinned, shortcutRegistered })
@@ -242,7 +242,7 @@ function handleUtilities() {
         if (!result.ok) return result
         const previous = data
         data = result.data
-        deleted.clear()
+        history.clear()
         return { ok: true, snapshot: publish(previous) }
       })
     } catch (error) {
@@ -273,9 +273,9 @@ async function start() {
         main?.setAlwaysOnTop(compactPinned)
         return publish(previous)
       }
-      const next = reduceCommand(data, command, deleted)
+      const next = await history.commit(data, command, next => storage.save(next))
       if (next === data) return snapshot()
-      data = await storage.save(next)
+      data = next
       if (
         command.type === 'settings' &&
         command.patch.globalQuickAddShortcut !== undefined &&
@@ -283,14 +283,6 @@ async function start() {
         !shortcutRegistered
       )
         registerShortcut()
-      if (command.type === 'delete') {
-        const item = previous.todos.find((todo) => todo.id === command.id)
-        if (item) {
-          deleted.set(item.id, item)
-          setTimeout(() => deleted.delete(item.id), 6000).unref()
-        }
-      }
-      if (command.type === 'undo') deleted.delete(command.id)
       return publish(previous)
     })
   })

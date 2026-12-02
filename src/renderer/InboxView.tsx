@@ -13,7 +13,7 @@ export function InboxView({
   openFocus,
   notify,
 }: {
-  removed: (id: string) => void
+  removed: (id: string, count?: number) => void
   jump: (date: string) => void
   highlight?: { id: string }
   isMobile: boolean

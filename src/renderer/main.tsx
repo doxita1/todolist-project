@@ -11,7 +11,7 @@ import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
 import { QuickCaptureWindow } from './QuickCaptureWindow'
 import { TodoList } from './TodoList'
-import { Toast } from './Toast'
+import { Toast, type DeletionNotice } from './Toast'
 import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
@@ -25,6 +25,7 @@ import './style.css'
 import './styles/index.css'
 import './styles/focus.css'
 import './styles/mobile.css'
+import './styles/bulk.css'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { MobileCalendarSheet } from './MobileCalendarSheet'
@@ -43,8 +44,12 @@ function Desktop() {
     [notice, setNotice] = useState<{ message: string }>(),
     toast = useRef<HTMLDivElement>(null),
     beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
-    [removed, setRemoved] = useState('')
-  const clear = useCallback(() => setRemoved(''), []),
+    [deletion, setDeletion] = useState<DeletionNotice>()
+  const removed = (id: string, count?: number) => {
+    setNotice(undefined)
+    setDeletion({ id, count })
+  }
+  const clear = useCallback(() => setDeletion(undefined), []),
     select = useCallback((value: string) => {
       setDate(value)
       setHighlight(undefined)
@@ -185,10 +190,11 @@ function Desktop() {
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
           <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
+        <div className="main-canvas" id="main-canvas">
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView highlight={highlight} removed={setRemoved} jump={jump}
+              <InboxView highlight={highlight} removed={removed} jump={jump}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
@@ -224,7 +230,7 @@ function Desktop() {
                   items={items}
                   highlight={highlight}
                   tag={filter}
-                  removed={setRemoved}
+                  removed={removed}
                   isMobile={mobile}
                   modalOpen={!!modal}
                   openFocus={openFocus}
@@ -239,12 +245,13 @@ function Desktop() {
             </div>
           </div>
         </main>
+        </div>
       </div>
       {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate}
         summary={() => open('summary', view === 'day' ? shownDate : today)} />}
       {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
         select={value => { select(value); void open('') }} />}
-      {removed && <Toast id={removed} clear={clear} />}
+      {deletion && <Toast deletion={deletion} clear={clear} />}
       {modal === 'summary' && (
         <DailySummaryModal
           key={summaryDate}

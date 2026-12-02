@@ -23,19 +23,23 @@ export function DateToast({ destination, jump, clear }: {
   )
 }
 
-export function Toast({ id, clear }: { id: string; clear: () => void }) {
+export type DeletionNotice = { id: string; count?: number }
+
+export function Toast({ deletion, clear }: { deletion: DeletionNotice; clear: () => void }) {
   const { change } = useStore()
+  const { id, count } = deletion
   useEffect(() => {
-    const timer = setTimeout(clear, 5000)
+    const timer = setTimeout(clear, count === undefined ? 5000 : 6000)
     return () => clearTimeout(timer)
-  }, [id, clear])
+  }, [deletion, clear])
   return (
     <div className="toast" role="status">
-      已删除待办
+      {count === undefined ? '已删除待办' : `已删除 ${count} 项`}
       <button
         data-testid="toast-undo-btn"
         onClick={async () => {
-          if (await change({ type: 'undo', id })) clear()
+          const command = count === undefined ? { type: 'undo' as const, id } : { type: 'undo-batch' as const, batchId: id }
+          if (await change(command)) clear()
         }}
       >
         撤销

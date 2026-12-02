@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   addDailyTemplate, addSubtask, addTodo, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
+  batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
@@ -8,6 +9,7 @@ import {
   updateTodo, upsertDailySummary,
 } from '../../src/shared/domain'
 import type { AppData } from '../../src/shared/types'
+import { reduceCommand } from '../../src/shared/commands'
 import { createEmptyAppData, validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const day = '2026-12-02'
@@ -35,6 +37,77 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('atomic batch triage', () => {
+  function fixture() {
+    const a = addDay(), b = addDay(a.data, '校对'), c = addDay(b.data, '归档')
+    const destination = addDay(c.data, '占位', tomorrow)
+    const inbox = addTodo(destination.data, { rawTitle: '灵感', bucket: 'inbox', now })
+    const data = frozen(reorderTodos(toggleTodoComplete(inbox.data, c.item.id, now),
+      { bucket: 'day', date: day }, [b.item.id, a.item.id], now))
+    return { data, a: a.item.id, b: b.item.id, c: c.item.id, inbox: inbox.item.id, target: destination.item.id }
+  }
+
+  it('completes selected pending tasks once with the same timestamp in either bucket', () => {
+    const { data, a, b, c, inbox } = fixture()
+    const ids = [a, inbox, a, c, 'missing']
+    const completed = batchCompleteTodos(data, ids, later)
+    for (const id of [a, inbox]) expect(findTodo(completed, id)).toMatchObject({
+      status: 'completed', completedAt: later.toISOString(), updatedAt: later.toISOString(),
+    })
+    for (const id of [b, c]) expect(findTodo(completed, id)).toBe(findTodo(data, id))
+    expect(batchCompleteTodos(completed, ids)).toBe(completed)
+  })
+
+  it('carries pending day rows in list order after existing rows and retains links on retry', () => {
+    const { data, a, b, c, inbox, target } = fixture()
+    const ids = [a, c, inbox, a, target, b]
+    const carried = batchCarryOverTodos(data, ids, tomorrow, later)
+    expect(carried.carriedCount).toBe(2)
+    const [existing, first, second] = getDayTodos(carried.data, tomorrow)
+    expect(existing.id).toBe(target)
+    expect([first.carriedFromId, second.carriedFromId]).toEqual([b, a])
+    for (const copy of [first, second]) {
+      expect(findTodo(carried.data, copy.carriedFromId!)).toMatchObject({ status: 'carried_over', carriedToId: copy.id })
+      expect(copy.updatedAt).toBe(later.toISOString())
+    }
+    const retry = batchCarryOverTodos(carried.data, ids, tomorrow)
+    expect(retry.carriedCount).toBe(0)
+    expect(retry.data).toBe(carried.data)
+  })
+
+  it('appends moves to the date or inbox in visual order, retaining IDs and skipping ineligible items', () => {
+    const { data, a, b, c, target, inbox } = fixture()
+    const ids = [a, b, c, inbox, target, a]
+    const pooled = batchMoveTodosToInbox(data, [a, c, inbox, a, b], later)
+    expect(getInboxTodos(pooled).map(todo => todo.id)).toEqual([inbox, b, a])
+    expect(findTodo(pooled, c)).toBe(findTodo(data, c))
+    const moved = batchMoveTodosToDate(frozen(pooled), ids, tomorrow, later)
+    expect(getDayTodos(moved, tomorrow).map(todo => todo.id)).toEqual([target, inbox, b, a])
+    expect(findTodo(moved, target)).toBe(findTodo(data, target))
+    expect(batchMoveTodosToDate(moved, ids, tomorrow)).toBe(moved)
+    expect(batchMoveTodosToDate(data, [a], tomorrow).todos.find(todo => todo.id === a)?.date).toBe(tomorrow)
+    expect(() => batchMoveTodosToDate(data, ids, '2026-02-31')).toThrow()
+  })
+
+  it('deletes exactly the matching rows and restores missing IDs while preserving surviving edits', () => {
+    const { data, a, b, c } = fixture()
+    const result = batchDeleteTodos(data, [a, c, a, 'missing'])
+    expect(result.deleted).toEqual([findTodo(data, a), findTodo(data, c)])
+    expect(result.data.todos).not.toContain(findTodo(data, c))
+    expect(findTodo(result.data, b)).toBe(findTodo(data, b))
+    expect(batchDeleteTodos(result.data, [a, c]).data).toBe(result.data)
+    const edited = { ...findTodo(data, a), title: '最新标题' }
+    const current = frozen({ ...result.data, todos: [...result.data.todos, edited] })
+    const undo = { type: 'undo-batch' as const, batchId: 'triage' }
+    const history = new Map([[undo.batchId, result.deleted]])
+    const restored = reduceCommand(current, undo, history)
+    expect(restored.todos.filter(todo => todo.id === a)).toEqual([edited])
+    expect(getDayTodos(restored, day).map(todo => todo.id)).toEqual([b, a, c])
+    expect(findTodo(restored, c)).toBe(findTodo(data, c))
+    expect(reduceCommand(restored, undo, history)).toBe(restored)
+  })
+})
 
 describe('todo creation, editing and ordering', () => {
   it('creates distinct IDs with or without crypto.randomUUID', () => {

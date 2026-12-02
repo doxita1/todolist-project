@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
+import { startTransition, useEffect, useOptimistic, useReducer, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, CircleCheck, Focus, Pause, Play, RotateCcw, Star } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
 import { getDayTodos, getInboxTodos } from '../shared/reports'
@@ -105,6 +105,8 @@ function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: Focus
 function Checklist({ todo }: { todo: TodoItem }) {
   const { change } = useStore()
   const [draft, setDraft] = useState('')
+  const [steps, markStep] = useOptimistic(todo.subtasks, (current, edit: { id: string; completed: boolean }) =>
+    current.map(step => step.id === edit.id ? { ...step, completed: edit.completed } : step))
   const adding = useRef(false)
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -117,14 +119,15 @@ function Checklist({ todo }: { todo: TodoItem }) {
   }
   return <section className="focus-steps" aria-label="子任务">
     <div className="focus-steps-head"><h3>子任务</h3>
-      {!!todo.subtasks.length && <span>已完成 {todo.subtasks.filter(step => step.completed).length} / {todo.subtasks.length} 步</span>}
+      {!!steps.length && <span>已完成 {steps.filter(step => step.completed).length} / {steps.length} 步</span>}
     </div>
-    {todo.subtasks.map(step => <label key={step.id} className="focus-step">
-      <input type="checkbox" checked={step.completed} onChange={async () => {
+    {steps.map(step => <label key={step.id} className="focus-step">
+      <input type="checkbox" checked={step.completed} onChange={() => startTransition(async () => {
+        markStep({ id: step.id, completed: !step.completed })
         const ok = await change({ type: 'sub-toggle', id: todo.id, subId: step.id })
         // Checking a step already receives the runtime's completion impact.
         if (ok && step.completed) void getPlatformRuntime().haptic?.('light')
-      }} />
+      })} />
       <span>{step.title}</span>
     </label>)}
     <form onSubmit={add}>
