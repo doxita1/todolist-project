@@ -1,5 +1,5 @@
 import { getPlatformRuntime } from './platform/runtime'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
 import { Copy, Download, X } from 'lucide-react'
 
 export type Notify = (message: string) => void
@@ -28,18 +28,23 @@ export function Modal({
   close,
   children,
   dismissOnBackdrop = false,
+  focusDialog = false,
+  onKeyDown,
 }: {
   name: string
   label: string
   close: () => void
   children: ReactNode
   dismissOnBackdrop?: boolean
+  focusDialog?: boolean
+  onKeyDown?: KeyboardEventHandler<HTMLDialogElement>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.showModal()
+    if (focusDialog) dialog.focus()
     return () => {
       dialog.close()
       requestAnimationFrame(() => {
@@ -48,13 +53,14 @@ export function Modal({
         }
       })
     }
-  }, [])
+  }, [focusDialog])
   return (
     <dialog
       ref={ref}
       className={'sheet ' + name}
       data-testid={name}
       aria-label={label}
+      onKeyDown={onKeyDown}
       onClick={dismissOnBackdrop ? event => {
         if (event.target !== event.currentTarget) return
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()

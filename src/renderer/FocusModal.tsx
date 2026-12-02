@@ -1,13 +1,15 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useOptimistic, useReducer, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, CircleCheck, Focus, Pause, Play, RotateCcw, Star } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { getTodayKey } from '../shared/date'
 import { formatFocusDuration, getDayTodos, getInboxTodos } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
+import { isTextEntry } from './keyboard'
 import { getPlatformRuntime } from './platform/runtime'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
-import { focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
+import { clampCustomFocusMinutes, focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
 import { chime } from './utils/sound'
 
 interface FocusSession {
@@ -80,12 +82,17 @@ function useFocusTimers(activeId: string) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [sessions, edit, flush, data.todos, data.settings.completionSound, theme, wake])
-  return { session: sessions.get(activeId), edit }
+  // Keep independent sessions. Surface the most recently started pending task.
+  let running: { todo: TodoItem; timer: FocusTimer } | undefined
+  for (const [id, { timer }] of sessions) {
+    if (timer.startedAt === null || timer.startedAt < (running?.timer.startedAt ?? -Infinity)) continue
+    const todo = data.todos.find(item => item.id === id && item.status === 'pending')
+    if (todo) running = { todo, timer }
+  }
+  return { session: sessions.get(activeId), running, edit }
 }
 
-function TimerControls({ session, logged, save }: { session?: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
-  const timer = session?.timer ?? newTimer()
-  const { theme } = useStore()
+function useTimerClock(timer: FocusTimer) {
   const [, refresh] = useReducer(value => value + 1, 0)
   const running = timer.startedAt !== null
   useEffect(() => {
@@ -94,7 +101,37 @@ function TimerControls({ session, logged, save }: { session?: FocusSession; logg
     return () => clearInterval(tick)
   }, [running])
   const now = Date.now()
-  const { seconds, fraction, finished } = readTimer(timer, now)
+  return { ...readTimer(timer, now), now, running }
+}
+
+function LiveFocus({ todo, timer, showPill, open, pause }: {
+  todo: TodoItem; timer: FocusTimer; showPill: boolean; open: () => void; pause: () => void
+}) {
+  const clock = formatClock(useTimerClock(timer).seconds)
+  useEffect(() => { document.title = clock + ' · ' + todo.title + ' — 日清' }, [clock, todo.title])
+  useEffect(() => () => { document.title = '日清 · DayClear' }, [])
+  const canvas = showPill && document.getElementById('main-canvas')
+  if (!canvas) return null
+  return createPortal(<div className="running-focus-pill" role="region" aria-label="正在专注" data-testid="running-focus-pill">
+    <button className="running-focus-open" data-testid="running-focus-open" onClick={open} title={todo.title}>
+      <span className="focus-live-dot" aria-hidden="true" />
+      <span className="running-focus-title">{todo.title}</span>
+      <span className="running-focus-clock" data-testid="running-focus-clock">{clock}</span>
+    </button>
+    <button className="running-focus-pause" data-testid="running-focus-pause" aria-label="暂停专注" onClick={pause}>
+      <Pause size={13} />
+    </button>
+  </div>, canvas)
+}
+
+function TimerControls({ session, logged, save }: { session?: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
+  const timer = session?.timer ?? newTimer()
+  const { theme } = useStore()
+  const { seconds, fraction, finished, running, now } = useTimerClock(timer)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const minutes = clampCustomFocusMinutes(draft)
+  const custom = typeof timer.preset === 'number' && !focusPresets.some(preset => preset === timer.preset)
   return <section className="focus-timer" aria-label="专注计时器">
     <div className="focus-dial" data-running={running}>
       <svg viewBox="0 0 128 128" aria-hidden="true">
@@ -118,10 +155,25 @@ function TimerControls({ session, logged, save }: { session?: FocusSession; logg
     <div className="focus-timer-controls">
       <div className="focus-presets" role="group" aria-label="计时模式">
         {focusPresets.map(preset => <button key={preset} aria-pressed={timer.preset === preset}
-          onClick={() => { if (preset !== timer.preset) save(() => newTimer(preset)) }}>
+          onClick={() => { setCustomOpen(false); if (preset !== timer.preset) save(() => newTimer(preset)) }}>
           {preset === 'stopwatch' ? '正计时' : preset + '分'}
         </button>)}
+        <button data-testid="focus-custom-toggle" aria-pressed={custom} aria-expanded={customOpen}
+          onClick={() => { setDraft(custom ? String(timer.preset) : ''); setCustomOpen(!customOpen) }}>
+          {custom ? timer.preset + '分' : '自定义'}
+        </button>
       </div>
+      {customOpen && <form className="focus-custom-form" data-testid="focus-custom-form" onSubmit={event => {
+        event.preventDefault()
+        if (minutes === null) return
+        event.currentTarget.closest('dialog')?.focus()
+        save(() => newTimer(minutes))
+        setCustomOpen(false)
+      }}>
+        <input type="number" min={1} max={180} required autoFocus value={draft}
+          aria-label="自定义分钟数" data-testid="focus-custom-input" onChange={event => setDraft(event.target.value)} />
+        <span>分钟</span><button type="submit" data-testid="focus-custom-apply" disabled={minutes === null}>应用</button>
+      </form>}
       <div className="focus-playback">
         <button data-testid="focus-timer-toggle" onClick={() => save(toggleTimer)}>
           {running ? <Pause /> : <Play />}{running ? '暂停' : '开始专注'}
@@ -174,11 +226,13 @@ function Checklist({ todo }: { todo: TodoItem }) {
 
 export default function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
   const { data, theme, change, saving, error } = useStore()
-  const { session, edit } = useFocusTimers(id)
+  const { session, running, edit } = useFocusTimers(id)
   const todo = id ? data.todos.find(item => item.id === id) : undefined
   const available = todo?.status === 'pending' || todo?.status === 'completed'
   useEffect(() => { if (id && !available) close() }, [id, available, close])
-  if (!todo || !available) return null
+  const live = running && <LiveFocus {...running} showPill={!id} open={() => next(running.todo.id)}
+    pause={() => void edit(running.todo.id, toggleTimer)} />
+  if (!todo || !available) return <>{live}</>
   const complete = async () => {
     if (saving) return
     if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
@@ -225,5 +279,12 @@ export default function FocusModal({ id, next, close }: { id: string; next: (id:
         onClick={complete}><Check size={16} />完成这一项</button></footer>
     </div>
   }
-  return <Modal name="focus-modal" label="单任务专注" close={close} dismissOnBackdrop>{content}</Modal>
+  return <>{live}<Modal name="focus-modal" label="单任务专注" close={close} dismissOnBackdrop focusDialog
+    onKeyDown={event => {
+      if (todo.status !== 'pending' || event.key !== ' ' || event.defaultPrevented || event.nativeEvent.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isTextEntry(event.target) ||
+        (event.target instanceof Element && event.target.closest('button,a[href],[role="button"]'))) return
+      event.preventDefault()
+      if (!event.repeat) void edit(id, toggleTimer)
+    }}>{content}</Modal></>
 }

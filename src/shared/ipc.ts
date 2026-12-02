@@ -16,7 +16,7 @@ export type Command =
   | { type: 'trash-restore' | 'trash-delete'; id: string }
   | { type: 'trash-empty' }
   | { type: 'carry-recent'; today: DateKey; targetDate: DateKey }
-  | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
+  | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean; preserveTitle?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'duplicate' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }

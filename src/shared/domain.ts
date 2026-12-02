@@ -147,6 +147,7 @@ interface AddTodoInput {
   rawTitle: string
   referenceDate?: DateKey
   ignoreDateParse?: boolean
+  preserveTitle?: boolean
   bucket: TodoBucket
   date?: DateKey | null
   priority?: TodoPriority
@@ -163,7 +164,7 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
   const bucket = parsed.date ? 'day' : input.bucket
   const date = parsed.date ?? (bucket === 'day' ? input.date ?? null : null)
   const item = createTodo({
-    bucket, date, title: parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
+    bucket, date, title: input.preserveTitle ? input.rawTitle : parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
     priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
     note: input.note,
   }, nextOrder(data, bucket, date), now.toISOString())

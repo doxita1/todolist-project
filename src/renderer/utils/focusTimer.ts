@@ -1,5 +1,10 @@
 export const focusPresets = [15, 25, 45, 'stopwatch'] as const
-export type FocusPreset = typeof focusPresets[number]
+export type FocusPreset = number | 'stopwatch'
+
+export function clampCustomFocusMinutes(raw: string | number): number | null {
+  const minutes = Number(raw)
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 180 ? minutes : null
+}
 
 export interface FocusTimer {
   preset: FocusPreset

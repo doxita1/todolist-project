@@ -18,6 +18,7 @@ import { TodoList } from './TodoList'
 import { DateToast, Toast } from './Toast'
 import type { DeletionNotice } from './Toast'
 import { YesterdayBanner } from './YesterdayBanner'
+import { MorningIntentBanner } from './MorningIntentBanner'
 import type { CommandAction } from './CommandSearchModal'
 import { copySyncCode, exportBackup } from './Modal'
 import { isTextEntry } from './keyboard'
@@ -342,6 +343,7 @@ function Desktop() {
                   toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
                 />
                 {weekOpen && !compact && <WeekStrip date={shownDate} {...{ today, select, reschedule }} />}
+                {!compact && <MorningIntentBanner date={shownDate} today={today} notify={notify} />}
                 {shownDate === today && dismissedDay !== today && (
                   <YesterdayBanner
                     {...{ today, review, notify, carryRecent }} triage={() => open('overdue')}

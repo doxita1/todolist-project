@@ -42,6 +42,65 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 29 Android keeps the intent and live focus controls clear of navigation and quick add', async ({ page }) => {
+  const today = getTodayKey(), title = '完成架构文档终审，核对离线同步与数据恢复章节 #架构'
+  await page.addInitScript(({ today, yesterday, title }) => {
+    const titles = ['核对接口变更', '补充评审记录', '回访设计团队', '校对图例', '更新术语表', '复查索引',
+      '梳理同步流程', '汇总测试意见', '确认版本号', '归档会议纪要', '准备交付清单', '整理参考资料']
+    localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1,
+      summaries: { [yesterday]: { nextDayFocus: title } }, todos: titles.map(title => ({ date: today, title })),
+    }))
+  }, { today, yesterday: addDays(today, -1), title })
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const canvas = page.locator('#main-canvas'), card = id('morning-intent-card'), pill = id('running-focus-pill')
+  const row = id('todo-row').filter({ hasText: title }), fab = id('mobile-quick-add-fab')
+  await expect(card).toContainText('昨日定下的重点')
+  await expect(id('morning-intent-text')).toHaveText(title)
+  await id('morning-intent-add-btn').tap()
+  await expect(card).toContainText('已在清单')
+  await row.getByTestId('todo-expand-btn').tap()
+  await row.getByTestId('todo-focus-btn').tap()
+  await id('focus-custom-toggle').tap()
+  await expectFitsPhone(id('focus-custom-form'))
+  await id('focus-custom-input').fill('10')
+  await id('focus-custom-apply').tap()
+  await expect(id('focus-timer-display')).toHaveText('10:00')
+  await id('focus-timer-toggle').tap()
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await expect(pill).toBeVisible()
+  await row.getByTestId('todo-expand-btn').tap()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await canvas.evaluate(el => el.scrollTo(0, 0))
+    await expect(card).toBeInViewport()
+    for (const region of [page.locator('html'), canvas, card, pill]) await expectFitsPhone(region)
+    if (theme === 'miku') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter29-android-morning-intent-focus-pill.png', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+    await canvas.evaluate(el => el.scrollTo(0, el.scrollHeight))
+    await expectFitsPhone(fab)
+    const bounds = (await pill.boundingBox())!, add = (await fab.boundingBox())!, nav = (await page.locator('.mobile-nav').boundingBox())!
+    expect(bounds.x).toBe(16)
+    expect(bounds.x + bounds.width).toBeLessThan(add.x)
+    expect(bounds.y + bounds.height).toBeLessThan(nav.y)
+  }
+  await id('btn-search-open').tap()
+  await expect(pill).toBeHidden()
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await expect(pill).toBeVisible()
+  await id('btn-bulk-mode').tap()
+  await expect(id('bulk-action-bar')).toBeVisible()
+  await expect(pill).toBeHidden()
+  await id('btn-bulk-exit').tap()
+  await id('running-focus-pause').tap()
+  await expect(pill).toHaveCount(0)
+  await expect(page).toHaveTitle('日清 · DayClear')
+})
+
 test('Iteration 28 Android topbar undoes a touch completion and fits four themes', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   await page.getByTestId('load-sample-tasks-btn').tap()

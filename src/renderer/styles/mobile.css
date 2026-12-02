@@ -36,6 +36,16 @@
   box-shadow: 0 3px 10px color-mix(in srgb, var(--ink) 16%, transparent);
 }
 .mobile-quick-add-fab:hover { color: var(--paper); background: var(--blue); }
+@media (max-width: 768px) {
+  .running-focus-pill {
+    left: 16px;
+    right: auto;
+    bottom: calc(76px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    max-width: calc(100vw - 92px);
+  }
+  .running-focus-open, .running-focus-pause { min-height: 40px; }
+  .running-focus-pause { width: 40px; }
+}
 .mobile-layout .scroll { padding-bottom: calc(72px + var(--safe-bottom)); scroll-padding-block: 14px 80px; }
 .mobile-layout .content { width: min(620px,calc(100% - 32px)); padding: 24px 0 8px; }
 .mobile-layout .todo { padding: calc(7px + var(--row-padding-adjust)) 2px; }

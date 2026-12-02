@@ -186,6 +186,7 @@ function applyEdit(data: AppData, command: Command): AppData {
         date: command.date,
         referenceDate: command.referenceDate,
         ignoreDateParse: command.ignoreDateParse,
+        preserveTitle: command.preserveTitle,
         priority: command.important ? 'high' : 'normal',
       }).data
     case 'edit': {

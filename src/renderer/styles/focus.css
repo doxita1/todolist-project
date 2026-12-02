@@ -57,7 +57,7 @@
   padding: 24px 0;
   border-block: 1px solid var(--line);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 198px;
+  grid-template-columns: minmax(0, 1fr) 224px;
   gap: 26px;
 }
 .focus-steps-head { justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -97,7 +97,11 @@
 .focus-clock { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
 .focus-clock [role='timer'] { font: 480 29px/1.2 'Segoe UI Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
 .focus-clock span + span { font-size: 11px; letter-spacing: .12em; color: var(--soft); }
-.focus-presets { padding: 3px; justify-content: center; border-radius: 20px; background: var(--side); }
+.focus-presets { padding: 3px; justify-content: center; flex-wrap: wrap; border-radius: 16px; background: var(--side); }
+.focus-timer-controls { min-width: 0; max-width: 100%; }
+.focus-custom-form { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; color: var(--soft); font-size: 12px; }
+.focus-custom-form input { width: 58px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.focus-custom-form button { padding: 5px 8px; color: var(--ink); background: var(--side); }
 .focus-presets button { padding: 5px; font-size: 11px; border-radius: 16px; }
 .focus-presets button[aria-pressed='true'] { color: var(--ink); background: var(--card); box-shadow: 0 1px 3px #0002; }
 .focus-playback { justify-content: center; flex-wrap: wrap; margin-top: 6px; gap: 5px; }
@@ -138,3 +142,30 @@
 .mobile-layout .actions [data-testid='todo-focus-btn'] { min-height: 44px; }
 .mobile-layout .focus-presets button { min-height: 40px; min-width: 40px; }
 .mobile-layout .focus-playback button { min-height: 40px; }
+
+.running-focus-pill {
+  --live-accent: var(--miku-teal, var(--soft));
+  position: fixed;
+  z-index: 3;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  max-width: min(360px, calc(100% - 48px));
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--live-accent) 45%, var(--line));
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 3px 16px color-mix(in srgb, var(--live-accent) 19%, transparent);
+}
+body:has(dialog[open], .bulk-bar) .running-focus-pill { display: none; }
+.running-focus-open, .running-focus-pause { min-height: 34px; border-radius: 20px; }
+.running-focus-open { min-width: 0; gap: 8px; padding: 0 10px; font-size: 13px; }
+.focus-live-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live-accent); }
+.running-focus-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.running-focus-clock { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
+.running-focus-pause { flex: none; width: 34px; color: var(--soft); background: var(--side); }
+@media (prefers-reduced-motion: no-preference) {
+  .focus-live-dot { animation: focus-breathe 2s ease-in-out infinite; }
+}

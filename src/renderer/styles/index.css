@@ -1486,3 +1486,17 @@ mark {
     margin-left: 0;
   }
 }
+.morning-intent {
+  --intent-accent: var(--miku-teal, var(--gold));
+  margin: 12px 0;
+  padding: 10px 14px 8px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--intent-accent) 62%, var(--line));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--intent-accent) 5%, var(--card));
+}
+.morning-intent-label, .morning-intent-actions { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 12px; }
+.morning-intent-label svg { color: color-mix(in srgb, var(--intent-accent) 60%, var(--ink)); }
+.morning-intent p { margin: 5px 0 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.morning-intent-actions { justify-content: flex-end; }
+.morning-intent-actions button { min-height: 28px; padding: 3px 7px; color: inherit; font-size: inherit; }
+.morning-intent-listed { padding: 2px 8px; border-radius: 12px; background: var(--side); }
