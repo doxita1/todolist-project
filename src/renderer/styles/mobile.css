@@ -28,7 +28,8 @@
 .mobile-layout .row { align-items: center; min-height: 40px; }
 .mobile-layout .check { position: relative; width: 22px; height: 22px; margin: 0; }
 .mobile-layout .check::before { content: ''; position: absolute; inset: -9px; }
-.mobile-layout .expand { opacity: 1; min-width: 40px; min-height: 40px; }
+.mobile-layout .expand { opacity: 1; min-width: 40px; min-height: 40px; background: transparent; }
+.mobile-layout .expand:is(:active, [aria-expanded='true']) { background: var(--tint); }
 .mobile-layout .todo:not([data-expanded='true']) .actions { display: none; }
 .mobile-layout .actions, .mobile-layout .sub-tools { opacity: 1; }
 .mobile-layout .actions { justify-content: flex-start; gap: 4px; }

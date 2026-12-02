@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { addDays } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -55,7 +55,19 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light'); await capture(page, 'today-light')
   await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
-  await capture(page, 'today-miku'); await button('打开月历').tap()
+  await capture(page, 'today-miku')
+  await expect(page.locator('.day-head .planner-suffix')).toBeHidden()
+  const crest = await page.locator('.miku-emblem').boundingBox()
+  const kicker = await page.locator('.day-head .kicker').evaluate(el => {
+    const text = document.createRange()
+    text.selectNodeContents(el)
+    return text.getBoundingClientRect().right
+  })
+  expect(crest!.x - kicker).toBeGreaterThan(16)
+  await expect(first.getByTestId('todo-expand-btn')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const polished = await page.screenshot({ path: '.tmp/screenshots/iter4-android-miku-polished.png', scale: 'css', animations: 'disabled' })
+  expect([polished.readUInt32BE(16), polished.readUInt32BE(20)]).toEqual([390, 844])
+  await button('打开月历').tap()
   const sheet = id('mobile-calendar-sheet')
   const today = (await sheet.locator('[aria-current="date"]').getAttribute('aria-label'))!
   const yesterday = addDays(today, -1)
@@ -115,4 +127,34 @@ test('web preview switches layout at 768px; Android override survives resize', a
   await page.goto(origin); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
   await page.setViewportSize({width:768,height:844}); await expect(page.getByTestId('mobile-nav-today')).toHaveCount(0)
   await page.goto(origin+'/?platform=android'); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
+})
+
+test('touch quick dates retain dismissed text on Today and jump from Inbox to tomorrow', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const todayInput = page.getByTestId('quick-add-input')
+  const pill = page.getByTestId('parsed-date-pill')
+  const jump = page.getByTestId('toast-jump-date-btn')
+  await todayInput.fill('明天 会更好')
+  await pill.tap()
+  await expect(pill).toHaveCount(0)
+  await page.getByTestId('quick-add-submit').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText('明天 会更好')
+  await expect(jump).toHaveCount(0)
+
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const tomorrow = addDays(getTodayKey(), 1)
+  await page.getByTestId('inbox-add-input').fill('明天 准备周会演示 #工作 !')
+  await expect(pill).toHaveText('明天 · ' + tomorrow.slice(5))
+  await expect(page.locator('.preview')).toContainText('#工作')
+  await expect(page.locator('.preview')).toContainText('★ 重要')
+  await page.getByTestId('quick-add-submit').tap()
+  await expect(page.getByRole('status')).toContainText('已添加到 ' + formatChineseDateLabel(tomorrow).short + '（明天）')
+  await expect(page.getByTestId('todo-row')).toHaveCount(0)
+  await jump.tap()
+  await expect(page.getByRole('heading', { name: '明天', exact: true })).toBeVisible()
+  await expect(page.getByTestId('todo-title')).toHaveText('准备周会演示')
+  await expect(page.getByTestId('todo-row')).toContainText('#工作')
+  await expect(page.locator('.badges .gold')).toBeVisible()
+  await page.getByTestId('mobile-nav-today').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText('明天 会更好')
 })

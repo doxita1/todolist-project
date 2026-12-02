@@ -52,7 +52,7 @@ export function diffDays(from: DateKey, to: DateKey): number {
   return (calendarDate(to).getTime() - calendarDate(from).getTime()) / DAY_MS;
 }
 
-function mondayOffset(dateKey: DateKey): number {
+export function mondayOffset(dateKey: DateKey): number {
   return (calendarDate(dateKey).getUTCDay() + 6) % 7;
 }
 

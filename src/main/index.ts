@@ -15,7 +15,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
-import { getTodayKey } from '../shared/date'
+import { getTodayKey, isValidDateKey } from '../shared/date'
 import { reduceCommand, todayTemplates } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
 import type { AppData, TodoItem } from '../shared/types'
@@ -294,10 +294,15 @@ async function start() {
       return publish(previous)
     })
   })
-  ipcMain.handle(channels.window, (event, action: WindowAction) => {
+  ipcMain.handle(channels.window, (event, action: WindowAction, date?: string) => {
     const win = trusted(event)
     if (action === 'capture') toggleCapture()
     if (action === 'hide-capture' && win === capture) win.hide()
+    if (action === 'show-date' && win === capture && date && isValidDateKey(date)) {
+      win.hide()
+      showMain()
+      main?.webContents.send(channels.showDate, date)
+    }
     if (action === 'close') win.close()
     if (action === 'minimize') win.minimize()
     if (action === 'maximize' && win.isMaximizable())

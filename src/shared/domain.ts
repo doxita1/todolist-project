@@ -1,4 +1,4 @@
-import { isValidDateKey } from './date'
+import { getTodayKey, isValidDateKey } from './date'
 import { parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos } from './reports'
 import type {
@@ -57,6 +57,8 @@ function changeTodo(data: AppData, id: string, change: (todo: TodoItem) => TodoI
 
 interface AddTodoInput {
   rawTitle: string
+  referenceDate?: DateKey
+  ignoreDateParse?: boolean
   bucket: TodoBucket
   date?: DateKey | null
   priority?: TodoPriority
@@ -66,13 +68,17 @@ interface AddTodoInput {
 }
 
 export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; item: TodoItem } {
-  const parsed = parseQuickInput(requireTitle(input.rawTitle))
-  if (input.bucket === 'day') requireDate(input.date)
-  const date = input.bucket === 'inbox' ? null : input.date ?? null
-  const stamp = (input.now ?? new Date()).toISOString()
+  const now = input.now ?? new Date()
+  const parsed = parseQuickInput(requireTitle(input.rawTitle), input.referenceDate ?? getTodayKey(now), {
+    ignoreDateParse: input.ignoreDateParse,
+  })
+  const bucket = parsed.date ? 'day' : input.bucket
+  const date = parsed.date ?? (bucket === 'day' ? input.date ?? null : null)
+  if (bucket === 'day') requireDate(date)
+  const stamp = now.toISOString()
   const item: TodoItem = {
     id: createId('todo'),
-    bucket: input.bucket,
+    bucket,
     date,
     title: parsed.title,
     ...(input.note !== undefined && { note: input.note }),
@@ -80,7 +86,7 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
     priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
     subtasks: [],
     status: 'pending',
-    order: nextOrder(data, input.bucket, date),
+    order: nextOrder(data, bucket, date),
     createdAt: stamp,
     updatedAt: stamp,
     carryOverCount: 0,

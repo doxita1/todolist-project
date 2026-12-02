@@ -41,7 +41,8 @@ export function QuickCaptureWindow() {
             待定池
           </button>
         </div>
-        <QuickAddBar focus date={inbox ? null : getTodayKey()} afterAdd={hide} />
+        <QuickAddBar focus date={inbox ? null : getTodayKey()} afterAdd={hide}
+          jump={date => void getPlatformRuntime().window('show-date', date)} />
         <small>Enter 保存　·　Esc 收起</small>
       </section>
     </main>

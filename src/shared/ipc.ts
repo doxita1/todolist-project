@@ -1,7 +1,7 @@
 import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
-  | { type: 'add'; text: string; date: string | null; important: boolean }
+  | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
   | { type: 'toggle' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'sub-add'; id: string; title: string }
@@ -32,7 +32,7 @@ export type Command =
       patch: Partial<AppSettings>
     }
 
-export type WindowAction = 'minimize' | 'maximize' | 'close' | 'capture' | 'hide-capture'
+export type WindowAction = 'minimize' | 'maximize' | 'close' | 'capture' | 'hide-capture' | 'show-date'
 export interface Snapshot {
   compactPinned?: boolean
   shortcutRegistered?: boolean
@@ -46,7 +46,8 @@ export type ImportResult =
 export interface TodoApi {
   read(): Promise<Snapshot>
   change(command: Command): Promise<Snapshot>
-  window(action: WindowAction): Promise<void>
+  window(action: WindowAction, date?: DateKey): Promise<void>
+  onShowDate?(listener: (date: DateKey) => void): () => void
   copyText(text: string): Promise<void>
   readClipboardText(): Promise<string>
   exportMarkdown(defaultFilename: string, content: string, targetPath?: string): Promise<FileResult>
@@ -59,6 +60,7 @@ export const channels = {
   read: 'dayclear:read',
   change: 'dayclear:change',
   window: 'dayclear:window',
+  showDate: 'dayclear:show-date',
   copyText: 'dayclear:copy-text',
   readClipboardText: 'dayclear:read-clipboard',
   exportMarkdown: 'dayclear:export-markdown',

@@ -59,7 +59,7 @@ export function DayHeader({
     <div className="day-head">
       <div className="eyebrow kicker">
         <i />
-        每日清单 <span>/ DAILY PLANNER</span>
+        每日清单 <span className="planner-suffix">/ DAILY PLANNER</span>
       </div>
       <div className="headline">
         <div>

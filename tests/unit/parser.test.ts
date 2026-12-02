@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseQuickInput } from '../../src/shared/parser';
 
 describe('parseQuickInput', () => {
@@ -26,5 +26,78 @@ describe('parseQuickInput', () => {
   it('uses the trimmed original text when all tokens were removed', () => {
     expect(parseQuickInput(' #tag  !高  ')).toEqual({ title: '#tag  !高', tags: ['tag'], priority: 'high' });
     expect(parseQuickInput(' \t ')).toEqual({ title: '', tags: [], priority: 'normal' });
+  });
+});
+
+describe('standalone quick dates', () => {
+  const wednesday = '2026-12-02';
+  it.each([
+    ['今天', wednesday], ['今日', wednesday],
+    ['明天', '2026-12-03'], ['明日', '2026-12-03'],
+    ['后天', '2026-12-04'], ['大后天', '2026-12-05'],
+  ])('resolves %s against local today and previews its date', (token, date) => {
+    expect(parseQuickInput(token + ' 提交评审材料 #工作 !重要', wednesday)).toEqual({
+      date, dateLabel: token + ' · ' + date.slice(5), title: '提交评审材料', tags: ['工作'], priority: 'high',
+    });
+  });
+
+  it.each([
+    ['一', '07', '07'], ['二', '08', '08'], ['三', '09', '09'], ['四', '03', '10'],
+    ['五', '04', '11'], ['六', '05', '12'], ['日', '06', '13'], ['天', '06', '13'],
+  ])('resolves both weekday spellings and next-week forms for %s', (day, upcoming, nextWeek) => {
+    for (const prefix of ['周', '星期']) {
+      const token = prefix + day;
+      expect(parseQuickInput('提交\t' + token + '　材料', wednesday)).toMatchObject({
+        date: '2026-12-' + upcoming, title: '提交 材料',
+      });
+      expect(parseQuickInput('提交材料 下' + token, wednesday).date).toBe('2026-12-' + nextWeek);
+    }
+  });
+
+  it.each([
+    ['12月10日', '2026-12-10'], ['1月1号', '2027-01-01'], ['12-02', wednesday],
+    ['01-31', '2027-01-31'], ['2/1', '2027-02-01'], ['12/10', '2026-12-10'],
+    ['2026-12-25', '2026-12-25'], ['2024-02-29', '2024-02-29'],
+  ])('resolves explicit date %s', (token, date) => {
+    expect(parseQuickInput('交稿 ' + token, wednesday)).toMatchObject({ date, title: '交稿' });
+  });
+
+  it('crosses week, month and year boundaries and validates leap days in the selected year', () => {
+    expect(parseQuickInput('明天 跨年', '2026-12-31').date).toBe('2027-01-01');
+    expect(parseQuickInput('下周一 开会', '2023-12-31').date).toBe('2024-01-01');
+    expect(parseQuickInput('2/29 归档', '2023-03-01').date).toBe('2024-02-29');
+    expect(parseQuickInput('2/29 归档', '2023-01-01').date).toBeUndefined();
+  });
+
+  it.each(['2月30日', '00-10', '13/1', '2026-02-29', '2026-2-01', '12月0号', '明天会更好',
+    '说到明天', '明天，', 'https://example.org/明天#工作', 'www.example.org/12-10'])(
+    'leaves %s untouched', token => {
+      const text = '记录 ' + token;
+      expect(parseQuickInput(text, wednesday)).toEqual({ title: text, tags: [], priority: 'normal' });
+    },
+  );
+
+  it('keeps the trimmed original when removing the date would leave no title', () => {
+    expect(parseQuickInput('  明天  ', wednesday)).toEqual({ title: '明天', tags: [], priority: 'normal' });
+    expect(parseQuickInput(' 明日  #工作 ! ', wednesday)).toEqual({
+      title: '明日  #工作 !', tags: ['工作'], priority: 'high',
+    });
+  });
+
+  it('retains additional dates and preserves a dismissed date alongside parsed tags and priority', () => {
+    expect(parseQuickInput('明天 对比 周五', wednesday)).toMatchObject({ title: '对比 周五', date: '2026-12-03' });
+    expect(parseQuickInput('明天 会更好 #心情 !', wednesday, { ignoreDateParse: true })).toEqual({
+      title: '明天 会更好', tags: ['心情'], priority: 'high',
+    });
+  });
+
+  it('uses the local calendar date by default', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+      expect(parseQuickInput('明天 跨年').date).toBe('2027-01-01');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -15,6 +15,8 @@ export function reduceCommand(data: AppData, command: Command, deleted: Readonly
         rawTitle: command.text,
         bucket: command.date === null ? 'inbox' : 'day',
         date: command.date,
+        referenceDate: command.referenceDate,
+        ignoreDateParse: command.ignoreDateParse,
         priority: command.important ? 'high' : 'normal',
       }).data
     case 'edit':
@@ -60,7 +62,7 @@ export function reduceCommand(data: AppData, command: Command, deleted: Readonly
     case 'summary-upsert':
       return domain.upsertDailySummary(data, command.date, command)
     case 'template-add': {
-      const parsed = parseQuickInput(command.rawTitle)
+      const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true })
       return todayTemplates(
         domain.addDailyTemplate(data, {
           ...parsed,

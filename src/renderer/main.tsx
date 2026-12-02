@@ -40,15 +40,22 @@ function Desktop() {
     beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
     [removed, setRemoved] = useState('')
   const clear = useCallback(() => setRemoved(''), []),
-    select = (value: string) => {
+    select = useCallback((value: string) => {
       setDate(value)
       setHighlight(undefined)
       setTag('')
       navigate('day')
-    },
+    }, []),
     runtime = getPlatformRuntime(),
     compact = runtime.platform === 'desktop' && data.settings.compactMode
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
+  const jump = useCallback(async (target: string) => {
+    if (beforeLeave.current && !(await beforeLeave.current())) return
+    if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
+    setModal('')
+    select(target)
+  }, [compact, change, select])
+  useEffect(() => runtime.onShowDate?.(jump), [runtime, jump])
   useEffect(() => {
     const resize = () => setMobile(runtime.isMobileLayout())
     window.addEventListener('resize', resize)
@@ -166,7 +173,7 @@ function Desktop() {
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView highlight={highlight} removed={setRemoved} />
+              <InboxView highlight={highlight} removed={setRemoved} jump={jump} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
             ) : (
@@ -185,7 +192,7 @@ function Desktop() {
                     }}
                   />
                 )}
-                <QuickAddBar date={shownDate} />
+                <QuickAddBar date={shownDate} jump={jump} />
                 {!!tags.length && !compact && (
                   <div className="filters">
                     {['', ...tags].map((value) => (

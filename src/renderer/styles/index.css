@@ -766,6 +766,15 @@ mark {
   height: 100px;
   pointer-events: none;
 }
+@media (max-width: 440px) {
+  .mobile-layout .day-head .planner-suffix { display: none; }
+  .mobile-layout .miku-emblem {
+    width: clamp(84px, 28vw, 120px);
+    height: auto;
+    top: 15px;
+    right: 14px;
+  }
+}
 [data-theme='miku'] .metrics { padding: 8px 0; margin-bottom: 0; }
 [data-theme='miku'] .metrics .track { width: clamp(70px, 12vw, 146px); }
 [data-theme='miku'] .track { background: #c5e5e2; height: 5px; }

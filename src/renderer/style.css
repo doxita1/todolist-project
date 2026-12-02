@@ -474,6 +474,22 @@ h1 {
   color: var(--soft);
   padding: 0 14px 9px;
 }
+.preview > span, .preview .date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--side);
+  font-size: inherit;
+}
+.preview .date-pill {
+  color: var(--blue);
+  background: var(--tint);
+  font-variant-numeric: tabular-nums;
+}
+.preview .gold { background: var(--warm); }
 .filters {
   margin-top: 12px;
 }
@@ -702,6 +718,12 @@ h1 {
   color: inherit;
   text-decoration: underline;
 }
+.date-toast {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  z-index: 4;
+}
+.date-toast button { white-space: nowrap; }
 .capture section {
   padding: 22px;
 }

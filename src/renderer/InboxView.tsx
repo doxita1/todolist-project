@@ -5,9 +5,11 @@ import { TodoList } from './TodoList'
 import { useStore } from './store'
 export function InboxView({
   removed,
+  jump,
   highlight,
 }: {
   removed: (id: string) => void
+  jump: (date: string) => void
   highlight?: { id: string }
 }) {
   const { data } = useStore()
@@ -26,7 +28,7 @@ export function InboxView({
           <Inbox strokeWidth={1} />
         </div>
       </div>
-      <QuickAddBar date={null} />
+      <QuickAddBar date={null} jump={jump} />
       <TodoList highlight={highlight} date={null} items={getInboxTodos(data)} removed={removed} />
     </>
   )

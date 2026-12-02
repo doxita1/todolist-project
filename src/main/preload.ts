@@ -4,7 +4,12 @@ import { channels, type TodoApi, type Snapshot } from '../shared/ipc'
 const api: TodoApi = {
   read: () => ipcRenderer.invoke(channels.read),
   change: (command) => ipcRenderer.invoke(channels.change, command),
-  window: (action) => ipcRenderer.invoke(channels.window, action),
+  window: (action, date) => ipcRenderer.invoke(channels.window, action, date),
+  onShowDate(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, date: string) => listener(date)
+    ipcRenderer.on(channels.showDate, receive)
+    return () => { ipcRenderer.removeListener(channels.showDate, receive) }
+  },
   copyText: (text) => ipcRenderer.invoke(channels.copyText, text),
   readClipboardText: () => ipcRenderer.invoke(channels.readClipboardText),
   exportMarkdown: (filename, content, path) =>

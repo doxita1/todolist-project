@@ -3,7 +3,7 @@ import { test as base, expect, _electron, type ElectronApplication, type Page } 
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { addDays, getTodayKey } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 
@@ -110,6 +110,51 @@ async function saveDialog(app: ElectronApplication, path: string) {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath })
   }, path)
 }
+
+test('quick dates preview, preserve literal titles and open the saved day across windows', async ({ desktop: { page, app } }) => {
+  const today = getTodayKey()
+  const tomorrow = addDays(today, 1)
+  const input = page.getByTestId('quick-add-input')
+  const pill = page.getByTestId('parsed-date-pill')
+  await add(page, '整理访谈笔记 #研究')
+  await input.fill('明天 会更好')
+  await pill.click()
+  await expect(pill).toHaveCount(0)
+  await input.press('Enter')
+  await expect(rows(page, '明天 会更好')).toBeVisible()
+  await expect(page.getByTestId('toast-jump-date-btn')).toHaveCount(0)
+
+  await input.fill('明天 准备周会演示 #工作 !')
+  await expect(pill).toHaveText('明天 · ' + tomorrow.slice(5))
+  await expect(page.locator('.preview')).toContainText('#工作')
+  await expect(page.locator('.preview')).toContainText('★ 重要')
+  await shot(page, 'iter4-desktop-nlp-preview')
+  await input.press('Enter')
+  await expect(page.getByRole('status')).toContainText('已添加到 ' + formatChineseDateLabel(tomorrow).short + '（明天）')
+  await expect(rows(page, '准备周会演示')).toHaveCount(0)
+  await page.getByTestId('toast-jump-date-btn').click()
+  await expect(page.getByRole('heading', { name: '明天', exact: true })).toBeVisible()
+  await expect(rows(page, '准备周会演示')).toContainText('#工作')
+  expect((await snapshot(page)).data.todos).toEqual(expect.arrayContaining([
+    expect.objectContaining({ title: '明天 会更好', date: today, bucket: 'day' }),
+    expect.objectContaining({ title: '准备周会演示', date: tomorrow, bucket: 'day', priority: 'high', tags: ['工作'] }),
+  ]))
+  await add(page, '明天 校对演示页')
+  await expect(rows(page, '校对演示页')).toBeVisible()
+  await expect(page.getByTestId('toast-jump-date-btn')).toHaveCount(0)
+
+  const opened = app.waitForEvent('window')
+  await page.evaluate(() => window.todoApi.window('capture'))
+  const capture = await opened
+  await capture.getByRole('button', { name: '待定池' }).click()
+  const captureInput = capture.getByTestId('inbox-add-input')
+  await captureInput.fill('今天 回看会议笔记')
+  await expect(capture.getByTestId('parsed-date-pill')).toBeVisible()
+  await captureInput.press('Enter')
+  await capture.getByTestId('toast-jump-date-btn').click()
+  await expect(page.getByRole('heading', { name: '今天', exact: true })).toBeVisible()
+  await expect(rows(page, '回看会议笔记')).toBeVisible()
+})
 
 test('daily CRUD, tags, priority, editable checklist and restart persistence', async ({ desktop }) => {
   let { page } = desktop

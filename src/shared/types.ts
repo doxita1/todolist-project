@@ -72,6 +72,8 @@ export interface ParsedQuickInput {
   title: string;
   tags: string[];
   priority: TodoPriority;
+  date?: DateKey;
+  dateLabel?: string;
 }
 
 export interface DayStats {
