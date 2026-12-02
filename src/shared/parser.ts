@@ -1,6 +1,6 @@
 import { addDays, getTodayKey, isValidDateKey, mondayOffset } from './date';
 import type { DateKey, ParsedQuickInput, TaskRecurrence } from './types';
-import { normalizeEstimateMinutes } from './validation';
+import { isValidTimeKey, normalizeEstimateMinutes } from './validation';
 
 const offsets = new Map([
   ['今天', 0], ['今日', 0], ['明天', 1], ['明日', 1], ['后天', 2], ['大后天', 3],
@@ -62,6 +62,22 @@ function parseDateToken(token: string, reference: DateKey): DateKey | undefined 
   return isValidDateKey(candidate) ? candidate : undefined;
 }
 
+function parseTimeToken(token: string): string | undefined {
+  const clock = /^(\d{1,2})[:：](\d{2})$/u.exec(token);
+  let time: string;
+  if (clock) {
+    time = clock[1].padStart(2, '0') + ':' + clock[2];
+  } else {
+    const spoken = /^(上午|早上|中午|下午|晚上|晚间)?(\d{1,2})点(?:(半)|(\d{1,2})分?)?$/u.exec(token);
+    if (!spoken) return;
+    const [, period, hours, half, minutes] = spoken;
+    let hour = Number(hours);
+    if (period && ['中午', '下午', '晚上', '晚间'].includes(period) && hour >= 1 && hour < 12) hour += 12;
+    time = String(hour).padStart(2, '0') + ':' + (half ? '30' : (minutes ?? '0').padStart(2, '0'));
+  }
+  return isValidTimeKey(time) ? time : undefined;
+}
+
 function parseEstimateToken(token: string): number | undefined {
   if (token === '~半小时') return 30;
   const minutes = /^~(\d+)(?:m|min|分|分钟)$/iu.exec(token);
@@ -82,6 +98,7 @@ export function parseSearchDateJump(query: string, referenceDate: DateKey): { da
 }
 
 interface QuickParseOptions {
+  ignoreTimeParse?: boolean;
   ignoreDateParse?: boolean;
   ignoreEstimateParse?: boolean;
   ignoreRecurrenceParse?: boolean;
@@ -97,6 +114,7 @@ export function parseQuickDraft(
   let date: DateKey | undefined;
   let dateLabel: string | undefined;
   let dateToken: string | undefined;
+  let dueTime: string | undefined;
   let estimateMinutes: number | undefined;
   let recurrence: TaskRecurrence | undefined;
 
@@ -113,6 +131,10 @@ export function parseQuickDraft(
     if (!options.ignoreRecurrenceParse && !options.preserveTitle && !recurrence) {
       recurrence = recurrenceTokens.get(token);
       if (recurrence) continue;
+    }
+    if (!options.ignoreTimeParse && !options.preserveTitle && !dueTime) {
+      dueTime = parseTimeToken(token);
+      if (dueTime) continue;
     }
     if (!options.ignoreEstimateParse && estimateMinutes === undefined && token.startsWith('~')) {
       estimateMinutes = parseEstimateToken(token);
@@ -138,6 +160,7 @@ export function parseQuickDraft(
     dateToken,
     parsed: { title: options.preserveTitle ? raw.trim() : title || raw.trim(), tags: [...tags], priority,
       ...(title && date && { date, dateLabel }), ...(title && recurrence && { recurrence }),
+      ...(title && dueTime && { dueTime }),
       ...(estimateMinutes !== undefined && { estimateMinutes }) },
   };
 }

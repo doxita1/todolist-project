@@ -11,6 +11,9 @@ import { isTextEntry } from './keyboard'
 import { useStore } from './store'
 import type { Reschedule } from './useDateDrop'
 import { useEventCallback } from './useEventCallback'
+
+export type TodoSortMode = 'manual' | 'priority' | 'time'
+
 export function TodoList({
   today,
   items,
@@ -19,7 +22,7 @@ export function TodoList({
   tag = '',
   important = false,
   carried = false,
-  priorityFirst = false,
+  sortMode = 'manual',
   clearFilters,
   daily,
   reschedule,
@@ -38,7 +41,7 @@ export function TodoList({
   tag?: string
   important?: boolean
   carried?: boolean
-  priorityFirst?: boolean
+  sortMode?: TodoSortMode
   clearFilters?: () => void
   daily?: { stats: DayStats; goToInbox: () => void; review: () => void }
   reschedule: Reschedule
@@ -70,12 +73,14 @@ export function TodoList({
       (!important || todo.priority === 'high') &&
       (!carried || (todo.status === 'pending' && todo.carryOverCount > 0)))
     const pending = visible.filter(todo => todo.status === 'pending')
+    if (sortMode === 'priority') pending.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high'))
+    if (sortMode === 'time') pending.sort((a, b) => (a.dueTime ?? '24:00').localeCompare(b.dueTime ?? '24:00'))
     return {
-      active: priorityFirst ? pending.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high')) : pending,
+      active: pending,
       done: visible.filter(todo => todo.status === 'completed'),
       old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
     }
-  }, [items, tag, important, carried, priorityFirst])
+  }, [items, tag, important, carried, sortMode])
   const noMatches = items.length > 0 && (tag || important || carried) && !active.length && !done.length && !old.length
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [closingIds, setClosingIds] = useState<string[] | null>(null)
@@ -210,7 +215,7 @@ export function TodoList({
     return () => cancelAnimationFrame(frame)
   }, [highlight])
   const reorder = useEventCallback((from: string, target: string | number) => {
-    if (priorityFirst) return
+    if (sortMode !== 'manual') return
     const ids = active.map((todo) => todo.id),
       index = ids.indexOf(from),
       dest = typeof target === 'number' ? index + target : ids.indexOf(target)
@@ -230,7 +235,8 @@ export function TodoList({
       <TodoRow
         key={todo.id}
         {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
-          change, theme, completionSound, priorityFirst, reschedule }}
+          change, theme, completionSound, reschedule }}
+        reorderLocked={sortMode !== 'manual'}
         menuPosition={menu?.id === todo.id ? menu : null}
         {...{ openMenu, closeMenu }}
         enterBulk={active.length >= 2 ? enterBulk : undefined}

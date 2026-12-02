@@ -1,5 +1,5 @@
 import { DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
-import { normalizeEstimateMinutes, normalizeTemplateSchedule } from './validation'
+import { isValidTimeKey, normalizeEstimateMinutes, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
@@ -147,6 +147,8 @@ interface AddTodoInput {
   rawTitle: string
   referenceDate?: DateKey
   ignoreDateParse?: boolean
+  ignoreTimeParse?: boolean
+  dueTime?: string
   ignoreRecurrenceParse?: boolean
   recurrence?: TaskRecurrence
   preserveTitle?: boolean
@@ -163,6 +165,7 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
   const now = input.now ?? new Date()
   const parsed = parseQuickInput(requireTitle(input.rawTitle), input.referenceDate ?? getTodayKey(now), {
     ignoreDateParse: input.ignoreDateParse,
+    ignoreTimeParse: input.ignoreTimeParse,
     ignoreRecurrenceParse: input.ignoreRecurrenceParse,
     preserveTitle: input.preserveTitle,
   })
@@ -172,6 +175,7 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
     bucket, date, title: parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
     priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
     note: input.note,
+    dueTime: input.dueTime ?? parsed.dueTime,
     estimateMinutes: input.estimateMinutes ?? parsed.estimateMinutes,
     recurrence: input.recurrence ?? parsed.recurrence,
   }, nextOrder(data, bucket, date), now.toISOString())
@@ -188,6 +192,7 @@ function createTodo(input: BatchAddItem & { note?: string }, order: number, stam
     date,
     title: requireTitle(input.title),
     ...(input.note !== undefined && { note: input.note }),
+    ...(isValidTimeKey(input.dueTime) && { dueTime: input.dueTime }),
     ...(estimateMinutes !== undefined && { estimateMinutes }),
     ...(input.recurrence && { recurrence: input.recurrence }),
     tags: cleanTags(input.tags),
@@ -229,8 +234,8 @@ export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Da
 }
 
 function freshCopy(source: TodoItem, date: DateKey | null, order: number, stamp: string): TodoItem {
-  const { bucket, title, note, tags, priority, estimateMinutes, recurrence } = source
-  const item = createTodo({ bucket, date, title, note, tags, priority, estimateMinutes, recurrence }, order, stamp)
+  const { bucket, title, note, tags, priority, estimateMinutes, recurrence, dueTime } = source
+  const item = createTodo({ bucket, date, title, note, tags, priority, estimateMinutes, recurrence, dueTime }, order, stamp)
   item.subtasks = source.subtasks.map(sub => ({ id: createId('sub'), title: sub.title, completed: false }))
   return item
 }
@@ -278,6 +283,8 @@ export function updateTodo(data: AppData, id: string, patch: TodoPatch, now = ne
     const updated = { ...todo, updatedAt: now.toISOString() }
     if (patch.title !== undefined) updated.title = requireTitle(patch.title)
     if (patch.note !== undefined) updated.note = patch.note
+    if (patch.dueTime === null) delete updated.dueTime
+    else if (isValidTimeKey(patch.dueTime)) updated.dueTime = patch.dueTime
     if (patch.priority !== undefined) updated.priority = patch.priority
     if (patch.tags !== undefined) updated.tags = cleanTags(patch.tags)
     if (patch.recurrence === null) delete updated.recurrence
@@ -483,6 +490,7 @@ function makeCarryPair(source: TodoItem, targetDate: DateKey, order: number, sta
   const carriedItem: TodoItem = {
     id: createId('todo'), bucket: 'day', date: targetDate, title: source.title,
     ...(source.note !== undefined && { note: source.note }),
+    ...(source.dueTime && { dueTime: source.dueTime }),
     ...(source.estimateMinutes !== undefined && { estimateMinutes: source.estimateMinutes }),
     ...(source.recurrence && { recurrence: source.recurrence }),
     tags: [...source.tags],

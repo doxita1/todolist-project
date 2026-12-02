@@ -62,6 +62,10 @@ function normalizeEntries<T>(
   });
 }
 
+export function isValidTimeKey(value: unknown): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 export function normalizeEstimateMinutes(value: unknown): number | undefined {
   return typeof value === 'number' && value >= 1 && value <= 480 ? Math.round(value) : undefined;
 }
@@ -90,6 +94,7 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
       && row.carryOverCount >= 0 ? row.carryOverCount : 0,
   };
   if (typeof row.note === 'string') todo.note = row.note;
+  if (isValidTimeKey(row.dueTime)) todo.dueTime = row.dueTime;
   const recurrence = TASK_RECURRENCES.find(kind => kind === row.recurrence);
   if (recurrence) todo.recurrence = recurrence;
   const estimate = normalizeEstimateMinutes(row.estimateMinutes);

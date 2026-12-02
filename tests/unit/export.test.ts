@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../../src/shared/export'
-import { buildDailyMarkdownReport } from '../../src/shared/reports'
+import { buildDailyMarkdownReport, buildDayChecklistMarkdown } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03'
@@ -15,7 +15,7 @@ it.each([undefined, '', ' \n ', '取件码 4816\nhttps://example.com/spec'])(
       else expect(markdown).not.toContain('今日便签')
     }
   })
-const header = '日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟,重复'
+const header = '日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟,重复,计划时间'
 function workspace() {
   return validateAndNormalizeAppData({
     todos: [
@@ -40,11 +40,11 @@ describe('todo CSV', () => {
     const original = structuredClone(data)
     expect(buildTodosCsv(data)).toBe('\uFEFF' + [
       header,
-      '2026-12-01,日程,"读完,""序章""",已完成,重要,阅读 笔记,1.5,0,2026-12-01T08:30:00.000Z,1/2,"第一行\n第二行",,',
-      '2026-12-01,日程,草稿,已放弃,普通,,,0,,,,,',
-      '2026-12-03,日程,移到明天,已顺延,普通,,,1,,,,,',
-      ',待定池,先取书,待完成,重要,,,0,,0/1,,,',
-      ',待定池,稍后再读,待完成,普通,书单,10,0,,,留到周末,90,每周',
+      '2026-12-01,日程,"读完,""序章""",已完成,重要,阅读 笔记,1.5,0,2026-12-01T08:30:00.000Z,1/2,"第一行\n第二行",,,',
+      '2026-12-01,日程,草稿,已放弃,普通,,,0,,,,,,',
+      '2026-12-03,日程,移到明天,已顺延,普通,,,1,,,,,,',
+      ',待定池,先取书,待完成,重要,,,0,,0/1,,,,',
+      ',待定池,稍后再读,待完成,普通,书单,10,0,,,留到周末,90,每周,',
       '',
     ].join('\r\n'))
     expect(data).toEqual(original)
@@ -57,8 +57,18 @@ describe('todo CSV', () => {
   ])('neutralizes a leading formula marker before escaping the cell', (text, encoded) => {
     const data = validateAndNormalizeAppData({ todos: [{ title: '例' }] })
     Object.assign(data.todos[0], { title: text, note: text, tags: [text] })
-    expect(buildTodosCsv(data)).toContain(`,待定池,${encoded},待完成,普通,${encoded},,0,,,${encoded},,\r\n`)
+    expect(buildTodosCsv(data)).toContain(`,待定池,${encoded},待完成,普通,${encoded},,0,,,${encoded},,,\r\n`)
   })
+})
+
+it('exports scheduled times in the CSV column and both Markdown checklists', () => {
+  const data = validateAndNormalizeAppData({ todos: [
+    { date: today, title: '项目评审', dueTime: '14:30' }, { date: today, title: '整理笔记' },
+  ] })
+  expect(buildTodosCsv(data).split('\r\n')[1].split(',').at(-1)).toBe('14:30')
+  for (const text of [buildDayChecklistMarkdown(data, today), buildFullArchiveMarkdown(data, today)]) {
+    expect(text).toContain('- [ ] 14:30 项目评审\n- [ ] 整理笔记')
+  }
 })
 
 describe('full workspace Markdown archive', () => {

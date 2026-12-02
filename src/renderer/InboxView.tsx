@@ -73,7 +73,7 @@ export function InboxView({
           onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
       </div>}
       <TodoList date={null} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
-        tag, important, priorityFirst, clearFilters, bulkExitRef }} />
+        tag, important, clearFilters, bulkExitRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
     </>
   )
 }

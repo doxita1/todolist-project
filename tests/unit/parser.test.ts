@@ -1,6 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
 
+describe('soft schedule time', () => {
+  const reference = '2026-12-02';
+  it.each([
+    ['9:00', '09:00'], ['09:30', '09:30'], ['14:30', '14:30'], ['14：30', '14:30'], ['23:59', '23:59'],
+    ['0点', '00:00'], ['9点', '09:00'], ['14点', '14:00'], ['14点半', '14:30'],
+    ['早上9点', '09:00'], ['上午9点', '09:00'], ['上午9点半', '09:30'], ['上午10点15', '10:15'], ['上午10点15分', '10:15'],
+    ['中午12点', '12:00'], ['中午12点半', '12:30'], ['下午3点', '15:00'], ['下午3点半', '15:30'],
+    ['下午14点', '14:00'], ['下午12点', '12:00'], ['晚上8点', '20:00'], ['晚间8点', '20:00'], ['晚上8点半', '20:30'],
+  ])('normalizes %s across quick and bulk entry', (token, dueTime) => {
+    expect(parseQuickInput('评审\t' + token)).toMatchObject({ title: '评审', dueTime });
+    expect(parseBulkTodoLines('- [x] ' + token + '　评审')[0]).toMatchObject({ title: '评审', dueTime, completed: true });
+  });
+  it.each(['14:30', '25:99 评审', '25:00 评审', '14:99 评审', '评审 24点半', '会上14点', '下午3点见',
+    '评审 14:30。', '评审 9:0', '评审 9点60分', '看文档 https://example.com:8080/a', '看文档 http://example.com/14:30'])(
+    'preserves literal input %s', text => {
+      expect(parseQuickInput(text)).toEqual({ title: text, tags: [], priority: 'normal' });
+    });
+  it('retains dismissed, preserved and subsequent time tokens', () => {
+    for (const options of [{ ignoreTimeParse: true }, { preserveTitle: true }]) {
+      const parsed = parseQuickInput('评审 下午3点', reference, options);
+      expect(parsed).toEqual({ title: '评审 下午3点', tags: [], priority: 'normal' });
+      expect(parseBulkTodoLines('评审 下午3点', reference, options)).toEqual([{ ...parsed, completed: false }]);
+    }
+    expect(parseQuickInput('09:00 对比 14:30')).toMatchObject({ title: '对比 14:30', dueTime: '09:00' });
+  });
+  it('combines time with date, effort, recurrence, tags and priority', () => {
+    expect(parseQuickInput('明天 下午3点半 项目评审 ~45m 每周 #工作 !', reference)).toMatchObject({
+      date: '2026-12-03', dueTime: '15:30', title: '项目评审', estimateMinutes: 45, recurrence: 'weekly', tags: ['工作'], priority: 'high',
+    });
+    for (const date of ['12月3日', '12-03']) {
+      const parsed = parseQuickInput(date + ' 评审 ~1.5h', reference);
+      expect(parsed).toMatchObject({ date: '2026-12-03', title: '评审', estimateMinutes: 90 });
+      expect(parsed).not.toHaveProperty('dueTime');
+    }
+  });
+});
+
 describe('recurrence tokens', () => {
   const reference = '2026-12-02';
   it.each([

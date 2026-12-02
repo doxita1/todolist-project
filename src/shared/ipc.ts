@@ -16,7 +16,7 @@ export type Command =
   | { type: 'trash-restore' | 'trash-delete'; id: string }
   | { type: 'trash-empty' }
   | { type: 'carry-recent'; today: DateKey; targetDate: DateKey }
-  | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean; ignoreRecurrenceParse?: boolean; preserveTitle?: boolean }
+  | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean; ignoreTimeParse?: boolean; ignoreRecurrenceParse?: boolean; preserveTitle?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'duplicate' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Omit<TodoPatch, 'tags'> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }

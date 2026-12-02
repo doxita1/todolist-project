@@ -24,6 +24,7 @@ export function QuickAddBar({
     [text, setText] = useState(''),
     [important, setImportant] = useState(false),
     [ignoreDateParse, setIgnoreDateParse] = useState(false),
+    [ignoreTimeParse, setIgnoreTimeParse] = useState(false),
     [ignoreRecurrenceParse, setIgnoreRecurrenceParse] = useState(false),
     [paste, setPaste] = useState<{ lines: ParsedBulkLine[]; raw: string; start: number; end: number }>(),
     [splitting, setSplitting] = useState(false),
@@ -32,7 +33,7 @@ export function QuickAddBar({
     pointerDownOutside = useRef(false),
     input = useRef<HTMLInputElement>(null)
   const referenceDate = getTodayKey(),
-    { parsed, dateToken } = parseQuickDraft(text, referenceDate, { ignoreDateParse, ignoreRecurrenceParse }),
+    { parsed, dateToken } = parseQuickDraft(text, referenceDate, { ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse }),
     high = important || parsed.priority === 'high'
   const frequentTags = useMemo(() => getFrequentTags(data.todos), [data.todos])
 
@@ -93,6 +94,7 @@ export function QuickAddBar({
     const merged = mergeBulkTodoText(paste.raw)
     setText(text.slice(0, paste.start) + merged + text.slice(paste.end))
     setIgnoreDateParse(false)
+    setIgnoreTimeParse(false)
     setIgnoreRecurrenceParse(false)
     dismissPaste()
     const caret = paste.start + merged.length
@@ -106,7 +108,8 @@ export function QuickAddBar({
     const items = paste.lines.map((line): BatchAddItem => {
       const target = line.date ?? date
       return { title: line.title, tags: line.tags, priority: line.priority, completed: line.completed,
-        recurrence: line.recurrence, estimateMinutes: line.estimateMinutes, bucket: target === null ? 'inbox' : 'day', date: target }
+        recurrence: line.recurrence, estimateMinutes: line.estimateMinutes, dueTime: line.dueTime,
+        bucket: target === null ? 'inbox' : 'day', date: target }
     })
     try {
       if (await change({ type: 'batch-add', items })) {
@@ -139,10 +142,11 @@ export function QuickAddBar({
           event.preventDefault()
           if (paste || !text.trim() || busy.current) return
           busy.current = true
-          if (await change({ type: 'add', text, date, important, referenceDate, ignoreDateParse, ignoreRecurrenceParse })) {
+          if (await change({ type: 'add', text, date, important, referenceDate, ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse })) {
             setText('')
             setImportant(false)
             setIgnoreDateParse(false)
+            setIgnoreTimeParse(false)
             setIgnoreRecurrenceParse(false)
             input.current?.focus()
             afterAdd(parsed.date && parsed.date !== date ? parsed.date : undefined)
@@ -166,6 +170,7 @@ export function QuickAddBar({
               setText(event.target.value)
               if (!event.target.value.trim()) {
                 setIgnoreDateParse(false)
+                setIgnoreTimeParse(false)
                 setIgnoreRecurrenceParse(false)
               }
             }}
@@ -207,7 +212,7 @@ export function QuickAddBar({
             ))}
           </div>
         )}
-        {!paste && (parsed.date || parsed.recurrence || parsed.estimateMinutes || high || parsed.tags.length > 0) && (
+        {!paste && (parsed.date || parsed.dueTime || parsed.recurrence || parsed.estimateMinutes || high || parsed.tags.length > 0) && (
           <div className="preview">
             {parsed.date && (
               <button type="button" className="date-pill" data-testid="parsed-date-pill"
@@ -216,6 +221,11 @@ export function QuickAddBar({
                 <CalendarDays size={13} />{parsed.dateLabel}<X size={13} />
               </button>
             )}
+            {parsed.dueTime && <button type="button" className="date-pill" data-testid="parsed-time-pill"
+              aria-label={'忽略时间：' + parsed.dueTime}
+              onClick={() => { setIgnoreTimeParse(true); input.current?.focus() }}>
+              <Clock size={12} />{parsed.dueTime}<X size={12} />
+            </button>}
             {parsed.recurrence && <button type="button" className="date-pill" data-testid="parsed-recurrence-pill"
               aria-label={'忽略重复：' + RECURRENCE_LABELS[parsed.recurrence]}
               onClick={() => { setIgnoreRecurrenceParse(true); input.current?.focus() }}>

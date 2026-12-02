@@ -285,11 +285,12 @@ function completionLine(stats: DayStats): string {
 export function formatTodoChecklist(todos: TodoItem[], includeDetails = false): string {
   return todos.flatMap(todo => {
     const title = todo.status === 'pending' ? inlineText(todo.title) : describeTodo(todo);
+    const time = todo.dueTime ? todo.dueTime + ' ' : '';
     const tags = todo.tags.map(tag => '#' + inlineText(tag));
     const estimate = includeDetails && todo.estimateMinutes ? ' ~' + todo.estimateMinutes + '分' : '';
     const repeat = includeDetails && todo.recurrence ? ' · ' + RECURRENCE_LABELS[todo.recurrence] : '';
     return [
-      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' ') + estimate + repeat,
+      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${time}${title}`, ...tags].join(' ') + estimate + repeat,
       ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
       ...(includeDetails && todo.note ? todo.note.split(/\r\n?|\n/).map(line => '  > ' + line) : []),
     ];

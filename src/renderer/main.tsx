@@ -15,7 +15,7 @@ import { useEventCallback } from './useEventCallback'
 import { densityOptions } from './density'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
-import { TodoList } from './TodoList'
+import { TodoList, type TodoSortMode } from './TodoList'
 import { DateToast, Toast } from './Toast'
 import type { DeletionNotice } from './Toast'
 import { YesterdayBanner } from './YesterdayBanner'
@@ -57,7 +57,7 @@ function Desktop() {
     [tag, setTag] = useState(''),
     [important, setImportant] = useState(false),
     [carried, setCarried] = useState(false),
-    [priorityFirst, setPriorityFirst] = useState(false),
+    [sortMode, setSortMode] = useState<TodoSortMode>('manual'),
     [weekOpen, setWeekOpen] = useState(false),
     [noteOpen, setNoteOpen] = useState(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
@@ -147,15 +147,19 @@ function Desktop() {
     stats = useMemo(() => dayStats.get(date) ?? getDayStats(data, date), [dayStats, data, date]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
-  const { priorityTotal, priorityDone, hasCarried, canSort } = useMemo(() => {
+  const { priorityTotal, priorityDone, hasCarried, canSort, hasTimedPending } = useMemo(() => {
     const priorities = items.filter(todo => todo.priority === 'high')
     return {
       priorityTotal: priorities.length,
       priorityDone: priorities.filter(todo => todo.status === 'completed').length,
       hasCarried: items.some(todo => todo.status === 'pending' && todo.carryOverCount > 0),
       canSort: stats.pending >= 2 && priorities.some(todo => todo.status === 'pending'),
+      hasTimedPending: items.some(todo => todo.status === 'pending' && todo.dueTime),
     }
   }, [items, stats.pending])
+  const canSortTime = hasTimedPending && (stats.pending >= 2 || sortMode === 'time')
+  const daySort = !compact && ((sortMode === 'priority' && canSort) || (sortMode === 'time' && canSortTime))
+    ? sortMode : 'manual'
   const toggleImportant = () => setImportant(value => !value)
   const notify = useCallback((message: string) => setNotice({ message }), [])
   const applyHistory = useCallback((type: 'history-undo' | 'history-redo') =>
@@ -388,7 +392,7 @@ function Desktop() {
                   />
                 )}
                 <QuickAddBar date={date} afterAdd={afterAdd} />
-                {(tags.length > 0 || priorityTotal > 0 || hasCarried) && !compact && (
+                {(tags.length > 0 || priorityTotal > 0 || hasCarried || canSortTime) && !compact && (
                   <div className="filters">
                     <button aria-pressed={!filter && !important && !carried} onClick={clearFilters}>全部</button>
                     {tags.map((value) => (
@@ -401,7 +405,9 @@ function Desktop() {
                     {hasCarried && <button data-testid="filter-carried-btn" aria-pressed={carried}
                       onClick={() => setCarried(value => !value)}>已顺延</button>}
                     {canSort && <button className="sort-priority" data-testid="sort-priority-toggle"
-                      aria-pressed={priorityFirst} onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
+                      aria-pressed={sortMode === 'priority'} onClick={() => setSortMode(mode => mode === 'priority' ? 'manual' : 'priority')}>重要置顶</button>}
+                    {canSortTime && <button className="sort-time" data-testid="sort-time-toggle"
+                      aria-pressed={sortMode === 'time'} onClick={() => setSortMode(mode => mode === 'time' ? 'manual' : 'time')}>按时间</button>}
                   </div>
                 )}
                 <TodoList
@@ -414,7 +420,7 @@ function Desktop() {
                   tag={filter}
                   important={important}
                   carried={!compact && carried}
-                  priorityFirst={!compact && canSort && priorityFirst}
+                  sortMode={daySort}
                   clearFilters={clearFilters}
                   reschedule={reschedule}
                   removed={removed}

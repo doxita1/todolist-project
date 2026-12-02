@@ -1,4 +1,4 @@
-import { CalendarDays, Check, ListChecks } from 'lucide-react'
+import { CalendarDays, Check, Clock, ListChecks } from 'lucide-react'
 import type { ParsedBulkLine } from '../shared/parser'
 
 export function PasteSplitBanner({ lines, saving, confirm, merge, cancel }: {
@@ -26,6 +26,7 @@ export function PasteSplitBanner({ lines, saving, confirm, merge, cancel }: {
             {line.tags.map(tag => <small key={tag}>#{tag}</small>)}
             {line.priority === 'high' && <small className="gold" aria-label="重要">★</small>}
             {line.date && <small><CalendarDays size={12} />{line.dateLabel ?? line.date}</small>}
+            {line.dueTime && <small><Clock size={12} />{line.dueTime}</small>}
             {line.completed && <small className="success"><Check size={12} />已完成</small>}
           </li>
         ))}

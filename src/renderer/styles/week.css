@@ -103,7 +103,8 @@
   outline-offset: -2px;
   box-shadow: 0 0 6px color-mix(in srgb, var(--blue) 27%, transparent);
 }
-.filters .sort-priority { margin-inline-start: auto; }
+.filters .sort-priority, .filters .sort-time { margin-inline-start: auto; }
+.filters .sort-priority + .sort-time { margin-inline-start: 0; }
 .empty button { color: var(--blue); font-size: inherit; }
 .mobile-layout .metrics { flex-wrap: wrap; }
 .mobile-layout .metrics > div { gap: 5px; }

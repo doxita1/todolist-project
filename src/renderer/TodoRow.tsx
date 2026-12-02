@@ -25,6 +25,7 @@ import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput } from '../shared/parser'
 import { TASK_RECURRENCES, type TodoItem } from '../shared/types'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
+import { DetailTime, TimeBadge } from './TaskTime'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
 import type { Reschedule } from './useDateDrop'
@@ -152,7 +153,7 @@ export const TodoRow = memo(function TodoRow({
   change,
   theme,
   completionSound,
-  priorityFirst,
+  reorderLocked,
   reschedule,
   menuPosition, openMenu, closeMenu, enterBulk,
 }: {
@@ -174,7 +175,7 @@ export const TodoRow = memo(function TodoRow({
   change: ReturnType<typeof useStore>['change']
   theme: ReturnType<typeof useStore>['theme']
   completionSound: boolean
-  priorityFirst: boolean
+  reorderLocked: boolean
   reschedule: Reschedule
   menuPosition: MenuPosition | null
   openMenu: (id: string, x: number, y: number) => void
@@ -298,12 +299,12 @@ export const TodoRow = memo(function TodoRow({
         event.dataTransfer.setData('text/plain', id)
       }}
       onDragOver={(event) => {
-        if (!priorityFirst && !bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
+        if (!reorderLocked && !bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
       }}
       onDrop={(event) => {
         event.preventDefault()
         const from = event.dataTransfer.getData('application/dayclear')
-        if (!priorityFirst && !bulk && active && from) reorder(from, id)
+        if (!reorderLocked && !bulk && active && from) reorder(from, id)
       }}
     >
       {canSwipe && <div className="swipe-underlay" aria-hidden="true">
@@ -350,6 +351,7 @@ export const TodoRow = memo(function TodoRow({
             </span>
           )}
           <div className="badges">
+            {todo.dueTime && <TimeBadge time={todo.dueTime} />}
             {important && <Star size={12} className="gold" fill="currentColor" />}
             {(!open || bulk) && todo.tags.map((tag) => (
               <span className="tag" key={tag}>
@@ -432,16 +434,16 @@ export const TodoRow = memo(function TodoRow({
         {active && (
           <>
             {!isMobile && <button
-              title={priorityFirst ? '关闭重要置顶后可手动排序' : '拖动排序'}
-              draggable={!priorityFirst}
-              disabled={priorityFirst}
+              title={reorderLocked ? '关闭自动排序后可手动排序' : '拖动排序'}
+              draggable={!reorderLocked}
+              disabled={reorderLocked}
             >
               <GripVertical />
             </button>}
-            <button title={priorityFirst ? '关闭重要置顶后可手动排序' : '上移'} aria-label="上移" disabled={priorityFirst || first} onClick={() => reorder(id, -1)}>
+            <button title={reorderLocked ? '关闭自动排序后可手动排序' : '上移'} aria-label="上移" disabled={reorderLocked || first} onClick={() => reorder(id, -1)}>
               <ArrowUp />
             </button>
-            <button title={priorityFirst ? '关闭重要置顶后可手动排序' : '下移'} aria-label="下移" disabled={priorityFirst || last} onClick={() => reorder(id, 1)}>
+            <button title={reorderLocked ? '关闭自动排序后可手动排序' : '下移'} aria-label="下移" disabled={reorderLocked || last} onClick={() => reorder(id, 1)}>
               <ArrowDown />
             </button>
           </>
@@ -457,6 +459,7 @@ export const TodoRow = memo(function TodoRow({
         <div className="details">
           <DetailTagsEditor todo={todo} />
           {active && <DetailReschedule {...{ todo, today, reschedule }} />}
+          {!inbox && <DetailTime time={todo.dueTime} set={dueTime => void change({ type: 'edit', id, patch: { dueTime } })} />}
           <DetailEstimate minutes={todo.estimateMinutes} set={estimateMinutes => void change({ type: 'edit', id, patch: { estimateMinutes } })} />
           {!inbox && <div className="detail-chips detail-recurrence" role="group" aria-label="重复" data-testid="detail-recurrence-row">
             <span className="eyebrow">重复</span>

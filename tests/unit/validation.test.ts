@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createEmptyAppData, DEFAULT_SETTINGS, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
+  createEmptyAppData, DEFAULT_SETTINGS, isValidTimeKey, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('round-trips canonical time keys and omits malformed or missing times from v1 backups', () => {
+    const valid = ['00:00', '09:00', '14:30', '23:59'];
+    const invalid = ['9:00', '14：30', '24:00', '14:60', ' 09:00', '09:00\n', null, undefined, 930, ''];
+    const data = validateAndNormalizeAppData({ version: 1,
+      todos: [...[...valid, ...invalid].map(dueTime => ({ title: '日程', dueTime })), { title: '旧待办' }] });
+    expect(valid.every(isValidTimeKey)).toBe(true);
+    expect(invalid.some(isValidTimeKey)).toBe(false);
+    expect(data.todos.slice(0, valid.length).map(todo => todo.dueTime)).toEqual(valid);
+    for (const todo of data.todos.slice(valid.length)) expect(todo).not.toHaveProperty('dueTime');
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it('round-trips recurrence and successor IDs alongside unchanged legacy v1 tasks', () => {
     const data = validateAndNormalizeAppData({ version: 1, todos: [
       ...['daily', 'weekdays', 'weekly', 'monthly'].map(recurrence => ({ title: '排练', recurrence, nextSpawnedId: ' next ' })),

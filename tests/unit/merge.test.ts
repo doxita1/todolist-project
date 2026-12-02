@@ -25,6 +25,15 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it('merges schedule edits and clears by the latest task timestamp in either direction', () => {
+    const older = { ...createEmptyAppData(), todos: [todo('id', { dueTime: '15:30' })] }
+    for (const patch of [{ dueTime: '09:00' }, {}]) {
+      const newer = { ...createEmptyAppData(), todos: [todo('id', { updatedAt: recent, ...patch })] }
+      for (const [local, incoming] of [[older, newer], [newer, older]]) {
+        expect(mergeAppData(local, incoming).data.todos).toEqual(newer.todos)
+      }
+    }
+  })
   it('takes the latest recurrence edit or clear and retains a known successor link', () => {
     const older = { ...createEmptyAppData(), todos: [todo('id', { recurrence: 'daily', nextSpawnedId: 'next' }), todo('next')] }
     for (const recurrence of ['monthly', undefined] as const) {

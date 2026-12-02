@@ -18,6 +18,7 @@ export interface TodoItem {
   date: DateKey | null;
   title: string;
   note?: string;
+  dueTime?: string;
   tags: string[];
   subtasks: SubTask[];
   status: TodoStatus;
@@ -40,6 +41,7 @@ export interface TodoItem {
 }
 
 export type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>> & {
+  dueTime?: string | null;
   estimateMinutes?: number | null;
   recurrence?: TaskRecurrence | null;
 };
@@ -120,6 +122,7 @@ export interface AppData {
 }
 
 export interface ParsedQuickInput {
+  dueTime?: string;
   recurrence?: TaskRecurrence;
   estimateMinutes?: number;
   title: string;
@@ -129,7 +132,7 @@ export interface ParsedQuickInput {
   dateLabel?: string;
 }
 
-export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags' | 'estimateMinutes' | 'recurrence'> & {
+export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags' | 'estimateMinutes' | 'recurrence' | 'dueTime'> & {
   completed?: boolean;
 };
 

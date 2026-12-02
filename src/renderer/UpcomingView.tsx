@@ -5,6 +5,7 @@ import { formatEstimateDuration } from '../shared/reports'
 import type { DateKey, TodoItem, UpcomingAgenda } from '../shared/types'
 import { QuickAddBar } from './QuickAddBar'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
+import { TimeBadge } from './TaskTime'
 import { useStore } from './store'
 import { chime } from './utils/sound'
 import './styles/upcoming.css'
@@ -87,6 +88,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
           <div className="upcoming-task">
             <button className="upcoming-title" onClick={() => select(group.date, todo.id)}>{todo.title}</button>
             <div className="badges">
+              {todo.dueTime && <TimeBadge time={todo.dueTime} />}
               {todo.priority === 'high' && <span className="gold" aria-label="重要">★</span>}
               {todo.tags.map(value => <span className="tag" key={value}>#{value}</span>)}
               {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}

@@ -44,6 +44,54 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 38 Android time sorting and touch controls fit every theme at 390×844', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const review = '项目架构评审', morning = '产品晨会', notes = '自由整理文档'
+  for (const text of [review + ' 下午3点半', morning + ' 09:00', notes]) {
+    await id('quick-add-input').fill(text)
+    await id('quick-add-submit').tap()
+    await expect(id('quick-add-input')).toHaveValue('')
+  }
+  const sort = id('sort-time-toggle'), row = id('todo-row').filter({ hasText: review })
+  await sort.tap()
+  await expect(id('todo-title')).toHaveText([morning, review, notes])
+  await row.getByTestId('todo-expand-btn').tap()
+  const selector = id('detail-time-row')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await selector.scrollIntoViewIfNeeded()
+    await expectFitsPhone(page.locator('html'))
+    await expectFitsPhone(selector)
+    expect(await selector.locator('input, button').evaluateAll(controls =>
+      controls.every(el => el.getBoundingClientRect().top === controls[0].getBoundingClientRect().top))).toBe(true)
+    for (const region of [page.locator('.scroll'), row, page.locator('.filters')])
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await expect(sort).toHaveAttribute('aria-pressed', 'true')
+  await expect(sort).toBeInViewport()
+  await expect(id('todo-time-badge')).toHaveText(['09:00', '15:30'])
+  for (const badge of await id('todo-time-badge').all()) await expect(badge).toBeInViewport()
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter38-android-due-time-miku-dark.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  await id('detail-time-preset-14:00').tap()
+  await expect(row.getByTestId('todo-time-badge')).toHaveText('14:00')
+  await id('detail-time-clear').tap()
+  await expect(id('detail-time-clear')).toHaveCount(0)
+  await expect(id('detail-time-input')).toHaveValue('')
+  await id('detail-time-preset-20:00').tap()
+  await expect(row.getByTestId('todo-time-badge')).toHaveText('20:00')
+  await id('todo-row').filter({ hasText: notes }).getByTestId('todo-checkbox').tap()
+  await id('detail-reschedule-bar').getByRole('button', { name: '明天' }).tap()
+  await expect(sort).toHaveAttribute('aria-pressed', 'true')
+  await sort.tap()
+  await expect(sort).toHaveCount(0)
+  await id('mobile-nav-upcoming').tap()
+  await expect(id('upcoming-todo-row').getByTestId('todo-time-badge')).toHaveText('20:00')
+})
+
 test('Iteration 37 Android weekly recurrence fits every theme and schedules from Today, Upcoming and Focus', async ({ page }) => {
   const today = '2026-12-03'
   await page.clock.setFixedTime(new Date(today + 'T12:00:00'))

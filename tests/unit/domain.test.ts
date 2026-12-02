@@ -57,6 +57,25 @@ function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
 
+it('sets and clears scheduled times and carries them into copies and recurring occurrences', () => {
+  const { data, item } = addDay(createEmptyAppData(), '读书 下午3点半 每周')
+  expect(item.dueTime).toBe('15:30')
+  const edited = updateTodo(data, item.id, { dueTime: '09:00' })
+  expect(findTodo(edited, item.id).dueTime).toBe('09:00')
+  expect(findTodo(updateTodo(edited, item.id, { dueTime: '25:30' }), item.id).dueTime).toBe('09:00')
+  expect(duplicateTodo(edited, item.id).item?.dueTime).toBe('09:00')
+  expect(carryOverTodoToDate(edited, item.id, tomorrow).carriedItem?.dueTime).toBe('09:00')
+  expect(toggleTodoComplete(edited, item.id).todos.at(-1)?.dueTime).toBe('09:00')
+  const cleared = updateTodo(edited, item.id, { dueTime: null })
+  expect(findTodo(cleared, item.id)).not.toHaveProperty('dueTime')
+  const batch = batchAddTodos(cleared, [
+    { title: '晨练', date: day, bucket: 'day', priority: 'normal', tags: [], dueTime: '06:30', recurrence: 'daily' },
+  ])
+  expect(batch.addedItems[0].dueTime).toBe('06:30')
+  const completed = batchCompleteTodos(batch.data, [item.id, batch.addedItems[0].id])
+  expect(completed.todos.slice(batch.data.todos.length).map(todo => todo.dueTime)).toEqual([undefined, '06:30'])
+})
+
 describe('per-task recurrence', () => {
   const base = validateAndNormalizeAppData({ todos: [
     { id: 'parent', date: day, title: '核对账单', recurrence: 'daily', note: '查收明细', tags: ['财务'], priority: 'high',
