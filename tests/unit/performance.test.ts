@@ -61,7 +61,7 @@ describe('600 todos across 90 days with 60 reviews and 15 templates', () => {
   })
   it('finds exactly the tagged quarter of the archive', () => {
     const hits = measure(() => searchAll(data, '#项目'))
-    expect(hits.map(hit => hit.id)).toEqual(Array.from({ length: 150 }, (_, i) => 'task-' + (4 * i)))
+    expect(hits.map(hit => hit.id).sort()).toEqual(Array.from({ length: 150 }, (_, i) => 'task-' + (4 * i)).sort())
   })
   it('merges an overlapping offline copy, filling missing tasks, reviews and templates', () => {
     const local = { ...data, todos: data.todos.slice(0, 300), templates: data.templates.slice(0, 5),

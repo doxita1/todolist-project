@@ -40,28 +40,26 @@ export function TitleBar({
         <span className="wordmark">DayClear</span>
       </div>
       {!compact && (
-        <>
-          <button
-            aria-label="折叠侧栏"
-            onClick={() =>
-              change({ type: 'settings', patch: { sidebarCollapsed: !settings.sidebarCollapsed } })
-            }
-          >
-            <PanelLeft />
-          </button>
-          <div className="date-switch">
-            <button aria-label="前一天" onClick={() => select(addDays(date, -1))}>
-              <ChevronLeft />
-            </button>
-            <button title="回到今天" onClick={() => select(getTodayKey())}>
-              {date.replaceAll('-', ' / ')}
-            </button>
-            <button aria-label="后一天" onClick={() => select(addDays(date, 1))}>
-              <ChevronRight />
-            </button>
-          </div>
-        </>
+        <button
+          aria-label="折叠侧栏"
+          onClick={() =>
+            change({ type: 'settings', patch: { sidebarCollapsed: !settings.sidebarCollapsed } })
+          }
+        >
+          <PanelLeft />
+        </button>
       )}
+      <div className="date-switch" data-testid={compact ? 'compact-date-switch' : undefined}>
+        <button aria-label="前一天" onClick={() => select(addDays(date, -1))}>
+          <ChevronLeft />
+        </button>
+        <button title="回到今天" onClick={() => select(getTodayKey())}>
+          {compact ? (date === getTodayKey() ? '今天' : date.slice(5).replace('-', '/')) : date.replaceAll('-', ' / ')}
+        </button>
+        <button aria-label="后一天" onClick={() => select(addDays(date, 1))}>
+          <ChevronRight />
+        </button>
+      </div>
       <div className="spacer" />
       <TopbarUndoButton undo={undo} />
       {!compact && (
@@ -86,10 +84,7 @@ export function TitleBar({
       <button
         title={compact ? '恢复完整窗口' : '便签模式'}
         data-testid="btn-compact-toggle"
-        onClick={() => {
-          if (!compact) select(getTodayKey())
-          void change({ type: 'settings', patch: { compactMode: !compact } })
-        }}
+        onClick={() => change({ type: 'settings', patch: { compactMode: !compact } })}
       >
         {compact ? <Maximize2 /> : <PanelsTopLeft />}
       </button>

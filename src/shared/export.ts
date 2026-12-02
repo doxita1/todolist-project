@@ -1,10 +1,6 @@
 import { mondayOffset } from './date'
-import { formatFocusDuration, formatTodoChecklist, getDayStatsByDate, getInboxTodos, MOOD_LABELS } from './reports'
-import type { AppData, DateKey, TodoItem, TodoStatus } from './types'
-
-const statusLabels: Record<TodoStatus, string> = {
-  pending: '待完成', completed: '已完成', carried_over: '已顺延', dropped: '已放弃',
-}
+import { formatFocusDuration, formatTodoChecklist, getDayStatsByDate, getInboxTodos, MOOD_LABELS, STATUS_LABELS } from './reports'
+import type { AppData, DateKey, TodoItem } from './types'
 
 function csvCell(text: string): string {
   const safe = /^[=+@\-\t\r]/.test(text) ? "'" + text : text
@@ -30,7 +26,7 @@ export function buildTodosCsv(data: AppData): string {
   for (const todo of ordered) {
     lines.push([
       todo.date ?? '', todo.bucket === 'inbox' ? '待定池' : '日程', todo.title,
-      statusLabels[todo.status], todo.priority === 'high' ? '重要' : '普通', todo.tags.join(' '),
+      STATUS_LABELS[todo.status], todo.priority === 'high' ? '重要' : '普通', todo.tags.join(' '),
       todo.focusSeconds ? String(Math.round((todo.focusSeconds / 60) * 10) / 10) : '',
       String(todo.carryOverCount), todo.completedAt ?? '',
       todo.subtasks.length ? `${todo.subtasks.filter(sub => sub.completed).length}/${todo.subtasks.length}` : '',

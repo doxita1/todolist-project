@@ -12,6 +12,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { searchHistory } from './search-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 declare global {
@@ -67,6 +68,85 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 30 ranks global results, filters scopes and jumps by keyboard', async ({ desktop: { page, dir } }) => {
+  const today = getTodayKey(), tomorrow = addDays(today, 1)
+  const id = (name: string) => page.getByTestId(name)
+  const path = join(dir, 'search.json')
+  await writeFile(path, JSON.stringify(searchHistory(today)))
+  expect((await page.evaluate(path => window.todoApi.importJson(path), path)).ok).toBe(true)
+  await page.keyboard.press('Control+k')
+  const input = id('search-input'), hits = id('search-hit')
+  await input.fill('#架构 评审')
+  await expect(hits).toHaveCount(3)
+  await expect(hits.first().locator('strong')).toHaveText('评审离线同步方案')
+  await expect(hits.first().locator('.hit-status')).toHaveText('★ 待完成')
+  await expect(hits.first().locator('mark')).toHaveText(['评审', '#架构', '评审'])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('search-modal'), page.locator('.search-results')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter30-desktop-search-power-miku')
+  await input.fill('[ aba bab')
+  await expect(hits.locator('mark')).toHaveText(['[ababa', '[aba'])
+  await input.fill('')
+  await expect(id('search-scope-tabs')).toHaveCount(0)
+  await input.fill('评审')
+  await id('search-scope-pending').click()
+  await expect(hits).toHaveCount(1)
+  await expect(hits).toContainText('待完成')
+  await id('search-scope-summary').click()
+  await expect(hits).toHaveCount(1)
+  await expect(hits).toContainText('每日复盘')
+  await input.fill('#架构')
+  await expect(id('search-scope-all')).toHaveAttribute('aria-pressed', 'true')
+  await input.fill(tomorrow)
+  await expect(page.getByRole('option').first()).toHaveAttribute('data-testid', 'search-date-jump')
+  await input.press('ArrowDown')
+  await expect(hits.first()).toHaveAttribute('aria-selected', 'true')
+  await input.press('ArrowUp')
+  await expect(id('search-date-jump')).toHaveAttribute('aria-selected', 'true')
+  await input.fill('明天')
+  await expect(id('search-date-jump')).toContainText(tomorrow)
+  await input.press('Enter')
+  await expect(id('search-modal')).toHaveCount(0)
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(tomorrow).full)
+})
+
+test('Iteration 30 compact sticky peeks at adjacent days within 350px', async ({ desktop: { page } }) => {
+  const today = getTodayKey(), tomorrow = addDays(today, 1)
+  await change(page, { type: 'settings', patch: { theme: 'miku-dark' } })
+  await add(page, '明天 核对同步队列 #架构')
+  await add(page, '明天 更新恢复流程图 #文档')
+  await page.getByRole('button', { name: '后一天' }).click()
+  await page.getByTestId('btn-compact-toggle').click()
+  const stepper = page.getByTestId('compact-date-switch'), label = stepper.getByTitle('回到今天')
+  await expect(label).toHaveText('今天')
+  await stepper.getByRole('button', { name: '后一天' }).click()
+  await expect(label).toHaveText(tomorrow.slice(5).replace('-', '/'))
+  await expect(rows(page, '核对同步队列')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([350, 540])
+  const bar = page.locator('.titlebar')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [bar, stepper, page.locator('html'), page.locator('#main-canvas')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    for (const control of await bar.locator('button, .brand strong').all()) {
+      await expect(control).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await shot(page, 'iter30-desktop-compact-date-miku-dark', true)
+  await label.click()
+  await expect(label).toHaveText('今天')
+  await expect(rows(page, '核对同步队列')).toHaveCount(0)
+  await stepper.getByRole('button', { name: '前一天' }).click()
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(addDays(today, -1)).full)
+})
 
 test('Iteration 29 carries yesterday’s intent into Today and keeps a custom focus timer live', async ({ desktop: { app, page } }) => {
   const today = getTodayKey(), yesterday = addDays(today, -1), title = '完成架构文档终审'

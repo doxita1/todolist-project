@@ -57,6 +57,17 @@ function parseDateToken(token: string, reference: DateKey): DateKey | undefined 
   return isValidDateKey(candidate) ? candidate : undefined;
 }
 
+function formatDateToken(token: string, date: DateKey): string {
+  return token === date || token === date.slice(5) ? token : token + ' · ' + date.slice(5);
+}
+
+export function parseSearchDateJump(query: string, referenceDate: DateKey): { date: DateKey; label: string } | null {
+  const token = query.trim().replace(/^昨日$/u, '昨天').replace(/^今日$/u, '今天');
+  const date = token === '昨天' ? addDays(referenceDate, -1)
+    : token === '前天' ? addDays(referenceDate, -2) : parseDateToken(token, referenceDate);
+  return date ? { date, label: formatDateToken(token, date) } : null;
+}
+
 export function parseQuickDraft(
   raw: string, referenceDate: DateKey, { ignoreDateParse = false } = {},
 ): { parsed: ParsedQuickInput; dateToken?: string } {
@@ -81,7 +92,7 @@ export function parseQuickDraft(
       date = parseDateToken(token, referenceDate);
       if (date) {
         dateToken = token;
-        dateLabel = token === date || token === date.slice(5) ? token : token + ' · ' + date.slice(5);
+        dateLabel = formatDateToken(token, date);
         continue;
       }
     }

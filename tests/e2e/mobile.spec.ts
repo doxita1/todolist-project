@@ -9,6 +9,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { searchHistory } from './search-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 const server = createServer(async (request, response) => {
@@ -41,6 +42,68 @@ async function expectFitsPhone(region: Locator) {
     return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
   })).toBe(true)
 }
+
+test('Iteration 30 Android search scopes fit all themes and jump by touch', async ({ page }) => {
+  const today = getTodayKey(), tomorrow = addDays(today, 1)
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), searchHistory(today))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('btn-search-open').tap()
+    await id('search-input').fill('#架构 评审')
+    await expect(id('search-hit')).toHaveCount(3)
+    await expect(id('search-hit').first().locator('mark')).toHaveText(['评审', '#架构', '评审'])
+    for (const region of [page.locator('html'), id('search-modal'), id('search-scope-tabs'), page.locator('.search-results')]) {
+      await expectFitsPhone(region)
+    }
+    if (theme === 'miku') {
+      const image = await page.screenshot({ path: '.tmp/screenshots/iter30-android-search-power.png', animations: 'disabled' })
+      expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+    await id('search-scope-pending').tap()
+    await expect(id('search-hit')).toHaveCount(1)
+    await expect(id('search-hit')).toContainText('待完成')
+    await id('search-scope-summary').tap()
+    await expect(id('search-hit')).toHaveCount(1)
+    await expect(id('search-hit')).toContainText('每日复盘')
+    await id('search-scope-all').tap()
+    await expect(id('search-hit')).toHaveCount(3)
+    if (theme !== 'miku-dark') await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  }
+  await id('search-input').fill('明天')
+  await id('search-date-jump').tap()
+  await expect(id('search-modal')).toHaveCount(0)
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(tomorrow).full)
+})
+
+test('Iteration 30 web prints multi-page day lists and just the open daily review', async ({ page }, testInfo) => {
+  const today = getTodayKey()
+  await page.addInitScript(date => {
+    localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1, settings: { theme: 'miku-dark' },
+      todos: Array.from({ length: 80 }, (_, i) => ({ date, title: 'Paper task ' + i })) }))
+  }, today)
+  await page.goto(origin)
+  await expect(page.getByTestId('todo-row')).toHaveCount(80)
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.quick')).toBeHidden()
+  const list = await page.pdf({ format: 'A4', path: testInfo.outputPath('day.pdf') })
+  expect(list.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(1)
+  await page.emulateMedia({ media: 'screen' })
+  await page.getByTestId('mobile-nav-summary').tap()
+  const print = page.getByTestId('summary-print-btn')
+  await page.evaluate(() => { window.print = () => { document.title = 'Print called' } })
+  await print.tap()
+  await expect(page).toHaveTitle('Print called')
+  await page.getByTestId('summary-reflection-input').fill('Reflection at the end of the review')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('#main-canvas')).toBeHidden()
+  await expect(print).toBeHidden()
+  await expect(page.locator('.print-only').filter({ hasText: 'Reflection at the end of the review' })).toBeVisible()
+  const review = await page.pdf({ format: 'A4', path: testInfo.outputPath('review.pdf') })
+  expect(review.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(1)
+})
 
 test('Iteration 29 Android keeps the intent and live focus controls clear of navigation and quick add', async ({ page }) => {
   const today = getTodayKey(), title = '完成架构文档终审，核对离线同步与数据恢复章节 #架构'

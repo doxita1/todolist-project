@@ -745,6 +745,32 @@
   padding: 0 8px;
   max-height: 48vh;
 }
+.search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 18px 10px;
+}
+.search-scopes button, .hit-status {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.search-scopes button[aria-pressed='true'] {
+  border-color: var(--blue);
+}
+.mobile-layout .search-scopes button {
+  min-height: 32px;
+}
+.hit-status {
+  justify-self: end;
+  padding: 1px 6px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.hit-status[data-status='pending'] { color: var(--blue); }
+.hit-status span { color: var(--gold); }
 .search-results button {
   display: flex;
   width: 100%;

@@ -45,7 +45,28 @@ export function Modal({
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.showModal()
     if (focusDialog) dialog.focus()
+    // Chromium paginates normal-flow content, but clips a top-layer modal to one sheet.
+    let restoreModal = false
+    let printFocus: HTMLElement | null = null
+    function beforePrint() {
+      if (!dialog.matches(':modal')) return
+      printFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      dialog.close()
+      dialog.open = true
+      restoreModal = true
+    }
+    function afterPrint() {
+      if (!restoreModal) return
+      restoreModal = false
+      dialog.close()
+      dialog.showModal()
+      printFocus?.focus({ preventScroll: true })
+    }
+    window.addEventListener('beforeprint', beforePrint)
+    window.addEventListener('afterprint', afterPrint)
     return () => {
+      window.removeEventListener('beforeprint', beforePrint)
+      window.removeEventListener('afterprint', afterPrint)
       dialog.close()
       requestAnimationFrame(() => {
         if (previousFocus?.isConnected && (!document.activeElement || document.activeElement === document.body)) {

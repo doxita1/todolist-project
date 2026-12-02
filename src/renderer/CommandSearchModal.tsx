@@ -1,21 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, CalendarDays, CornerDownLeft, Inbox, Search, type LucideIcon } from 'lucide-react'
-import { searchAll } from '../shared/reports'
-import type { SearchHit } from '../shared/types'
+import { parseSearchDateJump, searchAll, searchTokens, STATUS_LABELS } from '../shared/reports'
+import type { DateKey, SearchHit } from '../shared/types'
 import { Modal } from './Modal'
 import { useStore } from './store'
 
-function highlight(text: string, query: string) {
-  const term = query.trim()
-  const index = text.toLowerCase().indexOf(term.toLowerCase())
-  if (index < 0 || !term) return text
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark>{text.slice(index, index + term.length)}</mark>
-      {text.slice(index + term.length)}
-    </>
-  )
+function highlight(text: string, tokens: string[]) {
+  const lower = text.toLowerCase()
+  const matched = new Uint8Array(lower.length)
+  for (const token of tokens) {
+    for (let i = lower.indexOf(token); i >= 0; i = lower.indexOf(token, i + 1)) {
+      matched.fill(1, i, i + token.length)
+    }
+  }
+  if (!matched.includes(1)) return text
+  const parts: ReactNode[] = []
+  let offset = 0, folded = 0, start = 0, marking = false
+  // Lowercasing can expand a character (İ → i + combining dot). Slice the original.
+  function append(end: number) {
+    const part = text.slice(start, end)
+    parts.push(marking ? <mark key={start}>{part}</mark> : part)
+  }
+  for (const char of text) {
+    const next = folded + char.toLowerCase().length
+    const active = matched[folded] === 1 || (next - folded > 1 && matched.subarray(folded, next).includes(1))
+    if (active !== marking) {
+      append(offset)
+      start = offset
+      marking = active
+    }
+    offset += char.length
+    folded = next
+  }
+  append(offset)
+  return parts
 }
 
 export interface CommandAction {
@@ -29,12 +47,16 @@ export interface CommandAction {
 export default function CommandSearchModal({
   close,
   choose,
+  today,
+  jump,
   actions,
   initialQuery,
   isMobile,
 }: {
   close: () => void
   choose: (hit: SearchHit) => void
+  today: DateKey
+  jump: (date: DateKey) => void
   actions: CommandAction[]
   initialQuery: string
   isMobile: boolean
@@ -42,12 +64,19 @@ export default function CommandSearchModal({
   const { data } = useStore()
   const [query, setQuery] = useState(initialQuery)
   const [index, setIndex] = useState(0)
+  const [scope, setScope] = useState<'all' | 'pending' | 'summary'>('all')
   const term = query.trim().toLowerCase()
   const actionMode = term.startsWith('>')
   const keyword = actionMode ? term.slice(1).trim() : term
   const hits = useMemo(() => term && !actionMode ? searchAll(data, term) : [], [data, term, actionMode])
+  const tokens = searchTokens(term)
+  const dateJump = parseSearchDateJump(term, today)
+  const pendingCount = hits.filter(hit => hit.status === 'pending').length
+  const summaryCount = hits.filter(hit => hit.type === 'summary').length
+  const visible = hits.filter(hit => scope === 'all' || (scope === 'summary' ? hit.type === 'summary' : hit.status === 'pending'))
+  const hitStart = dateJump ? 1 : 0
   const matches = term ? actions.filter(action => (action.title + ' ' + action.keywords).toLowerCase().includes(keyword)) : actions.slice(0, 6)
-  const count = hits.length + matches.length
+  const count = hitStart + visible.length + matches.length
   const active = Math.min(index, count - 1)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -56,7 +85,10 @@ export default function CommandSearchModal({
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, query])
+  }, [active, query, scope])
+  function option(position: number) {
+    return { role: 'option', 'aria-selected': position === active, id: 'hit-' + position } as const
+  }
   return (
     <Modal name="search-modal" label="全局搜索" close={close}>
       <div className="search-field">
@@ -73,14 +105,14 @@ export default function CommandSearchModal({
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
+            setScope('all')
             setIndex(0)
           }}
           onKeyDown={(e) => {
             if (!count || e.nativeEvent.isComposing) return
             if (e.key === 'Enter') {
               e.preventDefault()
-              if (active < hits.length) choose(hits[active])
-              else void matches[active - hits.length].run()
+              list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.click()
             }
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
@@ -89,28 +121,38 @@ export default function CommandSearchModal({
           }}
         />
       </div>
+      {!!hits.length && !actionMode && <div className="search-scopes" role="group" aria-label="搜索范围" data-testid="search-scope-tabs">
+        {([['all', '全部', hits.length], ['pending', '未完成', pendingCount], ['summary', '复盘', summaryCount]] as const)
+          .filter(([key, , total]) => key === 'all' || (total > 0 && total < hits.length))
+          .map(([key, label, total]) => <button key={key} data-testid={'search-scope-' + key}
+            aria-pressed={scope === key} onClick={() => { setScope(key); setIndex(0); input.current?.focus() }}>
+            {label} ({total})
+          </button>)}
+      </div>}
       <div className="search-results" id="search-results" role="listbox" aria-label="搜索结果" ref={list}>
-        {!!hits.length && <div role="group" aria-label="搜索结果">
-        <h3 className="command-heading">搜索结果</h3>
-        {hits.map((hit, i) => {
+        {dateJump && <button {...option(0)} data-testid="search-date-jump" onClick={() => jump(dateJump.date)}>
+          <CalendarDays size={17} />跳转至 {dateJump.label}（{dateJump.date}）
+        </button>}
+        {!!visible.length && <div role="group" aria-label="搜索结果">
+        {visible.map((hit, i) => {
           const Icon = hit.type === 'summary' ? BookOpen : hit.date ? CalendarDays : Inbox
           return (
             <button
               key={hit.type + hit.id}
-              role="option"
-              aria-selected={i === active}
-              id={'hit-' + i}
+              {...option(hitStart + i)}
               data-testid="search-hit"
               onClick={() => choose(hit)}
             >
               <Icon size={17} />
               <span className="hit-content">
-                <strong>{hit.title}</strong>
-                <span>{highlight(hit.snippet, query)}</span>
+                <strong>{highlight(hit.title, tokens)}</strong>
+                {hit.snippet !== hit.title && <span>{highlight(hit.snippet, tokens)}</span>}
               </span>
               <span className="hit-meta">
-                {hit.type === 'summary' ? '每日复盘' : hit.date ? '每日待办' : '待定池'}
-                <time>{hit.date}</time>
+                {hit.status ? <span className="hit-status" data-status={hit.status}>
+                  {hit.priority === 'high' && <span aria-label="重要">★ </span>}{STATUS_LABELS[hit.status]}
+                </span> : hit.type === 'summary' ? '每日复盘' : '待办'}
+                {hit.date ? <time dateTime={hit.date}>{hit.date}</time> : '待定池'}
               </span>
             </button>
           )
@@ -118,8 +160,8 @@ export default function CommandSearchModal({
         {!!matches.length && <div role="group" aria-labelledby="action-heading">
           <h3 className="command-heading" id="action-heading">{term ? '快捷指令' : '常用快捷指令'}</h3>
           {matches.map(({ id, title, icon: Icon, run }, offset) => {
-            const position = hits.length + offset
-            return <button key={id} role="option" aria-selected={position === active} id={'hit-' + position}
+            const position = hitStart + visible.length + offset
+            return <button key={id} {...option(position)}
               data-testid="command-action-hit" onClick={() => void run()}>
               <Icon size={17} aria-hidden="true" />
               <span className="hit-content"><strong>{title}</strong></span>

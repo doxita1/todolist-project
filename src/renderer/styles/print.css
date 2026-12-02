@@ -1,0 +1,49 @@
+.print-only { display: none; }
+
+@media print {
+  @page { margin: 16mm; }
+
+  :root { color-scheme: light; }
+  html, body, #root, .app, .app * {
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-color: #bbb !important;
+  }
+  html, body, #root, .app, .app .body, .app .main-canvas, .app .scroll,
+  .app .content, .app dialog[open], .app .sheet-body {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    max-height: none !important;
+    width: auto !important;
+    max-width: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .app .titlebar, .sidebar, .body > aside, .mobile-top, .mobile-nav, .mobile-fab,
+  .mobile-quick-add-fab, .quick, .filters, .actions, .sheet-close, .sheet-foot,
+  .report-actions, .bulk-bar, .focus-pill, .running-focus-pill, .toast, .day-tools,
+  .bulk-entry, .expand, .yesterday, .morning-intent-actions, .endmark, .track,
+  .sun-art, .miku-emblem, .swipe-underlay, .carry-targets, .row-buttons,
+  .summary-modal :is(button, form, textarea, [role='status'], .reflection-starters, .mood-picker),
+  .app:has(dialog[open]) > :not(dialog[open]) {
+    display: none !important;
+  }
+  dialog::backdrop { display: none; }
+  .app dialog[open] { border: 0; border-radius: 0; }
+  .sheet-head { padding: 0 0 10pt; margin-bottom: 12pt; }
+  .sheet h3, .section-head, .section-title { break-after: avoid; }
+  .todo, .review-row, .disposition, .completed-timeline li { break-inside: avoid; }
+  .todo, .completed-timeline::details-content { content-visibility: visible !important; }
+  .app :is(.notes-grid, .notes-grid label, .print-only) { display: block; }
+  .notes-grid .print-only {
+    margin: 4pt 0 10pt;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-weight: normal;
+  }
+}

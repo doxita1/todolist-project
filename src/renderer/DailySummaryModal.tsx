@@ -1,6 +1,6 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Sprout, Sun, Waves } from 'lucide-react'
+import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Printer, Sprout, Sun, Waves } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
 import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, formatFocusDuration, MOOD_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type TodoItem } from '../shared/types'
@@ -296,6 +296,7 @@ export default function DailySummaryModal({
         <section>
           <div className="section-head review-notes-head">
             <h3>每日复盘笔记</h3>
+            {draft.mood && <span className="print-only">今日状态 · {MOOD_LABELS[draft.mood]}</span>}
             <div className="mood-picker" data-testid="summary-mood-picker" role="group" aria-label="今日状态">
               {DAILY_MOODS.map(mood => {
                 const Icon = moodIcons[mood]
@@ -325,6 +326,7 @@ export default function DailySummaryModal({
           <div className="notes-grid">
             <label>
               今日小结 / 未完成原因
+              <span className="print-only">{draft.reflection || '未填写'}</span>
               <textarea
                 ref={reflectionInput}
                 data-testid="summary-reflection-input"
@@ -335,6 +337,7 @@ export default function DailySummaryModal({
             </label>
             <label>
               明日重点
+              <span className="print-only">{draft.nextDayFocus || '未填写'}</span>
               <textarea
                 data-testid="summary-next-focus-input"
                 placeholder="明天想先做哪件事？"
@@ -350,6 +353,12 @@ export default function DailySummaryModal({
           <ListChecks size={14} />复制今日清单
         </button>
         <ReportActions filename={date + '-日清日报.md'} markdown={markdown} notify={notify} />
+        {getPlatformRuntime().platform !== 'android' && <button className="quiet-btn" data-testid="summary-print-btn"
+          onClick={() => {
+            try { window.print() } catch { notify('无法打开打印窗口') }
+          }}>
+          <Printer size={14} />打印 / PDF
+        </button>}
         <button
           className="primary"
           data-testid="summary-mark-reviewed-btn"

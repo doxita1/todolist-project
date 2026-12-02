@@ -206,6 +206,8 @@ export interface SearchHit {
   bucket: TodoBucket | null;
   title: string;
   snippet: string;
+  status?: TodoStatus;
+  priority?: TodoPriority;
 }
 
 export interface CalendarCell {

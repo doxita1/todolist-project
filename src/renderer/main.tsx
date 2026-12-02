@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
@@ -29,6 +29,7 @@ import './styles/focus.css'
 import './styles/mobile.css'
 import './styles/bulk.css'
 import './styles/week.css'
+import './styles/print.css'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { getPlatformRuntime } from './platform/runtime'
@@ -87,6 +88,9 @@ function Desktop() {
     }, [clearFilters]),
     runtime = getPlatformRuntime(),
     compact = runtime.platform === 'desktop' && data.settings.compactMode
+  useLayoutEffect(() => {
+    if (compact) select(getTodayKey())
+  }, [compact, select])
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
   const [initialQuery, setInitialQuery] = useState('')
   const openFocus = useCallback((id: string) => {
@@ -134,9 +138,8 @@ function Desktop() {
       window.removeEventListener('focus', rollover)
     }
   }, [today, change])
-  const shownDate = compact ? today : date,
-    items = useMemo(() => getDayTodos(data, shownDate), [data, shownDate]),
-    stats = useMemo(() => dayStats.get(shownDate) ?? getDayStats(data, shownDate), [dayStats, data, shownDate]),
+  const items = useMemo(() => getDayTodos(data, date), [data, date]),
+    stats = useMemo(() => dayStats.get(date) ?? getDayStats(data, date), [dayStats, data, date]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
   const { priorityTotal, priorityDone, hasCarried, canSort } = useMemo(() => {
@@ -188,7 +191,7 @@ function Desktop() {
     const timeout = setTimeout(() => setNotice(undefined), 2800)
     return () => clearTimeout(timeout)
   }, [notice])
-  async function open(next: typeof modal, day = shownDate, query = '') {
+  async function open(next: typeof modal, day = date, query = '') {
     if (beforeLeave.current && !(await beforeLeave.current())) return
     if (next === 'search') setInitialQuery(query)
     if (next === 'summary') setSummaryDate(day)
@@ -216,7 +219,7 @@ function Desktop() {
       setTag('')
     }
     setHighlight(hit.type === 'todo' ? { id: hit.id } : undefined)
-    void open(hit.type === 'summary' ? 'summary' : '', hit.date ?? shownDate)
+    void open(hit.type === 'summary' ? 'summary' : '', hit.date ?? date)
   }
   async function showView(next: View) {
     if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
@@ -251,10 +254,8 @@ function Desktop() {
     if (history.canRedo) actions.push({ id: 'history-redo', title: '重做：' + (history.redoLabel ?? '上一步'),
       keywords: 'redo 重做', icon: Redo2, run: afterClose(() => applyHistory('history-redo')) })
     if (runtime.platform === 'desktop') actions.push(
-      { id: 'compact', title: '切换迷你置顶便签模式', keywords: 'compact mini 迷你 便签', icon: PanelsTopLeft, run: afterClose(() => {
-        if (!compact) select(getTodayKey())
-        return change({ type: 'settings', patch: { compactMode: !compact } })
-      }) },
+      { id: 'compact', title: '切换迷你置顶便签模式', keywords: 'compact mini 迷你 便签', icon: PanelsTopLeft,
+        run: afterClose(() => change({ type: 'settings', patch: { compactMode: !compact } })) },
       { id: 'pin', title: '切换窗口置顶', keywords: 'pin top 置顶', icon: Pin, run: afterClose(() => change(compact ? { type: 'compact-pin' } : { type: 'settings', patch: { alwaysOnTop: !data.settings.alwaysOnTop } })) },
       { id: 'capture', title: '打开全局快记浮窗', keywords: 'capture 快记', icon: Pencil, run: afterClose(() => runtime.window('capture')) },
       { id: 'shortcuts', title: '打开快捷键速查', keywords: 'shortcut help 快捷键 帮助', icon: Keyboard, run: () => open('shortcuts') },
@@ -294,7 +295,7 @@ function Desktop() {
       }
       if (letter === '>' && !editing && !mod && !event.altKey) {
         event.preventDefault()
-        void open('search', shownDate, '>')
+        void open('search', date, '>')
         return
       }
       if ((mod && letter === 'n') || (letter === '/' && !editing && !mod && !event.altKey)) {
@@ -315,11 +316,11 @@ function Desktop() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, shownDate, view, compact, date, mobile, history, applyHistory])
+  }, [modal, date, view, compact, mobile, history, applyHistory])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
-      {mobile ? <MobileTopBar date={shownDate} select={select} open={open} undo={undo} /> :
-        <TitleBar date={shownDate} select={select} search={() => open('search')} undo={undo} />}
+      {mobile ? <MobileTopBar date={date} select={select} open={open} undo={undo} /> :
+        <TitleBar date={date} select={select} search={() => open('search')} undo={undo} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
           <Sidebar {...{ view, date, select, navigate, reschedule }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
@@ -335,16 +336,16 @@ function Desktop() {
             ) : (
               <>
                 <DayHeader
-                  date={shownDate}
+                  date={date}
                   stats={stats}
                   {...{ priorityTotal, priorityDone, important, toggleImportant }}
                   summary={() => open('summary')}
                   weekOpen={weekOpen && !compact}
                   toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
                 />
-                {weekOpen && !compact && <WeekStrip date={shownDate} {...{ today, select, reschedule }} />}
-                {!compact && <MorningIntentBanner date={shownDate} today={today} notify={notify} />}
-                {shownDate === today && dismissedDay !== today && (
+                {weekOpen && !compact && <WeekStrip date={date} {...{ today, select, reschedule }} />}
+                {!compact && <MorningIntentBanner date={date} today={today} notify={notify} />}
+                {date === today && dismissedDay !== today && (
                   <YesterdayBanner
                     {...{ today, review, notify, carryRecent }} triage={() => open('overdue')}
                     dismiss={() => {
@@ -353,7 +354,7 @@ function Desktop() {
                     }}
                   />
                 )}
-                <QuickAddBar date={shownDate} afterAdd={afterAdd} />
+                <QuickAddBar date={date} afterAdd={afterAdd} />
                 {(tags.length > 0 || priorityTotal > 0 || hasCarried) && !compact && (
                   <div className="filters">
                     <button aria-pressed={!filter && !important && !carried} onClick={clearFilters}>全部</button>
@@ -372,9 +373,9 @@ function Desktop() {
                 )}
                 <TodoList
                   today={today}
-                  key={shownDate}
-                  daily={{ stats, goToInbox: () => showView('inbox'), review: () => open('summary', shownDate) }}
-                  date={shownDate}
+                  key={date}
+                  daily={{ stats, goToInbox: () => showView('inbox'), review: () => open('summary', date) }}
+                  date={date}
                   items={items}
                   highlight={highlight}
                   tag={filter}
@@ -402,7 +403,7 @@ function Desktop() {
         </div>
       </div>
       {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate}
-        summary={() => open('summary', view === 'day' ? shownDate : today)} />}
+        summary={() => open('summary', view === 'day' ? date : today)} />}
       {deletion && <Toast deletion={deletion} clear={clear} />}
       {destination && <DateToast destination={destination} jump={jump} clear={clearDestination} />}
       <Suspense fallback={null}>
@@ -419,7 +420,7 @@ function Desktop() {
         {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
           initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
         {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
-        {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
+        {modal === 'search' && <CommandSearchModal {...{ today, jump, initialQuery, choose }} isMobile={mobile} actions={paletteActions()} close={() => open('')} />}
         {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       </Suspense>
       {/* After first use, keep timer sessions alive while the dialog is closed. */}

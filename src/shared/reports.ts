@@ -2,8 +2,14 @@ import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange } 
 import { DAILY_MOODS } from './types';
 import type {
   AppData, CalendarDayIndicator, DailyMood, DailyReport, DailySummary, DateKey, DayStats, SearchHit,
-  HeatmapDay, HeatmapLevel, InsightsReport, MonthlySummaryReport, TagInsight, TodoItem, WeeklySummaryReport,
+  HeatmapDay, HeatmapLevel, InsightsReport, MonthlySummaryReport, TagInsight, TodoItem, TodoStatus, WeeklySummaryReport,
 } from './types';
+
+export { parseSearchDateJump } from './parser';
+
+export const STATUS_LABELS: Record<TodoStatus, string> = {
+  pending: '待完成', completed: '已完成', carried_over: '已顺延', dropped: '已放弃',
+};
 
 export const MOOD_LABELS: Record<DailyMood, string> = {
   smooth: '顺畅', fulfilled: '充实', calm: '平稳', tired: '疲惫',
@@ -331,35 +337,53 @@ export function buildMonthlySummaryReport(data: AppData, year: number, month: nu
   return { year, month, label, start, end, ...items, activeDays, clearedDays, reflections, moodCounts, topTags, markdown };
 }
 
-// Keep a match in a long note or reflection visible in the result preview.
-function matchingSnippet(fields: string[], needle: string): string | undefined {
-  for (const text of fields) {
-    const index = text.toLowerCase().indexOf(needle);
-    if (index < 0) continue;
-    const start = Math.max(0, index - 30);
-    const end = Math.min(text.length, index + needle.length + 50);
-    return (start > 0 ? '…' : '') + inlineText(text.slice(start, end)) + (end < text.length ? '…' : '');
-  }
-  return undefined;
+export function searchTokens(query: string): string[] {
+  return [...new Set(query.trim().toLowerCase().split(/\s+/u).filter(Boolean))];
 }
 
 export function searchAll(data: AppData, query: string): SearchHit[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [];
-  const hits: SearchHit[] = [];
-  for (const todo of data.todos) {
-    const snippet = matchingSnippet([
-      todo.title, todo.note ?? '', ...todo.tags.map(tag => '#' + tag), ...todo.subtasks.map(sub => sub.title),
-    ], needle);
-    if (snippet !== undefined) {
-      hits.push({ type: 'todo', id: todo.id, date: todo.date, bucket: todo.bucket, title: todo.title, snippet });
+  const tokens = searchTokens(query);
+  if (!tokens.length) return [];
+  const phrase = tokens.join(' ');
+  const ranked: { hit: SearchHit; titleScore: number }[] = [];
+
+  function match(hit: Omit<SearchHit, 'snippet'>, fields: string[], searchableTitle: string) {
+    const title = searchableTitle.toLowerCase();
+    const remaining = new Set(tokens.filter(token => !title.includes(token)));
+    const titleCount = tokens.length - remaining.size;
+    const snippets: string[] = [];
+    // Prefer evidence outside the title. Keep even deep note matches in view.
+    for (const field of fields) {
+      const lower = field.toLowerCase();
+      const found = tokens.filter(token => lower.includes(token));
+      if (!found.length) continue;
+      for (const token of found) remaining.delete(token);
+      if (snippets.length >= 2) continue;
+      const index = lower.indexOf(found[0]);
+      const start = Math.max(0, index - 30);
+      const end = Math.min(field.length, index + found[0].length + 50);
+      snippets.push((start ? '…' : '') + inlineText(field.slice(start, end)) + (end < field.length ? '…' : ''));
     }
+    if (remaining.size) return;
+    const titleScore = title === phrase ? tokens.length + 1 : titleCount;
+    ranked.push({ hit: { ...hit, snippet: snippets.join(' · ') || hit.title }, titleScore });
+  }
+
+  for (const todo of data.todos) {
+    const { id, date, bucket, title, status, priority } = todo;
+    // The prefixed tag also contains the complete bare tag.
+    match({ type: 'todo', id, date, bucket, title, status, priority },
+      [...todo.tags.map(tag => '#' + tag), todo.note ?? '', ...todo.subtasks.map(sub => sub.title), date ?? ''], title);
   }
   for (const summary of Object.values(data.summaries)) {
-    const snippet = matchingSnippet([summary.reflection, summary.nextDayFocus], needle);
-    if (snippet !== undefined) {
-      hits.push({ type: 'summary', id: summary.date, date: summary.date, bucket: null, title: summary.date + ' 复盘', snippet });
-    }
+    const { date, mood } = summary;
+    match({ type: 'summary', id: date, date, bucket: null, title: date + ' 复盘' },
+      [summary.reflection, summary.nextDayFocus, mood ? MOOD_LABELS[mood] : ''], date);
   }
-  return hits;
+  return ranked.sort((a, b) =>
+    Number(b.hit.status === 'pending') - Number(a.hit.status === 'pending') ||
+    b.titleScore - a.titleScore ||
+    Number(b.hit.priority === 'high') - Number(a.hit.priority === 'high') ||
+    (b.hit.date ?? '').localeCompare(a.hit.date ?? '')
+  ).map(entry => entry.hit);
 }
