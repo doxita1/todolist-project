@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Feather } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
@@ -16,6 +16,8 @@ import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
 import { CommandSearchModal } from './CommandSearchModal'
+import { ShortcutHelpModal } from './ShortcutHelpModal'
+import { isTextEntry } from './keyboard'
 import { TemplatesAndSettingsModal } from './TemplatesAndSettingsModal'
 import type { SearchHit } from '../shared/types'
 import './style.css'
@@ -31,7 +33,7 @@ function Desktop() {
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts'>(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
     [highlight, setHighlight] = useState<{ id: string }>(),
@@ -90,8 +92,9 @@ function Desktop() {
     }
   }, [today, change])
   const shownDate = compact ? today : date,
-    items = getDayTodos(data, shownDate),
-    tags = [...new Set(items.flatMap((todo) => todo.tags))],
+    items = useMemo(() => getDayTodos(data, shownDate), [data, shownDate]),
+    stats = useMemo(() => getDayStats(data, shownDate), [data, shownDate]),
+    tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
   const notify = (message: string) => setNotice({ message })
   useEffect(() => {
@@ -133,6 +136,13 @@ function Desktop() {
       if (event.isComposing || event.defaultPrevented) return
       const mod = event.ctrlKey || event.metaKey
       const letter = event.key.toLowerCase()
+      const editing = isTextEntry(event.target)
+      if (!mobile && !mod && !event.altKey && !editing && (!modal || modal === 'shortcuts') &&
+          (letter === '?' || (event.shiftKey && (letter === '/' || event.code === 'Slash')))) {
+        event.preventDefault()
+        if (!event.repeat) void open(modal ? '' : 'shortcuts')
+        return
+      }
       if (mod && ['k', 'f', 'e'].includes(letter)) {
         event.preventDefault()
         const next = letter === 'e' ? 'summary' : 'search'
@@ -140,9 +150,6 @@ function Desktop() {
         return
       }
       if (modal) return
-      const editing =
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable || !!event.target.closest('input,textarea,select'))
       if ((mod && letter === 'n') || (letter === '/' && !editing && !mod && !event.altKey)) {
         const input = document.querySelector<HTMLInputElement>('.quick .entry input')
         if (input) {
@@ -161,26 +168,27 @@ function Desktop() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, shownDate, view, compact, date])
+  }, [modal, shownDate, view, compact, date, mobile])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
       {mobile ? <MobileTopBar date={shownDate} select={select} open={open} /> :
         <TitleBar date={shownDate} select={select} search={() => open('search')} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} />
+          <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView highlight={highlight} removed={setRemoved} jump={jump} />
+              <InboxView highlight={highlight} removed={setRemoved} jump={jump}
+                isMobile={mobile} modalOpen={!!modal} notify={notify} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
             ) : (
               <>
                 <DayHeader
                   date={shownDate}
-                  stats={getDayStats(data, shownDate)}
+                  stats={stats}
                   summary={() => open('summary')}
                 />
                 {shownDate === today && dismissedDay !== today && (
@@ -209,6 +217,9 @@ function Desktop() {
                   highlight={highlight}
                   tag={filter}
                   removed={setRemoved}
+                  isMobile={mobile}
+                  modalOpen={!!modal}
+                  notify={notify}
                 />
               </>
             )}
@@ -235,6 +246,7 @@ function Desktop() {
       )}
       {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
       {modal === 'search' && <CommandSearchModal choose={choose} close={() => open('')} />}
+      {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       {notice && (
         <div popover="manual" className="toast notice" role="status" ref={toast}>
           {notice.message}

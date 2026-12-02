@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { MonthCalendar } from './MonthCalendar'
-import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, Check } from 'lucide-react'
+import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, Check, CircleHelp } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
 import { getDayStats, getInboxTodos } from '../shared/reports'
 import { useStore } from './store'
@@ -10,16 +11,19 @@ export function Sidebar({
   select,
   navigate,
   settings,
+  shortcuts,
 }: {
   view: View
   date: string
   select: (date: string) => void
   navigate: (view: View) => void
   settings: () => void
+  shortcuts: () => void
 }) {
   const { data, theme, change, saving, error } = useStore(),
     today = getTodayKey(),
-    stats = getDayStats(data, today)
+    stats = useMemo(() => getDayStats(data, today), [data, today]),
+    inboxCount = useMemo(() => getInboxTodos(data).length, [data])
 
   const alternateTheme = theme === 'dark' ? 'light' : 'dark'
 
@@ -48,7 +52,7 @@ export function Sidebar({
               test: 'inbox',
               name: '待定池',
               icon: Inbox,
-              count: getInboxTodos(data).length,
+              count: inboxCount,
             },
             { id: 'history', test: 'history', name: '历史总结', icon: BookOpen, count: null },
           ] as const
@@ -84,10 +88,14 @@ export function Sidebar({
             </button>
           ))}
         </div>
-        <button data-testid="btn-settings-open" onClick={settings}>
-          <Settings2 />
-          设置
-        </button>
+        <div className="sidebar-tools">
+          <button data-testid="btn-settings-open" onClick={settings}>
+            <Settings2 />设置
+          </button>
+          <button data-testid="btn-shortcuts-open" onClick={shortcuts} aria-haspopup="dialog">
+            <CircleHelp />快捷键
+          </button>
+        </div>
         <div className="saved">
           <Check size={13} />
           {error ? '保存失败' : saving ? '正在保存' : '已保存至本机'}

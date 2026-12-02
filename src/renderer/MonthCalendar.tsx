@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getMonthCalendarGrid, getTodayKey, parseLocalDate, formatLocalDate } from '../shared/date'
 import { getMonthCalendarIndicators } from '../shared/reports'
@@ -9,7 +9,8 @@ export function MonthCalendar({ date, selected, select }: { date: string; select
   const [month, setMonth] = useState(date.slice(0, 7))
   useEffect(() => setMonth(date.slice(0, 7)), [date])
   const [year, number] = month.split('-').map(Number),
-    indicators = getMonthCalendarIndicators(data, year, number)
+    indicators = useMemo(() => getMonthCalendarIndicators(data, year, number), [data, year, number]),
+    grid = useMemo(() => getMonthCalendarGrid(year, number), [year, number])
   function shift(delta: number) {
     const start = parseLocalDate(month + '-01')
     start.setMonth(start.getMonth() + delta)
@@ -35,7 +36,7 @@ export function MonthCalendar({ date, selected, select }: { date: string; select
       {'一二三四五六日'.split('').map((day) => (
         <small key={day}>{day}</small>
       ))}
-      {getMonthCalendarGrid(year, number).map((cell) => {
+      {grid.map((cell) => {
         const mark = indicators[cell.dateKey]
         return (
           <button

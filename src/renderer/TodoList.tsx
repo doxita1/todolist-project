@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo } from 'lucide-react'
 import type { TodoItem } from '../shared/types'
-import { TodoRow } from './TodoRow'
+import { TodoRow, type RowShortcuts } from './TodoRow'
+import { isTextEntry } from './keyboard'
 import { useStore } from './store'
 export function TodoList({
   items,
@@ -9,12 +10,18 @@ export function TodoList({
   removed,
   tag = '',
   highlight,
+  isMobile,
+  modalOpen,
+  notify,
 }: {
   items: TodoItem[]
   date: string | null
   removed: (id: string) => void
   highlight?: { id: string }
   tag?: string
+  isMobile: boolean
+  modalOpen: boolean
+  notify: (message: string) => void
 }) {
   const { change } = useStore(),
     [completed, setCompleted] = useState(true),
@@ -31,10 +38,63 @@ export function TodoList({
       key: performance.now(),
     })
   }
-  const visible = items.filter((todo) => !tag || todo.tags.includes(tag)),
-    active = visible.filter((todo) => todo.status === 'pending'),
-    done = visible.filter((todo) => todo.status === 'completed'),
-    old = visible.filter((todo) => todo.status === 'dropped' || todo.status === 'carried_over')
+  const { active, done, old } = useMemo(() => {
+    const visible = tag ? items.filter(todo => todo.tags.includes(tag)) : items
+    return {
+      active: visible.filter(todo => todo.status === 'pending'),
+      done: visible.filter(todo => todo.status === 'completed'),
+      old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
+    }
+  }, [items, tag])
+  const ids = useMemo(() => [...active, ...(completed ? done : []), ...(archive ? old : [])].map(todo => todo.id),
+    [active, done, old, completed, archive])
+  const [focusedTodoId, setFocusedTodoId] = useState<string | null>(null)
+  const previousIds = useRef(ids)
+  const shortcuts = useRef<RowShortcuts>(null)
+  useLayoutEffect(() => {
+    const previous = previousIds.current
+    previousIds.current = ids
+    if (isMobile) setFocusedTodoId(null)
+    else if (focusedTodoId && !ids.includes(focusedTodoId)) {
+      // Prefer a surviving neighbor in the previous visual order.
+      const index = previous.indexOf(focusedTodoId)
+      const remaining = new Set(ids)
+      const neighbor = previous.slice(index + 1).find(id => remaining.has(id)) ??
+        previous.slice(0, index).reverse().find(id => remaining.has(id))
+      setFocusedTodoId(neighbor ?? ids[0] ?? null)
+    } else if (focusedTodoId && !modalOpen && document.activeElement === document.body) {
+      // Completion can remount the same task in a different section.
+      focusRow(focusedTodoId)
+    }
+  }, [ids, focusedTodoId, isMobile, modalOpen])
+
+  function focusRow(id: string) {
+    const row = document.getElementById('todo-' + id)
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  useEffect(() => {
+    if (isMobile || modalOpen) return
+    function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
+        event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
+      const key = event.key.toLowerCase()
+      const next = key === 'j' || key === 'arrowdown'
+      if (next || key === 'k' || key === 'arrowup') {
+        if (!ids.length) return
+        const index = focusedTodoId ? ids.indexOf(focusedTodoId) : -1
+        const id = ids[index < 0 ? (next ? 0 : ids.length - 1) : (index + (next ? 1 : -1) + ids.length) % ids.length]
+        setFocusedTodoId(id)
+        focusRow(id)
+      } else if (key === 'escape' && focusedTodoId) {
+        if (document.activeElement?.id === 'todo-' + focusedTodoId) (document.activeElement as HTMLElement).blur()
+        setFocusedTodoId(null)
+      } else if (!shortcuts.current?.handle(key)) return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  }, [ids, focusedTodoId, isMobile, modalOpen])
   useEffect(() => {
     if (!highlight) return
     setCompleted(true)
@@ -67,7 +127,9 @@ export function TodoList({
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
-        {...{ todo, reorder, removed, showRipple }}
+        {...{ todo, reorder, removed, showRipple, isMobile, notify }}
+        focused={focusedTodoId === todo.id}
+        shortcuts={focusedTodoId === todo.id ? shortcuts : undefined}
         first={!index}
         last={index === list.length - 1}
       />

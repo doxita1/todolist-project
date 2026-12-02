@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Inbox } from 'lucide-react'
 import { getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
@@ -7,12 +8,19 @@ export function InboxView({
   removed,
   jump,
   highlight,
+  isMobile,
+  modalOpen,
+  notify,
 }: {
   removed: (id: string) => void
   jump: (date: string) => void
   highlight?: { id: string }
+  isMobile: boolean
+  modalOpen: boolean
+  notify: (message: string) => void
 }) {
   const { data } = useStore()
+  const items = useMemo(() => getInboxTodos(data), [data])
   return (
     <>
       <div className="eyebrow kicker">
@@ -29,7 +37,7 @@ export function InboxView({
         </div>
       </div>
       <QuickAddBar date={null} jump={jump} />
-      <TodoList highlight={highlight} date={null} items={getInboxTodos(data)} removed={removed} />
+      <TodoList date={null} {...{ items, highlight, removed, isMobile, modalOpen, notify }} />
     </>
   )
 }

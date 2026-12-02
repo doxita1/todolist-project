@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useImperativeHandle, useState, type Ref } from 'react'
 import {
   Check,
   ChevronDown,
@@ -9,12 +9,18 @@ import {
   Trash2,
   ArrowUp,
   ArrowDown,
+  ArrowRight,
+  Undo2,
   GripVertical,
 } from 'lucide-react'
 import { addDays, formatTimeShort, getTodayKey } from '../shared/date'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
 import { chime } from './utils/sound'
+import { getPlatformRuntime } from './platform/runtime'
+import { useRowSwipe } from './useRowSwipe'
+
+export type RowShortcuts = { handle(key: string): boolean }
 export function TodoRow({
   todo,
   reorder,
@@ -22,6 +28,10 @@ export function TodoRow({
   showRipple,
   first,
   last,
+  isMobile,
+  focused,
+  shortcuts,
+  notify,
 }: {
   todo: TodoItem
   reorder: (from: string, to: string | number) => void
@@ -29,6 +39,10 @@ export function TodoRow({
   showRipple: (check: DOMRect) => void
   first: boolean
   last: boolean
+  isMobile: boolean
+  focused: boolean
+  shortcuts?: Ref<RowShortcuts>
+  notify: (message: string) => void
 }) {
   const { data, theme, change } = useStore(),
     [open, setOpen] = useState(false),
@@ -50,8 +64,56 @@ export function TodoRow({
     setEditing(false)
     if (title.trim() && title.trim() !== todo.title) void change({ type: 'edit', id, patch: { title } })
   }
+  async function toggle() {
+    if (!active && !done) return
+    const check = active && theme === 'miku' ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
+    if (await change({ type: 'toggle', id })) {
+      if (check) showRipple(check)
+      if (active && data.settings.completionSound) chime(theme)
+    }
+  }
+  function star() {
+    return change({ type: 'edit', id, patch: { priority: important ? 'normal' : 'high' } })
+  }
+  async function schedule() {
+    if (!active) return
+    const ok = inbox ? await change({ type: 'move', id, date: getTodayKey() })
+      : await change({ type: 'carry', id, date: addDays(todo.date!, 1) })
+    if (ok) notify(inbox ? '已移入今天' : '已顺延至明天')
+  }
+  async function remove() {
+    if (await change({ type: 'delete', id })) removed(id)
+  }
+  const canSwipe = isMobile && !open && !editing && (done || active)
+  const swipe = useRowSwipe(canSwipe, right => {
+    if (right) {
+      // The mobile runtime already provides the completion impact.
+      if (done) void getPlatformRuntime().haptic?.('light')
+      void toggle()
+    } else if (done) void remove()
+    else void schedule()
+  })
+  useImperativeHandle(shortcuts, () => ({
+    handle(key) {
+      switch (key) {
+        case ' ': case 'x': void toggle(); break
+        case 'enter': case 'e': edit(); break
+        case 'd': setOpen(value => !value); break
+        case 's': void star(); break
+        case 't': void schedule(); break
+        case 'i': if (active && !inbox) void change({ type: 'inbox', id }); break
+        case 'delete': case 'backspace': void remove(); break
+        default: return false
+      }
+      return true
+    },
+  }))
   return (
     <article
+      ref={swipe.row}
+      {...swipe.handlers}
+      data-swipe-state={isMobile ? 'idle' : undefined}
+      data-keyboard-focused={focused || undefined}
       data-expanded={open}
       className={'todo ' + (done ? 'finished' : '')}
       id={'todo-' + id}
@@ -66,7 +128,15 @@ export function TodoRow({
         if (active && from) reorder(from, id)
       }}
     >
-      <div className="row">
+      {canSwipe && <div className="swipe-underlay" aria-hidden="true">
+        <span className="swipe-pill swipe-complete">
+          {done ? <Undo2 /> : <Check />}{done ? '恢复待办' : '完成'}
+        </span>
+        <span className={'swipe-pill ' + (done ? 'swipe-delete' : inbox ? 'swipe-today' : 'swipe-carry')}>
+          {done ? <Trash2 /> : <ArrowRight />}{done ? '删除' : inbox ? '排入今天' : '顺延明日'}
+        </span>
+      </div>}
+      <div className="row" ref={swipe.face}>
         <button
           role="checkbox"
           aria-label={'完成 ' + todo.title}
@@ -74,13 +144,7 @@ export function TodoRow({
           disabled={!active && !done}
           className={'check ' + (important ? 'priority' : '')}
           data-testid="todo-checkbox"
-          onClick={async (event) => {
-            const check = active && theme === 'miku' ? event.currentTarget.getBoundingClientRect() : null
-            if (await change({ type: 'toggle', id })) {
-              if (check) showRipple(check)
-              if (active && data.settings.completionSound) chime(theme)
-            }
-          }}
+          onClick={toggle}
         >
           {done && <Check size={13} />}
         </button>
@@ -146,7 +210,7 @@ export function TodoRow({
         <button
           aria-label="标记重要"
           aria-pressed={important}
-          onClick={() => change({ type: 'edit', id, patch: { priority: important ? 'normal' : 'high' } })}
+          onClick={star}
         >
           <Star />
         </button>
@@ -155,7 +219,7 @@ export function TodoRow({
             <>
               <button
                 data-testid="inbox-move-today"
-                onClick={() => change({ type: 'move', id, date: getTodayKey() })}
+                onClick={schedule}
               >
                 排入今天
               </button>
@@ -165,7 +229,7 @@ export function TodoRow({
             </>
           ) : (
             <>
-              <button onClick={() => change({ type: 'carry', id, date: addDays(todo.date!, 1) })}>
+              <button onClick={schedule}>
                 →明日
               </button>
               <button onClick={() => change({ type: 'inbox', id })}>待定池</button>
@@ -190,9 +254,7 @@ export function TodoRow({
         )}
         <button
           title="删除"
-          onClick={async () => {
-            if (await change({ type: 'delete', id })) removed(id)
-          }}
+          onClick={remove}
         >
           <Trash2 />
         </button>

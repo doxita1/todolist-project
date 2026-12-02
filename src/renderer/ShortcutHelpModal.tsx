@@ -1,0 +1,45 @@
+import { Modal } from './Modal'
+
+const navigation = [
+  ['Ctrl+N 或 /', '快记待办'],
+  ['Ctrl+K / Ctrl+F', '全局搜索'],
+  ['Ctrl+E', '每日总结'],
+  ['Alt+← / Alt+→', '切换前后一天'],
+  ['Ctrl+Shift+Space', '全局快记浮窗'],
+  ['?', '快捷键速查'],
+]
+const list = [
+  ['J / K 或 ↑ / ↓', '上下选择'],
+  ['Space / X', '勾选完成'],
+  ['E / Enter', '行内编辑'],
+  ['D', '展开子步骤与备注'],
+  ['S', '标星重要'],
+  ['T', '顺延明日 / 排入今天'],
+  ['I', '移入待定池'],
+  ['Delete / Backspace', '删除（可撤销）'],
+  ['Esc', '清除选择'],
+]
+const syntax = [
+  ['明天 / 周五 / 12-10', '自动排期'],
+  ['#标签', '自动分类'],
+  ['! / !重要', '标为重要'],
+]
+
+function Group({ title, entries }: { title: string; entries: string[][] }) {
+  return <section>
+    <h3>{title}</h3>
+    <dl>{entries.map(([keys, action]) => (
+      <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>
+    ))}</dl>
+  </section>
+}
+
+export function ShortcutHelpModal({ close }: { close: () => void }) {
+  return <Modal name="shortcut-help-modal" label="快捷键速查" close={close}>
+    <header className="sheet-head"><h2>快捷键速查</h2></header>
+    <div className="sheet-body shortcut-groups">
+      <div><Group title="全局导航" entries={navigation} /><Group title="快记行内语法" entries={syntax} /></div>
+      <Group title="列表键盘流" entries={list} />
+    </div>
+  </Modal>
+}

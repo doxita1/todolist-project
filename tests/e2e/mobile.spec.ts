@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -24,6 +24,92 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('Android swipes reveal, cancel, complete and reschedule without intercepting vertical drags', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const row = (title: string) => page.getByTestId('todo-row').filter({ has: page.getByText(title, { exact: true }) })
+  const add = async (title: string, inbox = false) => {
+    const input = page.getByTestId(inbox ? 'inbox-add-input' : 'quick-add-input')
+    await input.fill(title)
+    await page.getByTestId('quick-add-submit').tap()
+    await expect(input).toHaveValue('')
+  }
+  const first = row('整理手帐')
+  const next = row('准备晨会')
+  await add('整理手帐 #生活')
+  await add('准备晨会 #工作')
+  await add('读完一章 #阅读')
+  const touch = await page.context().newCDPSession(page)
+  const drag = async (target: Locator, dx: number, dy = 0) => {
+    await target.scrollIntoViewIfNeeded()
+    const bounds = (await target.boundingBox())!
+    const x = Math.round(bounds.x + bounds.width / 2)
+    const y = Math.round(bounds.y + bounds.height / 2)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const step of [0.35, 0.7, 1]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * step, y: y + dy * step }] })
+    }
+  }
+  const release = (cancel = false) => touch.send('Input.dispatchTouchEvent', {
+    type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [],
+  })
+  try {
+    await drag(first, 22, -86)
+    await expect(first).toHaveAttribute('data-swipe-state', 'idle')
+    await release()
+    await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
+    await drag(first, 55)
+    await expect(first).toHaveAttribute('data-swipe-state', 'right')
+    await release()
+    await expect(first).toHaveAttribute('data-swipe-state', 'idle')
+    await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
+    await drag(first, 100)
+    await release(true)
+    await expect(first).toHaveAttribute('data-swipe-state', 'idle')
+    await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
+
+    await drag(first, 120)
+    await expect(first).toHaveAttribute('data-swipe-state', 'right')
+    await expect(first.locator('.swipe-complete')).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: '.tmp/screenshots/iter5-android-swipe.png', scale: 'css' })
+    await release()
+    await expect(first.getByTestId('todo-checkbox')).toBeChecked()
+    await drag(next, -100)
+    await expect(next).toHaveAttribute('data-swipe-state', 'left')
+    await release()
+    await expect(page.getByRole('status')).toHaveText('已顺延至明天')
+    await page.getByLabel('后一天').tap()
+    await expect(next.getByTestId('todo-checkbox')).not.toBeChecked()
+    await page.getByTestId('mobile-nav-today').tap()
+    await drag(first, -100)
+    await release()
+    await expect(first).toHaveCount(0)
+    await page.getByTestId('toast-undo-btn').tap()
+    await expect(first.getByTestId('todo-checkbox')).toBeChecked()
+    await drag(first, 100)
+    await release()
+    await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
+    await page.getByTestId('mobile-nav-inbox').tap()
+    await add('收集访谈素材', true)
+    const idea = row('收集访谈素材')
+    await drag(idea, -100)
+    await release()
+    await expect(page.getByRole('status')).toHaveText('已移入今天')
+    await page.getByTestId('mobile-nav-today').tap()
+    await expect(idea).toBeVisible()
+    for (const title of ['浇花', '练琴', '去书店', '整理书架', '记录开销', '取快递']) await add(title)
+    const scroll = page.locator('main.scroll')
+    await first.scrollIntoViewIfNeeded()
+    const before = await scroll.evaluate(el => el.scrollTop)
+    await drag(first, 15, -100)
+    await expect(first).toHaveAttribute('data-swipe-state', 'idle')
+    await release()
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(before)
+    await expect(first.getByTestId('todo-checkbox')).not.toBeChecked()
+  } finally {
+    await touch.detach()
+  }
+})
 
 async function capture(page: Page, name: string) {
   await expect(page.locator('.notice:popover-open')).toHaveCount(0)
