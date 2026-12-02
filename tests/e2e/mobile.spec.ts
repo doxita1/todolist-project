@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
+import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 
@@ -232,6 +233,32 @@ test('Android week strip fits seven touch targets and keeps daily triage in sync
   await expect(page.getByTestId('week-strip')).toHaveCount(0)
 })
 
+test('Android clipboard sync merges both devices at 390×844', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await checkSyncCode(page, {
+    async seed(data) {
+      await page.evaluate(value => localStorage.setItem('dayclear:v1:data', JSON.stringify(value)), data)
+      await page.reload()
+    },
+    readClipboard: () => page.evaluate(() => navigator.clipboard.readText()),
+    persisted: () => page.evaluate(() => ({
+      current: JSON.parse(localStorage.getItem('dayclear:v1:data')!),
+      backup: JSON.parse(localStorage.getItem('dayclear:v1:bak')!),
+    })),
+    async capture() {
+      for (const region of ['html', '.settings-modal', '.settings-content', '.sync-code-section']) {
+        expect(await page.locator(region).evaluate(el => {
+          const bounds = el.getBoundingClientRect()
+          return el.scrollWidth <= el.clientWidth && bounds.left >= 0 && bounds.right <= innerWidth
+        })).toBe(true)
+      }
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter17-android-synccode.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    },
+  })
+})
+
 test('Android smart merge reconciles downloaded backups through the file picker', async ({ page }, testInfo) => {
   await page.goto(origin + '/?platform=android')
   await checkOfflineMerge(page, {
@@ -262,7 +289,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(12)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(13)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

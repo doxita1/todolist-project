@@ -4,6 +4,18 @@ import { Copy, Download, X } from 'lucide-react'
 
 export type Notify = (message: string) => void
 
+export async function copySyncCode() {
+  const runtime = getPlatformRuntime()
+  try {
+    const result = await runtime.generateSyncCode()
+    if (!result.ok) return { ok: false, message: result.error }
+    await runtime.copyText(result.code)
+    return { ok: true, message: `已复制同步码（${(result.bytes / 1024).toFixed(1)} KB）` }
+  } catch {
+    return { ok: false, message: '复制同步码失败，请检查剪贴板权限后重试。' }
+  }
+}
+
 export async function exportBackup(notify: Notify) {
   const result = await getPlatformRuntime().exportJson()
   if (result.ok) notify('已导出 JSON 备份')

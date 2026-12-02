@@ -17,6 +17,8 @@ const api: TodoApi = {
   exportJson: (path) => ipcRenderer.invoke(channels.exportJson, path),
   importJson: (path) => ipcRenderer.invoke(channels.importJson, path),
   mergeImportJson: (path) => ipcRenderer.invoke(channels.mergeImportJson, path),
+  mergeSyncCode: (rawCode) => ipcRenderer.invoke(channels.mergeSyncCode, rawCode),
+  generateSyncCode: () => ipcRenderer.invoke(channels.generateSyncCode),
   getDataInfo: () => ipcRenderer.invoke(channels.getDataInfo),
   onUpdate(listener) {
     const receive = (_event: Electron.IpcRendererEvent, snapshot: Snapshot) => listener(snapshot)

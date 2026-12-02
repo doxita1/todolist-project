@@ -15,6 +15,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
+import { generateSyncCode } from '../shared/syncCode'
 import { getTodayKey, isValidDateKey } from '../shared/date'
 import { CommandHistory, todayTemplates } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
@@ -203,6 +204,10 @@ async function exportFile(
 }
 
 function handleUtilities() {
+  ipcMain.handle(channels.generateSyncCode, (event) => {
+    trusted(event)
+    return enqueue(() => generateSyncCode(data))
+  })
   ipcMain.handle(channels.copyText, (event, text: string) => {
     trusted(event)
     clipboard.writeText(text)
@@ -227,6 +232,20 @@ function handleUtilities() {
       path,
     ),
   )
+  function publishImport(incoming: AppData) {
+    const previous = data
+    data = incoming
+    history.clear()
+    return publish(previous)
+  }
+  ipcMain.handle(channels.mergeSyncCode, (event, rawCode: string) => {
+    trusted(event)
+    return enqueue(async () => {
+      const result = await storage.mergeSyncCode(rawCode)
+      if (!result.ok) return result
+      return { ok: true, snapshot: publishImport(result.data), stats: result.stats }
+    })
+  })
   async function importFile(event: IpcMainInvokeEvent, merge: boolean, sourcePath?: string) {
     const win = trusted(event)
     try {
@@ -242,10 +261,7 @@ function handleUtilities() {
       return await enqueue(async () => {
         const result = merge ? await storage.importMergeJson(path) : await storage.importJson(path)
         if (!result.ok) return result
-        const previous = data
-        data = result.data
-        history.clear()
-        const current = publish(previous)
+        const current = publishImport(result.data)
         return 'stats' in result ? { ok: true, snapshot: current, stats: result.stats } : { ok: true, snapshot: current }
       })
     } catch (error) {

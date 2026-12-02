@@ -7,6 +7,7 @@ import { CommandHistory, todayTemplates } from '../../shared/commands'
 import { getTodayKey } from '../../shared/date'
 import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
 import { mergeAppData } from '../../shared/merge'
+import { decodeSyncCode, generateSyncCode } from '../../shared/syncCode'
 import { parseImportedBackup } from '../../shared/validation'
 import { copyText, exportText, importBackupFile } from './mobileFiles'
 import { mobileStorage } from './mobileStorage'
@@ -36,6 +37,15 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     listeners.forEach(listener => listener(state))
     return state
   }
+  async function commitImport(data: Snapshot['data']) {
+    const saved = data === state.data ? data : await storage.save(data)
+    history.clear()
+    return publish(saved)
+  }
+  async function mergeIncoming(data: Snapshot['data']): Promise<MergeImportResult> {
+    const merged = mergeAppData(state.data, data)
+    return { ok: true, snapshot: await commitImport(merged.data), stats: merged.stats }
+  }
   function importJsonText(text: string): Promise<ImportResult>
   function importJsonText(text: string, mode: 'merge'): Promise<MergeImportResult>
   async function importJsonText(text: string, mode: 'merge' | 'replace' = 'replace'): Promise<ImportResult | MergeImportResult> {
@@ -43,11 +53,8 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     if (!parsed.ok) return parsed
     try {
       return await enqueue(async () => {
-        const merged = mode === 'merge' ? mergeAppData(state.data, parsed.data) : undefined
-        const next = merged?.data ?? parsed.data
-        const saved = next === state.data ? next : await storage.save(next)
-        history.clear()
-        return { ok: true as const, snapshot: publish(saved), ...(merged && { stats: merged.stats }) }
+        if (mode === 'merge') return mergeIncoming(parsed.data)
+        return { ok: true as const, snapshot: await commitImport(parsed.data) }
       })
     } catch (error) { return { ok: false, error: String(error) } }
   }
@@ -77,6 +84,14 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     importJsonText,
     importJson: () => importBackupFile(text => importJsonText(text)),
     mergeImportJson: () => importBackupFile(text => importJsonText(text, 'merge')),
+    generateSyncCode: () => enqueue(() => generateSyncCode(state.data)),
+    mergeSyncCode: rawCode => enqueue(async () => {
+      const decoded = await decodeSyncCode(rawCode)
+      if (!decoded.ok) return decoded
+      const result = await mergeIncoming(decoded.data)
+      void haptic('light')
+      return result
+    }).catch(() => ({ ok: false as const, error: '无法保存合并的数据，请重试。' })),
     getDataInfo: async () => ({ dataDir: native ? '应用私有目录 / dayclear-data.json' : '浏览器本地存储 / dayclear:v1:data', shortcutRegistered: false }),
     haptic,
     async syncSystemChrome(theme) {

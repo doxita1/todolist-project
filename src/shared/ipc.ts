@@ -45,6 +45,7 @@ export type ImportResult<Details extends object = {}> =
   | ({ ok: true; snapshot: Snapshot } & Details)
   | { ok: false; canceled?: boolean; error?: string }
 export type MergeImportResult = ImportResult<{ stats: MergeStats }>
+export type GenerateSyncCodeResult = { ok: true; code: string; bytes: number } | { ok: false; error: string }
 export interface TodoApi {
   read(): Promise<Snapshot>
   change(command: Command): Promise<Snapshot>
@@ -56,6 +57,8 @@ export interface TodoApi {
   exportJson(targetPath?: string): Promise<FileResult>
   importJson(sourcePath?: string): Promise<ImportResult>
   mergeImportJson(sourcePath?: string): Promise<MergeImportResult>
+  mergeSyncCode(rawCode: string): Promise<MergeImportResult>
+  generateSyncCode(): Promise<GenerateSyncCodeResult>
   getDataInfo(): Promise<{ dataDir: string; shortcutRegistered: boolean }>
   onUpdate(listener: (snapshot: Snapshot) => void): () => void
 }
@@ -70,6 +73,8 @@ export const channels = {
   exportJson: 'dayclear:export-json',
   importJson: 'dayclear:import-json',
   mergeImportJson: 'dayclear:merge-import-json',
+  mergeSyncCode: 'dayclear:merge-sync-code',
+  generateSyncCode: 'dayclear:generate-sync-code',
   getDataInfo: 'dayclear:data-info',
   updated: 'dayclear:data-updated',
 } as const

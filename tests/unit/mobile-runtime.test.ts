@@ -4,6 +4,8 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import type { BatchAddItem } from '../../src/shared/types'
 import { nativeStorage } from '../../src/renderer/platform/nativeCommit'
 import { createMobileRuntime } from '../../src/renderer/platform/mobileRuntime'
+import { encodeSyncCode } from '../../src/shared/syncCode'
+import { validateAndNormalizeAppData } from '../../src/shared/validation'
 import { addDays, getTodayKey } from '../../src/shared/date'
 import { buildWeeklySummaryReport, getDayStats } from '../../src/shared/reports'
 import { exportText } from '../../src/renderer/platform/mobileFiles'
@@ -40,6 +42,24 @@ describe('mobile command runtime', () => {
       expect(saved.data.settings.density).toBe(density)
       expect((await createMobileRuntime(false).read()).data.settings.density).toBe(density)
     }
+  })
+
+  it('publishes and pulses for a sync code only after the native merge commits', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///dayclear-data.tmp.json' })
+    vi.mocked(nativeStorage.commit).mockRejectedValueOnce(Error('write interrupted')).mockResolvedValue(undefined)
+    const runtime = createMobileRuntime(true)
+    const initial = await runtime.read(), published = vi.fn()
+    runtime.onUpdate(published)
+    const code = await encodeSyncCode(validateAndNormalizeAppData({ todos: [{ title: '来自桌面' }] }))
+    expect((await runtime.mergeSyncCode(code)).ok).toBe(false)
+    expect(await runtime.read()).toBe(initial)
+    expect(published).not.toHaveBeenCalled()
+    expect(Haptics.impact).not.toHaveBeenCalled()
+    const merged = await runtime.mergeSyncCode(code)
+    expect(merged).toMatchObject({ ok: true, snapshot: { revision: initial.revision + 1 }, stats: { addedTodos: 1 } })
+    expect(published).toHaveBeenCalledExactlyOnceWith(await runtime.read())
+    expect(Haptics.impact).toHaveBeenCalledExactlyOnceWith({ style: ImpactStyle.Light })
   })
 
   it('gives a light Android impact only after a reschedule is saved', async () => {

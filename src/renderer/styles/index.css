@@ -695,6 +695,25 @@ mark {
   min-height: min(285px, 45vh);
 }
 #merge-help { margin: 7px 0 16px; color: var(--soft); font-size: 13px; }
+.sync-code-section {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.sync-code-section p { margin: 6px 0 10px; font-size: 13px; color: var(--soft); }
+.sync-code-section textarea {
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--side);
+  font-size: 13px;
+  resize: vertical;
+}
+.sync-code-section .sync-feedback { margin: 8px 0 0; color: var(--green); }
+.sync-code-section [role='alert'] { color: color-mix(in srgb, var(--amber) 65%, var(--ink)); }
+.mobile-layout .sync-code-section button { min-height: 40px; }
 .merge-status {
   display: flex;
   align-items: center;

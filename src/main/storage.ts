@@ -2,6 +2,7 @@ import { constants, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs
 import { join } from 'node:path';
 import type { AppData } from '../shared/types';
 import { mergeAppData, type MergeResult } from '../shared/merge';
+import { decodeSyncCode } from '../shared/syncCode';
 import {
   createEmptyAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
 } from '../shared/validation';
@@ -119,27 +120,35 @@ export class JsonFileStorage {
   }
 
   importJson(sourcePath: string): Promise<ImportResult> {
-    return this.importBackup(sourcePath, async data => ({ data: await this.writeSnapshot(data) }));
+    return this.importBackup(() => this.readBackup(sourcePath), async data => ({ data: await this.writeSnapshot(data) }));
   }
 
   importMergeJson(sourcePath: string) {
-    return this.importBackup<MergeResult>(sourcePath, async incoming => {
-      const current = await this.loadCurrent();
-      const merged = mergeAppData(current, incoming);
-      if (merged.data !== current) await this.writeSnapshot(merged.data);
-      return merged;
-    });
+    return this.importBackup(() => this.readBackup(sourcePath), incoming => this.mergeCurrent(incoming));
   }
 
-  private importBackup<T>(sourcePath: string, commit: (incoming: AppData) => Promise<T>) {
+  mergeSyncCode(rawCode: string) {
+    return this.importBackup(() => decodeSyncCode(rawCode), incoming => this.mergeCurrent(incoming));
+  }
+
+  private async mergeCurrent(incoming: AppData): Promise<MergeResult> {
+    const current = await this.loadCurrent();
+    const merged = mergeAppData(current, incoming);
+    if (merged.data !== current) await this.writeSnapshot(merged.data);
+    return merged;
+  }
+
+  private async readBackup(path: string): Promise<ImportResult> {
+    try {
+      return parseImportedBackup(await readFile(path, 'utf8'));
+    } catch {
+      return { ok: false, error: '无法读取备份文件，请检查文件路径和访问权限。' };
+    }
+  }
+
+  private importBackup<T>(read: () => Promise<ImportResult>, commit: (incoming: AppData) => Promise<T>) {
     return this.enqueue<({ ok: true } & T) | { ok: false; error: string }>(async () => {
-      let text: string;
-      try {
-        text = await readFile(sourcePath, 'utf8');
-      } catch {
-        return { ok: false, error: '无法读取备份文件，请检查文件路径和访问权限。' };
-      }
-      const result = parseImportedBackup(text);
+      const result = await read();
       if (!result.ok) return result;
       try {
         return { ...await commit(result.data), ok: true };

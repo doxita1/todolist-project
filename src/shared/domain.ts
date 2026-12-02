@@ -7,6 +7,7 @@ import type {
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
+export { encodeSyncCode, decodeSyncCode } from './syncCode'
 export {
   buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildWeeklySummaryReport, getAllTags, getDayStats,
   getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, searchAll,

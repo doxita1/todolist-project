@@ -8,6 +8,7 @@ import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
+import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 
@@ -77,6 +78,23 @@ test('Friday review copies the checklist and sends unfinished work to next Monda
   })
 })
 
+test('desktop clipboard sync merges a mood review and preserves local writing and preferences', async ({ desktop: { page, dir } }) => {
+  await checkSyncCode(page, {
+    async seed(data) {
+      const path = join(dir, 'device-seed.json')
+      await writeFile(path, JSON.stringify(data))
+      expect((await page.evaluate(file => window.todoApi.importJson(file), path)).ok).toBe(true)
+      await page.reload()
+    },
+    readClipboard: () => clipboard(page),
+    persisted: async () => ({
+      current: JSON.parse(await readFile(join(dir, 'data.json'), 'utf8')),
+      backup: JSON.parse(await readFile(join(dir, 'data.json.bak'), 'utf8')),
+    }),
+    capture: () => shot(page, 'iter17-desktop-synccode-miku'),
+  })
+})
+
 test('desktop smart merge reconciles two offline backups and retains device preferences', async ({ desktop: { page, app, dir } }) => {
   await checkOfflineMerge(page, {
     async exportBackup(name) {
@@ -100,7 +118,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(16)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(17)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText('切换至 Miku 二次元主题')
   await expect(page.getByTestId('search-hit')).toHaveCount(0)

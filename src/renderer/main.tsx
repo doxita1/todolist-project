@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun } from 'lucide-react'
+import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -19,7 +19,7 @@ import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
 import { CommandSearchModal, type CommandAction } from './CommandSearchModal'
-import { exportBackup } from './Modal'
+import { copySyncCode, exportBackup } from './Modal'
 import { ShortcutHelpModal } from './ShortcutHelpModal'
 import { FocusModal } from './FocusModal'
 import { isTextEntry } from './keyboard'
@@ -216,6 +216,8 @@ function Desktop() {
       { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
       { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
       { id: 'export', title: '导出 JSON 备份', keywords: 'export backup 导出 备份', icon: Download, run: afterClose(() => exportBackup(notify)) },
+      { id: 'sync-code', title: '复制同步码（跨端同步）', keywords: 'sync clipboard 剪贴板 备份', icon: Copy,
+        run: afterClose(async () => notify((await copySyncCode()).message)) },
     ]
     if (runtime.platform === 'desktop') actions.push(
       { id: 'compact', title: '切换迷你置顶便签模式', keywords: 'compact mini 迷你 便签', icon: PanelsTopLeft, run: afterClose(() => {

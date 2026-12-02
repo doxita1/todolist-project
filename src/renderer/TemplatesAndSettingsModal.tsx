@@ -2,6 +2,7 @@ import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useState } from 'react'
 import {
   Check,
+  Copy,
   Download,
   FolderOpen,
   GitMerge,
@@ -15,7 +16,7 @@ import {
 import { formatTemplateSchedule } from '../shared/domain'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
-import { exportBackup, Modal, type Notify } from './Modal'
+import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
 import { densityOptions } from './density'
 
@@ -130,6 +131,55 @@ function mergeMessage(stats: MergeStats) {
     if (updated) changes.push(`更新 ${updated} ${unit}`)
   }
   return changes.length ? '合并完成：' + changes.join('、') : '数据已是最新，无需合并'
+}
+
+function SyncCodeSection({ notify }: { notify: Notify }) {
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>()
+
+  async function run(action: 'copy' | 'merge') {
+    setBusy(true)
+    try {
+      let message: string
+      if (action === 'copy') {
+        const copied = await copySyncCode()
+        if (!copied.ok) return setFeedback({ message: copied.message, error: true })
+        message = copied.message
+      } else {
+        const runtime = getPlatformRuntime()
+        const raw = input.trim() || (await runtime.readClipboardText?.().catch(() => ''))?.trim()
+        if (!raw) return setFeedback({ message: '请先粘贴同步码', error: true })
+        const result = await runtime.mergeSyncCode(raw)
+        if (!result.ok) return setFeedback({ message: result.error || '合并失败，请重试。', error: true })
+        message = mergeMessage(result.stats)
+        setInput('')
+      }
+      setFeedback({ message })
+      notify(message)
+    } catch {
+      setFeedback({ message: '同步码操作失败，请重试。', error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="sync-code-section">
+    <h3>剪贴板同步码 · 免文件跨端互传</h3>
+    <p>无需传文件：复制同步码发给另一台设备，粘贴后按最新修改智能合并。</p>
+    <textarea aria-label="同步码" data-testid="sync-code-input" rows={2} spellCheck={false}
+      placeholder="粘贴来自另一台设备的 DAYCLEAR1:... 同步码" value={input} disabled={busy}
+      onChange={event => { setInput(event.target.value); setFeedback(undefined) }} />
+    <div className="report-actions">
+      <button className="primary" data-testid="sync-code-copy-btn" disabled={busy} onClick={() => run('copy')}>
+        <Copy size={15} />复制同步码
+      </button>
+      <button className="quiet-btn" data-testid="sync-code-merge-btn" disabled={busy} onClick={() => run('merge')}>
+        <GitMerge size={15} />粘贴并智能合并
+      </button>
+    </div>
+    {feedback && <p className="sync-feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+  </section>
 }
 
 export function TemplatesAndSettingsModal({ close, notify }: { close: () => void; notify: Notify }) {
@@ -302,6 +352,8 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
           </section>
         )}
         {tab === '数据备份' && (
+          <>
+          <SyncCodeSection notify={notify} />
           <section>
             <h3>本地数据与备份</h3>
             <p>纯本地原子 JSON 存储，自动维护 .bak 备份</p>
@@ -335,6 +387,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               <Check size={15} />{mergeStatus}
             </p>}
           </section>
+          </>
         )}
       </div>
     </Modal>
