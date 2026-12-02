@@ -43,6 +43,17 @@ function cleanTags(tags: string[]): string[] {
   return [...new Set(tags.map(tag => tag.trim()).filter(Boolean))]
 }
 
+export function getFrequentTags(todos: TodoItem[], limit = 4): string[] {
+  const counts = new Map<string, number>()
+  for (const todo of todos) {
+    if (todo.status === 'dropped' || todo.status === 'carried_over') continue
+    for (const tag of new Set(todo.tags))
+      if (/^[\p{L}\p{N}_-]+$/u.test(tag)) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  }
+  return [...counts].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b))
+    .slice(0, Math.max(0, limit)).map(([tag]) => tag)
+}
+
 function nextOrder(data: AppData, bucket: TodoBucket, date: DateKey | null): number {
   let maxOrder = -1
   for (const todo of data.todos) {

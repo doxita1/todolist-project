@@ -4,7 +4,7 @@ import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
-  getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
+  getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask,
@@ -20,6 +20,22 @@ const tomorrow = '2026-12-03'
 const afterTomorrow = '2026-12-04'
 const now = new Date('2026-12-02T08:15:30.000Z')
 const later = new Date('2026-12-02T09:45:00.000Z')
+
+it('ranks frequent tags by distinct active or completed tasks and breaks ties by name', () => {
+  const data = validateAndNormalizeAppData({ todos: [
+    { title: '1', tags: ['work', 'b', 'b', 'c'] }, { title: '2', tags: ['work', 'a', 'd'], status: 'completed' },
+    { title: '3', tags: ['c'], status: 'carried_over' }, { title: '4', tags: ['d'], status: 'dropped' },
+  ] })
+  expect(getFrequentTags(data.todos)).toEqual(['work', 'a', 'b', 'c'])
+  expect(getFrequentTags(data.todos, 1)).toEqual(['work'])
+  expect(getFrequentTags(data.todos, 0)).toEqual([])
+  expect(getFrequentTags([])).toEqual([])
+})
+
+it('defaults startup to off for old backups and accepts only an explicit boolean', () => {
+  for (const value of [undefined, 'true', 1, false, true])
+    expect(validateAndNormalizeAppData({ settings: { launchAtStartup: value } }).settings.launchAtStartup).toBe(value === true)
+})
 
 function must<T>(value: T | null | undefined): T {
   if (value == null) throw new Error('Expected fixture item to exist')

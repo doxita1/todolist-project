@@ -5,6 +5,31 @@ const offsets = new Map([
   ['今天', 0], ['今日', 0], ['明天', 1], ['明日', 1], ['后天', 2], ['大后天', 3],
 ]);
 
+const urlToken = /^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu;
+const tagPattern = /#([\p{L}\p{N}_-]+)/gu;
+const helperDates = ['今天', '明天', '下周一'];
+
+export function applyQuickDateToken(text: string, token: string, currentDateToken?: string | null): string {
+  if (!helperDates.includes(token)) return text;
+  const words = text.trim().split(/\s+/u);
+  const active = currentDateToken === undefined ? words.find(word => helperDates.includes(word)) : currentDateToken;
+  const rest = words.filter(word => word && word !== active && word !== token);
+  return (active === token ? rest : [token, ...rest]).join(' ');
+}
+
+export function toggleTagInQuickInput(text: string, tag: string): string {
+  if (!/^[\p{L}\p{N}_-]+$/u.test(tag)) return text;
+  let removed = false;
+  const words = text.trim().split(/\s+/u).map(word => urlToken.test(word) ? word :
+    word.replace(tagPattern, (match, found: string) => {
+      if (found !== tag) return match;
+      removed = true;
+      return ' ';
+    }));
+  if (!removed) words.push('#' + tag);
+  return words.join(' ').replace(/\s+/gu, ' ').trim();
+}
+
 function parseDateToken(token: string, reference: DateKey): DateKey | undefined {
   let days = offsets.get(token);
   const weekday = /^(下)?(?:周|星期)([一二三四五六日天])$/u.exec(token);
@@ -26,14 +51,15 @@ function parseDateToken(token: string, reference: DateKey): DateKey | undefined 
   return isValidDateKey(candidate) ? candidate : undefined;
 }
 
-export function parseQuickInput(
-  raw: string, referenceDate: DateKey = getTodayKey(), { ignoreDateParse = false } = {},
-): ParsedQuickInput {
+export function parseQuickDraft(
+  raw: string, referenceDate: DateKey, { ignoreDateParse = false } = {},
+): { parsed: ParsedQuickInput; dateToken?: string } {
   const tags = new Set<string>();
   const words: string[] = [];
   let priority: ParsedQuickInput['priority'] = 'normal';
   let date: DateKey | undefined;
   let dateLabel: string | undefined;
+  let dateToken: string | undefined;
 
   for (const token of raw.trim().split(/\s+/u)) {
     if (/^[!！](?:重要|高)?$/u.test(token)) {
@@ -41,29 +67,34 @@ export function parseQuickInput(
       continue;
     }
     // URL fragments and punctuation are part of the link.
-    if (/^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu.test(token)) {
+    if (urlToken.test(token)) {
       words.push(token);
       continue;
     }
     if (!ignoreDateParse && !date) {
       date = parseDateToken(token, referenceDate);
       if (date) {
+        dateToken = token;
         dateLabel = token === date || token === date.slice(5) ? token : token + ' · ' + date.slice(5);
         continue;
       }
     }
-    words.push(token.replace(/#([\p{L}\p{N}_-]+)/gu, (_, tag: string) => {
+    words.push(token.replace(tagPattern, (_, tag: string) => {
       tags.add(tag);
       return ' ';
     }));
   }
   const title = words.join(' ').replace(/\s+/gu, ' ').trim();
   return {
-    title: title || raw.trim(),
-    tags: [...tags],
-    priority,
-    ...(title && date && { date, dateLabel }),
+    dateToken,
+    parsed: { title: title || raw.trim(), tags: [...tags], priority, ...(title && date && { date, dateLabel }) },
   };
+}
+
+export function parseQuickInput(
+  raw: string, referenceDate: DateKey = getTodayKey(), options: { ignoreDateParse?: boolean } = {},
+): ParsedQuickInput {
+  return parseQuickDraft(raw, referenceDate, options).parsed;
 }
 
 export interface ParsedBulkLine extends ParsedQuickInput {

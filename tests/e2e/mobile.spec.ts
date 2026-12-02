@@ -41,6 +41,50 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 23 Android quick-add chips retain touch focus and fit each theme', async ({ page }) => {
+  const today = '2026-12-03'
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.addInitScript(date => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+    version: 1, todos: [
+      { title: '整理本周的项目笔记', date, tags: ['工作', '项目记录'] },
+      { title: '选出下一次读书会的书目', date, tags: ['阅读', '读书会'] },
+      { title: '确认设计评审时间', date, tags: ['工作'] },
+    ],
+  })), today)
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const input = id('quick-add-input'), helpers = id('quick-add-helpers')
+  await expect(helpers).toHaveCount(0)
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await input.tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(helpers.getByRole('button')).toHaveCount(6)
+    await expect(id('quick-helper-date-下周一')).toBeVisible()
+    await expectFitsPhone(page.locator('html'))
+    expect(await helpers.evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+  }
+  const tomorrow = id('quick-helper-date-明天'), work = id('quick-helper-tag-工作')
+  await tomorrow.tap()
+  await expect(tomorrow).toHaveAttribute('aria-pressed', 'true')
+  await expect(input).toBeFocused()
+  await work.tap()
+  await expect(work).toHaveAttribute('aria-pressed', 'true')
+  await expect(input).toBeFocused()
+  await page.keyboard.insertText('准备项目评审')
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter23-android-quick-helpers.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  await id('quick-add-submit').tap()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('dayclear:v1:data')!).todos))
+    .toContainEqual(expect.objectContaining({ title: '准备项目评审', bucket: 'day', date: '2026-12-04', tags: ['工作'] }))
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  await page.getByRole('button', { name: '通用设置' }).tap()
+  await expect(page.getByRole('switch', { name: '开机自动启动' })).toHaveCount(0)
+  await expect(id('shortcut-record-btn')).toHaveCount(0)
+  await expect(page.locator('#shortcut')).toHaveCount(0)
+  await expectFitsPhone(id('settings-modal'))
+})
+
 test('Android note links, promote and duplicate fit the phone and work by touch in Inbox', async ({ page, context }) => {
   const url = 'https://docs.example.org/dayclear/checklist'
   await page.addInitScript(url => localStorage.setItem('dayclear:v1:data', JSON.stringify({

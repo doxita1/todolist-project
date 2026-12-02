@@ -84,6 +84,7 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   compactMode: boolean;
   minimizeToTray: boolean;
+  launchAtStartup: boolean;
   completionSound: boolean;
   globalQuickAddShortcut: string;
   sidebarCollapsed: boolean;

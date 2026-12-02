@@ -1,8 +1,9 @@
-import { useState, useRef, type ClipboardEvent } from 'react'
+import { useEffect, useMemo, useState, useRef, type ClipboardEvent } from 'react'
 import { Plus, Star, CornerDownLeft, CalendarDays, X } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
+import { getFrequentTags } from '../shared/domain'
 import type { BatchAddItem, DateKey } from '../shared/types'
-import { mergeBulkTodoText, parseBulkTodoLines, parseQuickInput, type ParsedBulkLine } from '../shared/parser'
+import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, toggleTagInQuickInput, type ParsedBulkLine } from '../shared/parser'
 import { PasteSplitBanner } from './PasteSplitBanner'
 import { useStore } from './store'
 
@@ -15,17 +16,57 @@ export function QuickAddBar({
   afterAdd: (destination?: DateKey, message?: string) => void
   focus?: boolean
 }) {
-  const { change } = useStore(),
+  const { data, change } = useStore(),
+    [focused, setFocused] = useState(false),
     [text, setText] = useState(''),
     [important, setImportant] = useState(false),
     [ignoreDateParse, setIgnoreDateParse] = useState(false),
     [paste, setPaste] = useState<{ lines: ParsedBulkLine[]; raw: string; start: number; end: number }>(),
     [splitting, setSplitting] = useState(false),
     busy = useRef(false),
+    form = useRef<HTMLFormElement>(null),
+    pointerDownOutside = useRef(false),
     input = useRef<HTMLInputElement>(null)
   const referenceDate = getTodayKey(),
-    parsed = parseQuickInput(text, referenceDate, { ignoreDateParse }),
+    { parsed, dateToken } = parseQuickDraft(text, referenceDate, { ignoreDateParse }),
     high = important || parsed.priority === 'high'
+  const frequentTags = useMemo(() => getFrequentTags(data.todos), [data.todos])
+
+  // Keep the next row under the pointer until its click lands, even on a long press.
+  // Collapsing immediately on blur moves that row between mousedown and click.
+  useEffect(() => {
+    if (!focused) return
+    let frame = 0
+    function pointerDown(event: PointerEvent) {
+      pointerDownOutside.current = event.target instanceof Node && !form.current?.contains(event.target)
+    }
+    function pointerEnd() {
+      if (!pointerDownOutside.current) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        pointerDownOutside.current = false
+        setFocused(!!form.current?.contains(document.activeElement))
+      })
+    }
+    window.addEventListener('pointerdown', pointerDown, true)
+    window.addEventListener('pointerup', pointerEnd, true)
+    window.addEventListener('pointercancel', pointerEnd, true)
+    window.addEventListener('blur', pointerEnd)
+    return () => {
+      cancelAnimationFrame(frame)
+      pointerDownOutside.current = false
+      window.removeEventListener('pointerdown', pointerDown, true)
+      window.removeEventListener('pointerup', pointerEnd, true)
+      window.removeEventListener('pointercancel', pointerEnd, true)
+      window.removeEventListener('blur', pointerEnd)
+    }
+  }, [focused])
+
+  function applyHelper(next: string) {
+    // Leave a separator for the next keystroke, including when the draft only contains chips.
+    setText(next ? next + ' ' : '')
+    input.current?.focus()
+  }
 
   function previewPaste(event: ClipboardEvent<HTMLInputElement>) {
     if (splitting) return
@@ -76,7 +117,12 @@ export function QuickAddBar({
   }
   return (
       <form
+        ref={form}
         className="quick"
+        onFocus={() => setFocused(true)}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget) && !pointerDownOutside.current) setFocused(false)
+        }}
         onKeyDown={event => {
           if (paste && !splitting && event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -135,6 +181,23 @@ export function QuickAddBar({
           </button>
         </div>
         {paste && <PasteSplitBanner lines={paste.lines} saving={splitting} confirm={confirmPaste} merge={mergePaste} cancel={dismissPaste} />}
+        {!paste && (focused || text.trim().length > 0) && (
+          <div className="quick-helpers" data-testid="quick-add-helpers" role="group" aria-label="快捷日期与标签">
+            {(date === null ? ['今天', '明天'] : ['明天', '下周一']).map(token => (
+              <button key={token} type="button" data-testid={'quick-helper-date-' + token}
+                aria-pressed={dateToken === token} onMouseDown={event => event.preventDefault()}
+                onClick={() => {
+                  applyHelper(applyQuickDateToken(text, token, dateToken ?? null))
+                  setIgnoreDateParse(false)
+                }}>{token}</button>
+            ))}
+            {frequentTags.map(tag => (
+              <button key={tag} type="button" data-testid={'quick-helper-tag-' + tag}
+                aria-pressed={parsed.tags.includes(tag)} onMouseDown={event => event.preventDefault()}
+                onClick={() => applyHelper(toggleTagInQuickInput(text, tag))}>#{tag}</button>
+            ))}
+          </div>
+        )}
         {!paste && (parsed.date || high || parsed.tags.length > 0) && (
           <div className="preview">
             {parsed.date && (

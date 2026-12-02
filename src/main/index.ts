@@ -7,12 +7,14 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  screen,
   shell,
   Tray,
   type IpcMainInvokeEvent,
   type Rectangle,
 } from 'electron'
-import { writeFile } from 'node:fs/promises'
+import { renameSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
@@ -22,6 +24,8 @@ import { CommandHistory, prepareStartupData } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
 import { isSafeExternalUrl } from '../shared/links'
 import type { AppData } from '../shared/types'
+import { getDayStats } from '../shared/reports'
+import { clampWindowBounds, DEFAULT_MAIN_WINDOW_SIZE, formatTrayTooltip, MIN_MAIN_WINDOW_SIZE } from '../shared/windowBounds'
 
 const assets = app.isPackaged
   ? join(process.resourcesPath, 'app.asar.unpacked', 'assets')
@@ -39,6 +43,7 @@ const captureUrl = new URL(entry)
 captureUrl.searchParams.set('mode', 'quick-capture')
 const dataDir = process.env.DAYCLEAR_DATA_DIR || app.getPath('userData')
 const storage = new JsonFileStorage(dataDir)
+const windowStatePath = join(dataDir, 'window-state.json')
 let main: BrowserWindow | undefined, capture: BrowserWindow | undefined, tray: Tray
 let data: AppData,
   revision = 0,
@@ -52,24 +57,73 @@ let shortcutRegistered = false
 const snapshot = () => ({ revision, data, compactPinned, shortcutRegistered })
 const trayEnabled = () => data.settings.minimizeToTray && process.env.DAYCLEAR_E2E !== '1'
 
+let boundsTimer: ReturnType<typeof setTimeout> | undefined
 
+async function restoreWindowState() {
+  try {
+    const saved: unknown = JSON.parse(await readFile(windowStatePath, 'utf8'))
+    const restored = clampWindowBounds(saved, screen.getAllDisplays().map(display => display.workArea))
+    if (restored) {
+      const { maximized, ...bounds } = restored
+      normalBounds = bounds
+      wasMaximized = maximized
+    }
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      console.warn('Could not restore window bounds', error)
+  }
+}
 
-function layout(compact: boolean) {
+function rememberBounds() {
+  if (!main || main.isDestroyed() || main.isMinimized() || data.settings.compactMode) return false
+  normalBounds = main.getNormalBounds()
+  wasMaximized = main.isMaximized()
+  return true
+}
+
+function writeWindowState() {
+  clearTimeout(boundsTimer)
+  boundsTimer = undefined
+  if (!normalBounds) return
+  try {
+    writeFileSync(windowStatePath + '.tmp', JSON.stringify({ ...normalBounds, maximized: wasMaximized }))
+    renameSync(windowStatePath + '.tmp', windowStatePath)
+  } catch (error) {
+    console.warn('Could not save window bounds', error)
+  }
+}
+
+function scheduleWindowState() {
+  if (!rememberBounds()) return
+  clearTimeout(boundsTimer)
+  boundsTimer = setTimeout(writeWindowState, 250)
+}
+
+function flushWindowState() {
+  if (rememberBounds() || boundsTimer) writeWindowState()
+}
+
+function layout(compact: boolean, startup = false) {
   if (!main) return
   if (compact) {
-    wasMaximized = main.isMaximized()
-    if (wasMaximized) main.unmaximize()
-    normalBounds = main.getBounds()
+    if ((!startup || !normalBounds) && !main.isMinimized()) {
+      normalBounds = main.getNormalBounds()
+      wasMaximized = main.isMaximized()
+      writeWindowState()
+    }
+    if (main.isMaximized()) main.unmaximize()
     main.setMinimumSize(350, 400)
     main.setSize(350, 540)
     main.setResizable(false)
     main.setMaximizable(false)
   } else {
+    const bounds = normalBounds, maximized = wasMaximized
     main.setResizable(true)
     main.setMaximizable(true)
-    main.setMinimumSize(760, 540)
-    if (normalBounds) main.setBounds(normalBounds)
-    if (wasMaximized) main.maximize()
+    const area = screen.getDisplayMatching(bounds ?? main.getBounds()).workArea
+    main.setMinimumSize(Math.min(MIN_MAIN_WINDOW_SIZE.width, area.width), Math.min(MIN_MAIN_WINDOW_SIZE.height, area.height))
+    if (bounds) main.setBounds(bounds)
+    if (maximized) main.maximize()
   }
   compactPinned = true
   main.setAlwaysOnTop(compact || data.settings.alwaysOnTop)
@@ -89,8 +143,7 @@ function syncWindowBackgrounds() {
 function makeWindow(quick: boolean) {
   const url = quick ? captureUrl.href : entry.href
   const win = new BrowserWindow({
-    width: quick ? 460 : 1060,
-    height: quick ? 248 : 748,
+    ...(quick ? { width: 460, height: 248 } : normalBounds ?? DEFAULT_MAIN_WINDOW_SIZE),
     frame: false,
     show: false,
     resizable: !quick,
@@ -155,18 +208,44 @@ function enqueue<T>(operation: () => Promise<T>) {
   return task
 }
 
+// Electron accepts the literal minus sign, while the recorder names the key "Minus".
+const nativeAccelerator = (combo: string) => combo.replace(/(^|\+)Minus$/i, '$1-')
+
 function registerShortcut(previous?: string) {
-  if (previous && shortcutRegistered) globalShortcut.unregister(previous)
+  if (previous && shortcutRegistered) globalShortcut.unregister(nativeAccelerator(previous))
   shortcutRegistered = false
   const shortcut = data.settings.globalQuickAddShortcut
   try {
-    if (shortcut) shortcutRegistered = globalShortcut.register(shortcut, toggleCapture)
+    if (shortcut) shortcutRegistered = globalShortcut.register(nativeAccelerator(shortcut), toggleCapture)
   } catch {
     // Electron rejects invalid accelerator names. Keep the preference editable.
   }
 }
 
+function syncLaunchAtStartup() {
+  if (app.isPackaged && process.env.DAYCLEAR_E2E !== '1')
+    app.setLoginItemSettings({ openAtLogin: Boolean(data.settings.launchAtStartup) })
+}
+
+let lastTrayTooltip = ''
+function updateTray() {
+  const tooltip = formatTrayTooltip(getDayStats(data, getTodayKey()))
+  if (!tray || tooltip === lastTrayTooltip) return
+  tray.setToolTip(tooltip)
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '今日进度：' + tooltip.slice('日清 · 今日'.length).trimStart(), enabled: false },
+    { type: 'separator' },
+    { label: '打开日清', click: showMain },
+    { label: '快速记一条', click: toggleCapture },
+    { type: 'separator' },
+    { label: '退出日清', click: () => app.quit() },
+  ]))
+  lastTrayTooltip = tooltip
+}
+
 function publish(previous: AppData) {
+  if (previous.settings.launchAtStartup !== data.settings.launchAtStartup) syncLaunchAtStartup()
+  updateTray()
   if (previous.settings.theme !== data.settings.theme) syncWindowBackgrounds()
   if (previous.settings.compactMode !== data.settings.compactMode) layout(data.settings.compactMode)
   else if (!data.settings.compactMode && previous.settings.alwaysOnTop !== data.settings.alwaysOnTop)
@@ -288,6 +367,8 @@ function handleUtilities() {
 
 async function start() {
   data = await storage.load()
+  await restoreWindowState()
+  syncLaunchAtStartup()
   nativeTheme.on('updated', () => {
     if (data.settings.theme === 'system') syncWindowBackgrounds()
   })
@@ -336,8 +417,13 @@ async function start() {
       win.isMaximized() ? win.unmaximize() : win.maximize()
   })
   main = makeWindow(false)
-  layout(data.settings.compactMode)
+  layout(data.settings.compactMode, true)
+  main.on('move', scheduleWindowState)
+  main.on('resize', scheduleWindowState)
+  main.on('maximize', scheduleWindowState)
+  main.on('unmaximize', scheduleWindowState)
   main.on('close', (event) => {
+    flushWindowState()
     if (!quitting && trayEnabled()) {
       event.preventDefault()
       main?.hide()
@@ -348,15 +434,8 @@ async function start() {
     app.quit()
   })
   tray = new Tray(join(assets, 'tray.png'))
-  tray.setToolTip('日清 · DayClear')
-  const menu = Menu.buildFromTemplate([
-    { label: '打开日清', click: showMain },
-    { label: '快速记一条', click: toggleCapture },
-    { type: 'separator' },
-    { label: '退出日清', click: () => app.quit() },
-  ])
+  updateTray()
   tray.on('click', () => (main?.isVisible() && !main.isMinimized() ? main.hide() : showMain()))
-  tray.on('right-click', () => tray.popUpContextMenu(menu))
 }
 if (process.env.DAYCLEAR_DISABLE_SINGLE_INSTANCE !== '1' && !app.requestSingleInstanceLock()) app.quit()
 else {
@@ -364,6 +443,7 @@ else {
   app.on('activate', showMain)
   app.on('before-quit', () => {
     quitting = true
+    flushWindowState()
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   void app

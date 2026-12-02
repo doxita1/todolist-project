@@ -1,4 +1,5 @@
 import { isValidDateKey } from './date';
+import { DEFAULT_QUICK_ADD_SHORTCUT } from './shortcut';
 import { DAILY_MOODS } from './types';
 import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, TrashedTodo, WeekdayNumber } from './types';
 
@@ -8,8 +9,9 @@ export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   alwaysOnTop: false,
   compactMode: false,
   minimizeToTray: true,
+  launchAtStartup: false,
   completionSound: false,
-  globalQuickAddShortcut: 'CommandOrControl+Shift+Space',
+  globalQuickAddShortcut: DEFAULT_QUICK_ADD_SHORTCUT,
   sidebarCollapsed: false,
 });
 
@@ -158,7 +160,7 @@ function normalizeSettings(value: unknown): AppSettings {
   if (!isRecord(value)) return settings;
   if (isTheme(value.theme)) settings.theme = value.theme;
   if (isDensity(value.density)) settings.density = value.density;
-  for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'completionSound', 'sidebarCollapsed'] as const) {
+  for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'] as const) {
     if (typeof value[key] === 'boolean') settings[key] = value[key];
   }
   if (typeof value.globalQuickAddShortcut === 'string') settings.globalQuickAddShortcut = value.globalQuickAddShortcut;
@@ -212,7 +214,7 @@ function hasDayClearData(raw: Fields): boolean {
   if (!isRecord(settings)) return false;
   if (typeof settings.globalQuickAddShortcut === 'string') return true;
   if (versioned && (isTheme(settings.theme) || isDensity(settings.density))) return true;
-  const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'completionSound', 'sidebarCollapsed'];
+  const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'];
   return flags.filter(key => typeof settings[key] === 'boolean').length >= (versioned ? 1 : 2);
 }
 

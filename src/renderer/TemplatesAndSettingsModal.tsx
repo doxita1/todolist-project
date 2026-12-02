@@ -20,6 +20,8 @@ import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/typ
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
 import { densityOptions } from './density'
+import { DEFAULT_QUICK_ADD_SHORTCUT, formatAcceleratorLabel, keyboardEventToAccelerator } from '../shared/shortcut'
+import { useEventCallback } from './useEventCallback'
 
 function SchedulePicker({ value, onChange }: { value: TemplateSchedule; onChange: (next: TemplateSchedule) => void }) {
   return <div className="schedule-picker">
@@ -224,6 +226,8 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
   const [text, setText] = useState('')
   const [schedule, setSchedule] = useState<TemplateSchedule>({ kind: 'daily' })
   const [shortcut, setShortcut] = useState(settings.globalQuickAddShortcut)
+  const [recording, setRecording] = useState(false)
+  const [showKeyHint, setShowKeyHint] = useState(false)
   const desktop = getPlatformRuntime().platform === 'desktop'
   const [info, setInfo] = useState<{ dataDir: string; shortcutRegistered: boolean }>()
   useEffect(() => {
@@ -237,6 +241,28 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
     }
   }, [settings.globalQuickAddShortcut])
   const prefs = (patch: Partial<AppSettings>) => change({ type: 'settings', patch })
+  const saveShortcut = useEventCallback(async (combo: string) => {
+    setRecording(false)
+    setShortcut(combo)
+    if (await prefs({ globalQuickAddShortcut: combo })) {
+      const status = await getPlatformRuntime().getDataInfo()
+      setInfo(status)
+      notify(status.shortcutRegistered ? '快捷键已注册' : '快捷键未注册，请检查按键组合或占用情况')
+    }
+  })
+  useEffect(() => {
+    if (!recording) return
+    function capture(event: KeyboardEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') return setRecording(false)
+      const combo = keyboardEventToAccelerator(event)
+      if (combo) void saveShortcut(combo)
+      else setShowKeyHint(true)
+    }
+    window.addEventListener('keydown', capture, true)
+    return () => window.removeEventListener('keydown', capture, true)
+  }, [recording, saveShortcut])
   async function restoreBackup() {
     const result = await getPlatformRuntime().importJson()
     if (result.ok) {
@@ -267,7 +293,7 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
       </header>
       <div className="settings-tabs">
         {['每日模板', '通用设置', '数据备份', '回收站'].map((name) => (
-          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
+          <button key={name} aria-pressed={tab === name} onClick={() => { setRecording(false); setTab(name) }}
             data-testid={name === '回收站' ? 'settings-tab-trash' : undefined}>
             {name}
             {name === '回收站' && !!data.trash?.length && <small className="trash-count">{data.trash.length}</small>}
@@ -348,9 +374,10 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
             {(
               [
                 ['minimizeToTray', '关闭窗口最小化到托盘'],
+                ['launchAtStartup', '开机自动启动'],
                 ['completionSound', '勾选完成轻提示音'],
               ] as const
-            ).filter(([key]) => desktop || key !== 'minimizeToTray').map(([key, label]) => (
+            ).filter(([key]) => desktop || key === 'completionSound').map(([key, label]) => (
               <div className="preference" key={key}>
                 <span>{label}</span>
                 <button
@@ -372,20 +399,23 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
             </div>
             <form
               className="inline-form"
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault()
-                if (await prefs({ globalQuickAddShortcut: shortcut.trim() })) {
-                  const status = await getPlatformRuntime().getDataInfo()
-                  setInfo(status)
-                  notify(
-                    status.shortcutRegistered ? '快捷键已注册' : '快捷键未注册，请检查按键组合或占用情况',
-                  )
-                }
+                void saveShortcut(shortcut.trim())
               }}
             >
-              <input id="shortcut" value={shortcut} onChange={(e) => setShortcut(e.target.value)} />
+              <input id="shortcut" value={shortcut} title={formatAcceleratorLabel(shortcut)} onChange={(e) => setShortcut(e.target.value)} />
               <button className="quiet-btn">应用</button>
-            </form></>}
+              <button type="button" className="quiet-btn shortcut-record" data-testid="shortcut-record-btn"
+                aria-pressed={recording} onClick={() => { setRecording(!recording); setShowKeyHint(false) }}>
+                {recording ? '按下组合键…' : '按键录制'}
+              </button>
+            </form>
+            {shortcut.trim() !== DEFAULT_QUICK_ADD_SHORTCUT &&
+              <button type="button" className="shortcut-reset" data-testid="shortcut-reset-btn"
+                onClick={() => saveShortcut(DEFAULT_QUICK_ADD_SHORTCUT)}>恢复默认</button>}
+            {recording && showKeyHint && <p role="status">请配合 Ctrl / Alt 组合键，或按 Esc 取消</p>}
+            </>}
           </section>
         )}
         {tab === '数据备份' && (

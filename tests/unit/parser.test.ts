@@ -1,5 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mergeBulkTodoText, parseBulkTodoLines, parseQuickInput } from '../../src/shared/parser';
+import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
+
+describe('quick-add chips', () => {
+  it('adds or removes complete tags, preserving similar names and URL fragments', () => {
+    expect(toggleTagInQuickInput('  开会  ', '工作')).toBe('开会 #工作');
+    expect(toggleTagInQuickInput('开会#工作 #工作组 #工作 https://example.org/#工作', '工作'))
+      .toBe('开会 #工作组 https://example.org/#工作');
+    expect(toggleTagInQuickInput('#工作', '工作')).toBe('');
+    expect(toggleTagInQuickInput('', 'a-b_2')).toBe('#a-b_2');
+  });
+  it('switches or clears date tokens without changing dates embedded in prose or tags', () => {
+    expect(applyQuickDateToken('', '明天')).toBe('明天');
+    expect(applyQuickDateToken('明天会更好 #今天', '今天')).toBe('今天 明天会更好 #今天');
+    expect(applyQuickDateToken('今天 开会 今天', '下周一')).toBe('下周一 开会');
+    expect(applyQuickDateToken('下周一 开会', '下周一')).toBe('开会');
+    expect(applyQuickDateToken('周五 开会', '明天', '周五')).toBe('明天 开会');
+    expect(parseQuickDraft('明天 #工作', '2026-12-03').dateToken).toBe('明天');
+  });
+});
 
 describe('parseBulkTodoLines', () => {
   it('recognizes indented Markdown checklists, Unicode bullets and numbered lists', () => {
