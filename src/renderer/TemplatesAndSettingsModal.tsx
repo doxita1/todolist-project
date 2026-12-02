@@ -302,7 +302,7 @@ function TrashPanel() {
   </section>
 }
 
-export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initialTab: string; close: () => void; notify: Notify }) {
+export default function TemplatesAndSettingsModal({ initialTab, close, notify }: { initialTab: string; close: () => void; notify: Notify }) {
   const { data, change } = useStore()
   const { settings } = data
   const [tab, setTab] = useState(initialTab)

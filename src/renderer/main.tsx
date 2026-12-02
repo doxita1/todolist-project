@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun, Tag, Trash2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
@@ -6,26 +6,21 @@ import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
 import type { ResolvedTheme } from './theme'
 import { TitleBar } from './TitleBar'
-import { Sidebar, type View } from './Sidebar'
+import { Sidebar } from './Sidebar'
+import type { View } from './Sidebar'
 import { DayHeader } from './DayHeader'
 import { WeekStrip } from './WeekStrip'
 import { useEventCallback } from './useEventCallback'
 import { densityOptions } from './density'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
-import { QuickCaptureWindow } from './QuickCaptureWindow'
 import { TodoList } from './TodoList'
-import { DateToast, Toast, type DeletionNotice } from './Toast'
-import { DailySummaryModal } from './DailySummaryModal'
-import { SummaryHistoryView } from './SummaryHistoryView'
+import { DateToast, Toast } from './Toast'
+import type { DeletionNotice } from './Toast'
 import { YesterdayBanner } from './YesterdayBanner'
-import { OverdueCatchUpModal } from './OverdueCatchUpModal'
-import { CommandSearchModal, type CommandAction } from './CommandSearchModal'
+import type { CommandAction } from './CommandSearchModal'
 import { copySyncCode, exportBackup } from './Modal'
-import { ShortcutHelpModal } from './ShortcutHelpModal'
-import { FocusModal } from './FocusModal'
 import { isTextEntry } from './keyboard'
-import { TemplatesAndSettingsModal } from './TemplatesAndSettingsModal'
 import type { SearchHit } from '../shared/types'
 import './style.css'
 import './styles/index.css'
@@ -35,8 +30,17 @@ import './styles/bulk.css'
 import './styles/week.css'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
-import { MobileCalendarSheet } from './MobileCalendarSheet'
 import { getPlatformRuntime } from './platform/runtime'
+
+const DailySummaryModal = lazy(() => import('./DailySummaryModal'))
+const SummaryHistoryView = lazy(() => import('./SummaryHistoryView'))
+const TemplatesAndSettingsModal = lazy(() => import('./TemplatesAndSettingsModal'))
+const CommandSearchModal = lazy(() => import('./CommandSearchModal'))
+const OverdueCatchUpModal = lazy(() => import('./OverdueCatchUpModal'))
+const FocusModal = lazy(() => import('./FocusModal'))
+const ShortcutHelpModal = lazy(() => import('./ShortcutHelpModal'))
+const QuickCaptureWindow = lazy(() => import('./QuickCaptureWindow'))
+const MobileCalendarSheet = lazy(() => import('./MobileCalendarSheet'))
 
 if (import.meta.env.PROD && getPlatformRuntime().platform === 'web' && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register('./sw.js').catch(error => console.warn('离线缓存注册失败', error))
@@ -295,14 +299,14 @@ function Desktop() {
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
           <Sidebar {...{ view, date, select, navigate, reschedule }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
-        <div className="main-canvas" id="main-canvas">
-        <main className="scroll">
+        <div className="main-canvas">
+        <main className="scroll" id="main-canvas">
           <div className="content">
             {view === 'inbox' && !compact ? (
               <InboxView {...{ today, reschedule }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
-              <SummaryHistoryView {...{ today, select, review, notify }} />
+              <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }} /></Suspense>
             ) : (
               <>
                 <DayHeader
@@ -372,26 +376,31 @@ function Desktop() {
       </div>
       {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate}
         summary={() => open('summary', view === 'day' ? shownDate : today)} />}
-      {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
-        select={value => { select(value); void open('') }} />}
       {deletion && <Toast deletion={deletion} clear={clear} />}
       {destination && <DateToast destination={destination} jump={jump} clear={clearDestination} />}
-      {modal === 'summary' && (
-        <DailySummaryModal
-          key={summaryDate}
-          date={summaryDate}
-          {...{ beforeLeave, notify }}
-          close={() => open('')}
-        />
-      )}
-      {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
-        initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
-      {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
-      {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
-      {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
-      <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />
+      <Suspense fallback={null}>
+        {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
+          select={value => { select(value); void open('') }} />}
+        {modal === 'summary' && (
+          <DailySummaryModal
+            key={summaryDate}
+            date={summaryDate}
+            {...{ beforeLeave, notify }}
+            close={() => open('')}
+          />
+        )}
+        {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
+          initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
+        {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
+        {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
+        {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
+      </Suspense>
+      {/* After first use, keep timer sessions alive while the dialog is closed. */}
+      <Suspense fallback={null}>
+        {focusId && <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />}
+      </Suspense>
       {notice && (
-        <div popover="manual" className="toast notice" role="status" ref={toast}>
+        <div popover="manual" className="toast notice" role="status" aria-live="polite" ref={toast}>
           {notice.message}
         </div>
       )}
@@ -401,7 +410,7 @@ function Desktop() {
 createRoot(document.getElementById('root')!).render(
   <Store>
     {getPlatformRuntime().platform === 'desktop' && new URLSearchParams(location.search).get('mode') === 'quick-capture' ? (
-      <QuickCaptureWindow />
+      <Suspense fallback={null}><QuickCaptureWindow /></Suspense>
     ) : (
       <Desktop />
     )}

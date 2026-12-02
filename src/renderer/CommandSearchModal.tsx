@@ -26,7 +26,7 @@ export interface CommandAction {
   run: () => void | Promise<unknown>
 }
 
-export function CommandSearchModal({
+export default function CommandSearchModal({
   close,
   choose,
   actions,

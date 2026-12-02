@@ -38,8 +38,16 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      requestAnimationFrame(() => {
+        if (previousFocus?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+          previousFocus.focus({ preventScroll: true })
+        }
+      })
+    }
   }, [])
   return (
     <dialog

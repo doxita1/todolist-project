@@ -42,6 +42,52 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 26 Android offers quick add past the entry and hides it during bulk triage and dialogs', async ({ page }) => {
+  await page.addInitScript(date => {
+    const titles = ['确认手册开本', '挑选封面纸样', '核对印刷报价', '收集展览资料', '整理采访提纲', '预约打样时间',
+      '校对目录页码', '挑选跨页照片', '标注插画色号', '整理参考书目', '更新展签文字', '核对图片署名',
+      '检查装订留白', '打印校对样张', '记录打样反馈', '调整内页字距', '复核出片文件', '归档设计稿']
+    localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1,
+      todos: titles.flatMap((title, i) => [{ title, date, tags: [i % 2 ? '印务' : '设计'] }, { title: title + '备忘' }]),
+    }))
+  }, getTodayKey())
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const fab = id('mobile-quick-add-fab'), canvas = page.locator('#main-canvas')
+  const scrollDown = () => canvas.evaluate(el => el.scrollTo(0, 480))
+  await expect(id('todo-row')).toHaveCount(18)
+  await expect(fab).toHaveCount(0)
+  await scrollDown()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(canvas.locator('.quick')).not.toBeInViewport()
+    for (const region of [page.locator('html'), canvas, fab]) await expectFitsPhone(region)
+    const rect = (await fab.boundingBox())!, nav = (await page.locator('.mobile-nav').boundingBox())!
+    expect(rect.y + rect.height).toBeLessThan(nav.y)
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter26-android-scroll-fab-miku-dark.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  await expect(id('settings-modal')).toBeVisible()
+  await expect(fab).toHaveCount(0)
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await fab.tap()
+  await expect(id('quick-add-input')).toBeFocused()
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(fab).toHaveCount(0)
+  await id('btn-bulk-mode').tap()
+  await scrollDown()
+  await expect(canvas.locator('.quick')).not.toBeInViewport()
+  await expect(id('bulk-action-bar')).toBeVisible()
+  await expect(fab).toHaveCount(0)
+  await id('mobile-nav-inbox').tap()
+  await scrollDown()
+  await fab.tap()
+  await expect(id('inbox-add-input')).toBeFocused()
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(0)
+})
+
 test('Iteration 25 Android fits habit history in four themes and downloads both archives', async ({ page }) => {
   await page.clock.setFixedTime(new Date(habitToday + 'T12:00:00'))
   await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), habitHistory())
@@ -1000,6 +1046,11 @@ test('web app manifest loads and Today persists edits across offline reloads', a
   await expect(page.getByTestId('todo-title')).toHaveText('离线整理笔记')
   await page.reload()
   await expect(page.getByTestId('todo-title')).toHaveText('离线整理笔记')
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  await expect(page.getByTestId('settings-modal')).toBeVisible()
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await page.getByTestId('mobile-nav-history').tap()
+  await expect(page.getByRole('heading', { name: '历史总结', exact: true })).toBeVisible()
 })
 
 test('touch quick dates retain dismissed text on Today and jump from Inbox to tomorrow', async ({ page }) => {

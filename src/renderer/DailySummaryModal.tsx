@@ -36,7 +36,7 @@ function CompletedTimeline({ items }: { items: TodoItem[] }) {
   )
 }
 
-export function DailySummaryModal({
+export default function DailySummaryModal({
   date,
   close,
   notify,

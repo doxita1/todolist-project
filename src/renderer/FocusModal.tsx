@@ -172,7 +172,7 @@ function Checklist({ todo }: { todo: TodoItem }) {
   </section>
 }
 
-export function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
+export default function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
   const { data, theme, change, saving, error } = useStore()
   const { session, edit } = useFocusTimers(id)
   const todo = id ? data.todos.find(item => item.id === id) : undefined

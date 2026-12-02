@@ -4,7 +4,7 @@ import { getRecentOverduePending } from '../shared/reports'
 import { Modal } from './Modal'
 import { useStore } from './store'
 
-export function OverdueCatchUpModal({ today, carryRecent, close }: {
+export default function OverdueCatchUpModal({ today, carryRecent, close }: {
   today: string; carryRecent: () => Promise<void>; close: () => void
 }) {
   const { data, change } = useStore()

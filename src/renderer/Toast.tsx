@@ -14,7 +14,7 @@ export function DateToast({ destination, jump, clear }: {
     return () => clearTimeout(timer)
   }, [destination, clear])
   return (
-    <div className="toast date-toast" role="status">
+    <div className="toast date-toast" role="status" aria-live="polite">
       {destination.message ?? (destination.moveLabel ? `${destination.moveLabel} ${short}（周${weekday.slice(-1)}）` : `已添加到 ${short}${relative ? '（' + relative + '）' : ''}`)}
       <button type="button" data-testid="toast-jump-date-btn" onClick={() => { jump(destination.date); clear() }}>
         前往查看
@@ -34,7 +34,7 @@ export function Toast({ deletion, clear }: { deletion: DeletionNotice; clear: ()
   }, [deletion, clear])
   if (!data.trash?.length || (count === undefined && !data.trash.some(entry => entry.item.id === id))) return null
   return (
-    <div className="toast" role="status">
+    <div className="toast" role="status" aria-live="polite">
       {count === undefined ? '已删除待办' : `已删除 ${count} 项`}
       <button
         data-testid="toast-undo-btn"

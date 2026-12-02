@@ -35,7 +35,7 @@ function Group({ title, entries }: { title: string; entries: string[][] }) {
   </section>
 }
 
-export function ShortcutHelpModal({ close }: { close: () => void }) {
+export default function ShortcutHelpModal({ close }: { close: () => void }) {
   return <Modal name="shortcut-help-modal" label="快捷键速查" close={close}>
     <header className="sheet-head"><h2>快捷键速查</h2></header>
     <div className="sheet-body shortcut-groups">

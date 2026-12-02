@@ -4,6 +4,7 @@ import type { DayStats, TodoItem } from '../shared/types'
 import { EmptyState, AllCleared } from './EmptyState'
 import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
+import { MobileQuickAddFab } from './MobileQuickAddFab'
 import { TodoRow, type RowShortcuts } from './TodoRow'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
@@ -269,6 +270,7 @@ export function TodoList({
           {archive && rows(old)}
         </>
       )}
+      {isMobile && !modalOpen && !bulk && !closingIds && <MobileQuickAddFab />}
       {(bulk || closingIds) && <BulkActionBar key={bulk ? 'active' : 'closing'} ids={closingIds ?? selectedIds} {...{ date, busy, submit }}
         closing={closingIds !== null} onClosed={() => setClosingIds(null)} cancel={exitBulk} />}
     </div>

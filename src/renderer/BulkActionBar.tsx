@@ -95,6 +95,6 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
         </button>
       </div>
       <button className="bulk-cancel" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><X /></button>
-    </div>, document.getElementById('main-canvas')!,
+    </div>, document.querySelector('.main-canvas')!,
   )
 }

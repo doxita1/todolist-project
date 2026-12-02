@@ -769,10 +769,7 @@ h1 {
   z-index: 4;
 }
 .date-toast button { white-space: nowrap; }
-.capture section {
-  padding: 22px;
-}
-.capture header {
+.capture .titlebar {
   gap: 10px;
 }
 .dest {
@@ -784,7 +781,6 @@ h1 {
   font-size: 12px;
   padding: 4px 11px;
 }
-.capture section > small,
 dialog small {
   font-size: 11px;
   color: var(--muted);

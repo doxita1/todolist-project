@@ -143,7 +143,7 @@ function syncWindowBackgrounds() {
 function makeWindow(quick: boolean) {
   const url = quick ? captureUrl.href : entry.href
   const win = new BrowserWindow({
-    ...(quick ? { width: 460, height: 248 } : normalBounds ?? DEFAULT_MAIN_WINDOW_SIZE),
+    ...(quick ? { width: 460, height: 304 } : normalBounds ?? DEFAULT_MAIN_WINDOW_SIZE),
     frame: false,
     show: false,
     resizable: !quick,

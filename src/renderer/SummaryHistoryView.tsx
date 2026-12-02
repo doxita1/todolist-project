@@ -7,7 +7,7 @@ import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
 import { InsightsCard } from './InsightsCard'
 
-export function SummaryHistoryView({
+export default function SummaryHistoryView({
   today,
   select,
   review,
