@@ -855,6 +855,9 @@ mark {
 .detail-tag button { flex: none; width: 21px; align-self: stretch; color: inherit; border-radius: 50%; }
 .detail-chips > input { width: 8em; min-width: 0; background: var(--card); border-style: dashed; }
 .detail-chips > button, .details .row-date-picker { background: var(--card); color: var(--soft); }
+.note-links > button { display: inline-flex; align-items: center; gap: 5px; color: var(--blue); }
+.note-links svg { flex: none; }
+.note-links span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-suggestions button { border-color: transparent; background: var(--side); }
 .detail-reschedule { padding-block: 6px 10px; border-bottom: 1px solid var(--line); }
 .detail-reschedule .eyebrow { margin-right: 3px; }

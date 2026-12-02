@@ -74,6 +74,10 @@ export class CommandHistory {
 
 function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'duplicate':
+      return domain.duplicateTodo(data, command.id).data
+    case 'sub-promote':
+      return domain.promoteSubtask(data, command.id, command.subId).data
     case 'log-focus':
       return domain.addFocusSeconds(data, command.id, command.seconds)
     case 'trash-restore':

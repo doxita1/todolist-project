@@ -12,11 +12,11 @@ export type Command =
   | { type: 'trash-empty' }
   | { type: 'carry-recent'; today: DateKey; targetDate: DateKey }
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
-  | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
+  | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'duplicate' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }
   | { type: 'sub-add'; id: string; title: string }
-  | { type: 'sub-toggle' | 'sub-delete'; id: string; subId: string }
+  | { type: 'sub-toggle' | 'sub-delete' | 'sub-promote'; id: string; subId: string }
   | { type: 'move' | 'carry'; id: string; date: string }
   | { type: 'sub-edit'; id: string; subId: string; title: string }
   | { type: 'carry-all'; fromDate: DateKey; targetDate: DateKey }
@@ -56,6 +56,7 @@ export interface TodoApi {
   window(action: WindowAction, date?: DateKey): Promise<void>
   onShowDate?(listener: (date: DateKey) => void): () => void
   copyText(text: string): Promise<void>
+  openExternalUrl(url: string): Promise<{ ok: boolean; error?: string }>
   readClipboardText(): Promise<string>
   exportMarkdown(defaultFilename: string, content: string, targetPath?: string): Promise<FileResult>
   exportJson(targetPath?: string): Promise<FileResult>
@@ -72,6 +73,7 @@ export const channels = {
   window: 'dayclear:window',
   showDate: 'dayclear:show-date',
   copyText: 'dayclear:copy-text',
+  openExternalUrl: 'dayclear:open-external-url',
   readClipboardText: 'dayclear:read-clipboard',
   exportMarkdown: 'dayclear:export-markdown',
   exportJson: 'dayclear:export-json',

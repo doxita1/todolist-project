@@ -5,6 +5,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { CommandHistory, prepareStartupData } from '../../shared/commands'
 import { getTodayKey } from '../../shared/date'
+import { isSafeExternalUrl } from '../../shared/links'
 import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
 import { mergeAppData } from '../../shared/merge'
 import { decodeSyncCode, generateSyncCode } from '../../shared/syncCode'
@@ -68,7 +69,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     change: command => enqueue(async () => {
       const saved = await history.commit(state.data, command, storage.save)
       if (saved === state.data) return state
-      if (command.type === 'move') void haptic('light')
+      if (command.type === 'move' || command.type === 'duplicate' || command.type === 'sub-promote') void haptic('light')
       if (command.type.startsWith('batch-')) void haptic(command.type === 'batch-delete' ? 'medium' : 'light')
       if (command.type === 'summary-upsert' && command.markReviewed) void haptic('medium')
       if (command.type === 'complete' || (command.type === 'toggle' && saved.todos.find(todo => todo.id === command.id)?.status === 'completed') ||
@@ -78,6 +79,16 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     onUpdate(listener) { listeners.add(listener); return () => listeners.delete(listener) },
     window: async () => {},
     copyText: text => copyText(native, text),
+    async openExternalUrl(url) {
+      if (!isSafeExternalUrl(url)) return { ok: false, error: '仅支持 HTTP 和 HTTPS 链接' }
+      try {
+        // noopener can return null even when the browser opened the link successfully.
+        window.open(url, '_blank', 'noopener,noreferrer')
+        return { ok: true }
+      } catch {
+        return { ok: false, error: '未能打开链接' }
+      }
+    },
     readClipboardText: async () => native ? (await Clipboard.read()).value : navigator.clipboard.readText(),
     exportMarkdown: (filename, text) => exportText(native, filename, text),
     exportJson: async () => exportText(native, '日清备份-' + getTodayKey() + '.json', JSON.stringify((await enqueue(async () => state)).data, null, 2) + '\n'),

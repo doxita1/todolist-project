@@ -8,6 +8,7 @@ import type {
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
 export { encodeSyncCode, decodeSyncCode } from './syncCode'
+export { extractSafeLinks, isSafeExternalUrl, type SafeNoteLink } from './links'
 export {
   buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, getAllTags, getDayStats,
   getDayTodos, getInboxTodos, getMonthCalendarIndicators, getRecentOverduePending, getUnreviewedYesterdayPending, searchAll,
@@ -123,6 +124,27 @@ export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Da
     return createTodo({ ...input, date }, order, stamp)
   })
   return { data: { ...data, todos: [...data.todos, ...addedItems] }, addedItems }
+}
+
+export function duplicateTodo(data: AppData, id: string, now = new Date()): { data: AppData; item: TodoItem | null } {
+  const source = data.todos.find(todo => todo.id === id)
+  if (!source) return { data, item: null }
+  const { bucket, date, title, note, tags, priority } = source
+  const item = createTodo({ bucket, date, title, note, tags, priority }, nextOrder(data, bucket, date), now.toISOString())
+  item.subtasks = source.subtasks.map(sub => ({ id: createId('sub'), title: sub.title, completed: false }))
+  return { data: { ...data, todos: [...data.todos, item] }, item }
+}
+
+export function promoteSubtask(data: AppData, todoId: string, subtaskId: string, now = new Date()): {
+  data: AppData; item: TodoItem | null
+} {
+  const parent = data.todos.find(todo => todo.id === todoId)
+  const subtask = parent?.subtasks.find(sub => sub.id === subtaskId)
+  if (!parent || !subtask) return { data, item: null }
+  const { bucket, date, tags } = parent
+  const item = createTodo({ bucket, date, title: subtask.title, tags, priority: 'normal' }, nextOrder(data, bucket, date), now.toISOString())
+  const updated = deleteSubtask(data, todoId, subtaskId, now)
+  return { data: { ...updated, todos: [...updated.todos, item] }, item }
 }
 
 export function toggleTodoComplete(data: AppData, id: string, now = new Date()): AppData {

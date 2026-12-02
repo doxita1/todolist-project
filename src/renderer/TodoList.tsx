@@ -146,7 +146,8 @@ export function TodoList({
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
-      if ((key === 'enter' || key === ' ') && event.target instanceof Element && event.target.closest('.detail-chips button, .editorial-card button')) return
+      if ((key === 'enter' || key === ' ') && event.target instanceof Element &&
+        event.target.closest('.detail-chips button, .editorial-card button, .actions button, .sub-tools button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return

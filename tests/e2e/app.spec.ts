@@ -161,6 +161,56 @@ const change = (page: Page, command: Command) => page.evaluate((c) => window.tod
 const snapshot = (page: Page) => page.evaluate(() => window.todoApi.read())
 const clipboard = (page: Page) => page.evaluate(() => window.todoApi.readClipboardText())
 
+test('Miku note links, subtask promotion and completed checklist duplication', async ({ desktop: { app, page } }) => {
+  const url = 'https://github.com/doxita1/todolist-project'
+  const title = '整理日清项目文档'
+  await page.getByTestId('btn-theme-miku').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await add(page, title + ' #项目')
+  const parent = rows(page, title)
+  await expect(parent.getByTestId('todo-duplicate-btn')).toHaveCount(0)
+  await parent.getByTestId('todo-expand-btn').click()
+  const input = parent.getByTestId('subtask-input')
+  for (const sub of ['校对使用说明', '整理发布记录']) {
+    await input.fill(sub)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  await parent.getByLabel('校对使用说明').click()
+  await expect(parent.getByLabel('校对使用说明')).toBeChecked()
+  await expect(parent.getByTestId('note-links-bar')).toHaveCount(0)
+  await page.evaluate(url => window.todoApi.copyText('项目仓库：' + url + '。'), url)
+  await parent.getByLabel('备注').press('Control+v')
+  const chip = parent.getByTestId('note-link-chip')
+  await expect(chip).toHaveText('github.com/doxita1/todolist-project')
+  await expect(chip).toHaveAttribute('title', url)
+  await Promise.all([
+    app.waitForEvent('console', message => message.text() === 'dayclear:open-external-url ' + url),
+    chip.click(),
+  ])
+  expect(await page.evaluate(url => window.todoApi.openExternalUrl(url), url)).toEqual({ ok: true })
+  expect((await page.evaluate(() => window.todoApi.openExternalUrl('file:///C:/Windows'))).ok).toBe(false)
+  const promote = parent.locator('.sub-line').filter({ hasText: '整理发布记录' }).getByTestId('subtask-promote-btn')
+  await promote.focus()
+  await shot(page, 'iter22-desktop-links-promote-miku')
+  await page.keyboard.press('j')
+  await expect(parent).toHaveAttribute('data-keyboard-focused', 'true')
+  await promote.press('Enter')
+  await expect(page.getByText('已转为独立待办', { exact: true })).toBeVisible()
+  await expect(parent.getByTestId('subtask-checkbox')).toHaveCount(1)
+  await expect(rows(page, '整理发布记录')).toContainText('#项目')
+  await parent.getByTestId('todo-checkbox').click()
+  await expect(parent.getByTestId('todo-checkbox')).toBeChecked()
+  await parent.getByTestId('todo-expand-btn').click()
+  await parent.getByTestId('todo-duplicate-btn').click()
+  await expect(page.getByText('已复制待办', { exact: true })).toBeVisible()
+  await expect(parent).toHaveCount(2)
+  const copy = parent.filter({ has: page.getByRole('checkbox', { name: '完成 ' + title, checked: false }) })
+  await copy.getByTestId('todo-expand-btn').click()
+  await expect(copy.getByLabel('校对使用说明')).not.toBeChecked()
+  await expect(copy.getByTestId('note-link-chip')).toHaveAttribute('title', url)
+})
+
 test('desktop trash restores a deleted Today task intact and opens from the palette', async ({ desktop }) => {
   const { page } = desktop
   await add(page, '整理排练曲谱 #乐谱 !')

@@ -41,6 +41,48 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Android note links, promote and duplicate fit the phone and work by touch in Inbox', async ({ page, context }) => {
+  const url = 'https://docs.example.org/dayclear/checklist'
+  await page.addInitScript(url => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+    version: 1, settings: { theme: 'miku-dark' }, todos: [{
+      id: 'guide', title: '更新使用指南', bucket: 'inbox', tags: ['文档'], note: '参考 ' + url + '。',
+      subtasks: [{ id: 'proof', title: '校对目录', completed: true }, { id: 'publish', title: '发布更新', completed: false }],
+    }],
+  })), url)
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const parent = page.locator('#todo-guide')
+  await expect(parent.getByTestId('note-links-bar')).toHaveCount(0)
+  await parent.getByTestId('todo-expand-btn').tap()
+  const chip = parent.getByTestId('note-link-chip'), duplicate = parent.getByTestId('todo-duplicate-btn')
+  const promote = parent.getByTestId('subtask-promote-btn').last()
+  await expect(chip).toHaveAttribute('title', url)
+  await chip.scrollIntoViewIfNeeded()
+  for (const part of [page.locator('html'), parent.locator('.details'), chip, promote, duplicate]) {
+    await expectFitsPhone(part)
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter22-android-links-promote.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await context.route(url, route => route.fulfill({ contentType: 'text/html', body: '<title>资料</title>' }))
+  const [external] = await Promise.all([context.waitForEvent('page'), chip.tap()])
+  await expect(external).toHaveURL(url)
+  expect(await external.evaluate(() => window.opener)).toBeNull()
+  await external.close()
+  await page.evaluate(() => { window.open = () => { throw Error('blocked') } })
+  await chip.tap()
+  await expect(page.getByText('未能打开链接', { exact: true })).toBeVisible()
+  await promote.tap()
+  await expect(page.getByText('已转为独立待办', { exact: true })).toBeVisible()
+  await expect(parent.getByTestId('subtask-checkbox')).toHaveCount(1)
+  await expect(page.getByTestId('todo-row').filter({ hasText: '发布更新' })).toContainText('#文档')
+  await duplicate.tap()
+  await expect(page.getByText('已复制待办', { exact: true })).toBeVisible()
+  const copy = page.locator('.todo:not(#todo-guide)').filter({ hasText: '更新使用指南' })
+  await copy.getByTestId('todo-expand-btn').tap()
+  await expect(copy.getByLabel('校对目录')).not.toBeChecked()
+  await expect(copy.getByTestId('note-link-chip')).toHaveAttribute('title', url)
+})
+
 test('Android trash fits the phone and restores a tagged Today task by touch', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T15:20:00'))
   await page.addInitScript(() => localStorage.setItem('dayclear:v1:data', JSON.stringify({

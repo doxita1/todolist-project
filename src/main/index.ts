@@ -7,6 +7,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  shell,
   Tray,
   type IpcMainInvokeEvent,
   type Rectangle,
@@ -19,6 +20,7 @@ import { generateSyncCode } from '../shared/syncCode'
 import { getTodayKey, isValidDateKey } from '../shared/date'
 import { CommandHistory, prepareStartupData } from '../shared/commands'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
+import { isSafeExternalUrl } from '../shared/links'
 import type { AppData } from '../shared/types'
 
 const assets = app.isPackaged
@@ -205,6 +207,17 @@ async function exportFile(
 }
 
 function handleUtilities() {
+  ipcMain.handle(channels.openExternalUrl, async (event, url: string) => {
+    trusted(event)
+    if (!isSafeExternalUrl(url)) return { ok: false, error: '仅支持 HTTP 和 HTTPS 链接' }
+    try {
+      if (process.env.DAYCLEAR_E2E === '1') console.info('dayclear:open-external-url', url)
+      else await shell.openExternal(url)
+      return { ok: true }
+    } catch {
+      return { ok: false, error: '未能打开链接' }
+    }
+  })
   ipcMain.handle(channels.generateSyncCode, (event) => {
     trusted(event)
     return enqueue(() => generateSyncCode(data))

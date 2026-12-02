@@ -11,6 +11,7 @@ const api: TodoApi = {
     return () => { ipcRenderer.removeListener(channels.showDate, receive) }
   },
   copyText: (text) => ipcRenderer.invoke(channels.copyText, text),
+  openExternalUrl: (url) => ipcRenderer.invoke(channels.openExternalUrl, url),
   readClipboardText: () => ipcRenderer.invoke(channels.readClipboardText),
   exportMarkdown: (filename, content, path) =>
     ipcRenderer.invoke(channels.exportMarkdown, filename, content, path),

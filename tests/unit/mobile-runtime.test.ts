@@ -40,6 +40,36 @@ describe('mobile command runtime', () => {
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
+  it('opens only validated web URLs with opener isolation and reports opening errors', async () => {
+    const open = vi.fn(() => null)
+    vi.stubGlobal('window', { open })
+    const runtime = createMobileRuntime(false)
+    expect((await runtime.openExternalUrl('file:///C:/Windows')).ok).toBe(false)
+    expect(open).not.toHaveBeenCalled()
+    expect(await runtime.openExternalUrl('https://example.org/docs')).toEqual({ ok: true })
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://example.org/docs', '_blank', 'noopener,noreferrer')
+    open.mockImplementationOnce(() => { throw Error('blocked') })
+    expect((await runtime.openExternalUrl('https://example.org')).ok).toBe(false)
+  })
+
+  it('pulses once per committed Android duplication or promotion', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///dayclear-data.tmp.json' })
+    vi.mocked(nativeStorage.commit).mockResolvedValue(undefined)
+    const runtime = createMobileRuntime(true)
+    const { data } = await runtime.change({ type: 'add', date: null, text: '计划', important: false })
+    const id = data.todos[0].id
+    const parent = await runtime.change({ type: 'sub-add', id, title: '资料' })
+    const promote = { type: 'sub-promote' as const, id, subId: parent.data.todos[0].subtasks[0].id }
+    vi.mocked(nativeStorage.commit).mockRejectedValueOnce(Error('write interrupted'))
+    await expect(runtime.change(promote)).rejects.toThrow()
+    expect(Haptics.impact).not.toHaveBeenCalled()
+    await runtime.change({ type: 'duplicate', id })
+    await runtime.change(promote)
+    await runtime.change(promote)
+    expect(vi.mocked(Haptics.impact).mock.calls).toEqual([[{ style: ImpactStyle.Light }], [{ style: ImpactStyle.Light }]])
+  })
+
   it('sets the native Miku Night status bar to midnight teal with light icons', async () => {
     vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
     const runtime = createMobileRuntime(true)

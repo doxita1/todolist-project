@@ -1,6 +1,9 @@
 import { memo, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import {
   Check,
+  Copy,
+  ExternalLink,
+  ArrowUpRight,
   Focus,
   ChevronDown,
   ChevronUp,
@@ -17,6 +20,7 @@ import {
 } from 'lucide-react'
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
 import { formatFocusDuration, getAllTags } from '../shared/reports'
+import { extractSafeLinks } from '../shared/links'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
@@ -74,6 +78,39 @@ function DetailReschedule({ todo, today, reschedule }: { todo: TodoItem; today: 
         onChange={event => { if (event.target.value) move(event.target.value) }} />
     </label>
   </div>
+}
+
+function DetailNote({ todo, change, notify }: {
+  todo: TodoItem
+  change: ReturnType<typeof useStore>['change']
+  notify: (message: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const note = draft ?? todo.note ?? ''
+  const links = useMemo(() => extractSafeLinks(note), [note])
+  async function save() {
+    if (draft === null) return
+    if (draft === (todo.note ?? '') || await change({ type: 'edit', id: todo.id, patch: { note: draft } })) {
+      setDraft(current => current === draft ? null : current)
+    }
+  }
+  async function openLink(url: string) {
+    try {
+      const result = await getPlatformRuntime().openExternalUrl(url)
+      if (!result.ok) notify(result.error ?? '未能打开链接')
+    } catch {
+      notify('未能打开链接')
+    }
+  }
+  return <>
+    <textarea aria-label="备注" placeholder="写一点备注…" value={note}
+      onChange={event => setDraft(event.target.value)} onBlur={save} />
+    {!!links.length && <div className="detail-chips note-links" data-testid="note-links-bar" role="group" aria-label="备注链接">
+      {links.map(link => <button key={link.url} title={link.url} data-testid="note-link-chip" onClick={() => openLink(link.url)}>
+        <ExternalLink size={13} aria-hidden="true" /><span>{link.label}</span>
+      </button>)}
+    </div>}
+  </>
 }
 
 export type RowShortcuts = { handle(key: string): boolean }
@@ -302,6 +339,11 @@ export const TodoRow = memo(function TodoRow({
         <button title="编辑标题" onClick={edit}>
           <Pencil />
         </button>
+        {open && <button title="复制一份" data-testid="todo-duplicate-btn" onClick={async () => {
+          if (await change({ type: 'duplicate', id })) notify('已复制待办')
+        }}>
+          <Copy />
+        </button>}
         <button
           aria-label="标记重要"
           aria-pressed={important}
@@ -407,6 +449,11 @@ export const TodoRow = memo(function TodoRow({
                     >
                       <Pencil size={12} />
                     </button>
+                    <button title="转为独立待办" data-testid="subtask-promote-btn" onClick={async () => {
+                      if (await change({ type: 'sub-promote', id, subId: task.id })) notify('已转为独立待办')
+                    }}>
+                      <ArrowUpRight size={13} />
+                    </button>
                     <button
                       title="删除子任务"
                       onClick={() => change({ type: 'sub-delete', id, subId: task.id })}
@@ -433,15 +480,7 @@ export const TodoRow = memo(function TodoRow({
               onChange={(event) => setSub(event.target.value)}
             />
           </form>
-          <textarea
-            aria-label="备注"
-            placeholder="写一点备注…"
-            defaultValue={todo.note}
-            onBlur={(event) => {
-              if (event.target.value !== (todo.note || ''))
-                void change({ type: 'edit', id, patch: { note: event.target.value } })
-            }}
-          />
+          <DetailNote {...{ todo, change, notify }} />
         </div>
       )}
     </article>

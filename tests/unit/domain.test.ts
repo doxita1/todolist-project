@@ -7,7 +7,7 @@ import {
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
-  updateTodo, upsertDailySummary,
+  updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask,
   carryOverRecentOverdueToDate, getRecentOverduePending, restoreFromTrash, emptyTrash, permanentlyDeleteFromTrash, pruneExpiredTrash,
 } from '../../src/shared/domain'
 import type { AppData, BatchAddItem, TemplateSchedule } from '../../src/shared/types'
@@ -40,6 +40,48 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('duplicate and promote', () => {
+  it.each([day, null])('duplicates a completed checklist at the next order in %s', date => {
+    const bucket = date === null ? 'inbox' : 'day'
+    const { data, item } = addTodo(createEmptyAppData(), { rawTitle: '整理资料 #工作 !', bucket, date, note: '原备注', now })
+    const original = frozen({ ...data, todos: [{
+      ...item, subtasks: [{ id: 'a', title: '草稿', completed: true }, { id: 'b', title: '校对', completed: false }],
+      status: 'completed' as const, completedAt: now.toISOString(), focusSeconds: 45, carryOverCount: 2,
+      originDate: day, carriedFromId: 'old', carriedToDate: tomorrow, carriedToId: 'next', dropReason: '理由', templateId: 'daily',
+    }] })
+    const result = duplicateTodo(original, item.id, later), copy = must(result.item)
+    expect(copy).toEqual({
+      id: expect.any(String), bucket, date, title: item.title, note: '原备注', priority: 'high', tags: ['工作'],
+      status: 'pending', carryOverCount: 0, order: item.order + 1, createdAt: later.toISOString(), updatedAt: later.toISOString(),
+      subtasks: ['草稿', '校对'].map(title => ({ id: expect.any(String), title, completed: false })),
+    })
+    expect(new Set([item.id, copy.id, 'a', 'b', ...copy.subtasks.map(sub => sub.id)]).size).toBe(6)
+    expect(copy.tags).not.toBe(original.todos[0].tags)
+    expect(result.data.todos[0]).toBe(original.todos[0])
+    expect(result.data.todos[1]).toBe(copy)
+  })
+
+  it.each([day, null])('promotes once in %s, retaining literal titles and deduplicating tags', date => {
+    const bucket = date === null ? 'inbox' : 'day'
+    const { data, item } = addTodo(createEmptyAppData(), { rawTitle: '准备 !', bucket, date, now })
+    const keep = { id: 'b', title: '校对', completed: false }
+    const title = '明天 读 #笔记 !'
+    const original = frozen({ ...data, todos: [{ ...item, tags: ['项目', '项目'], subtasks: [
+      { id: 'a', title, completed: true }, keep,
+    ] }] })
+    const result = promoteSubtask(original, item.id, 'a', later)
+    expect(result.item).toEqual({
+      id: expect.any(String), bucket, date, title, priority: 'normal', tags: ['项目'], subtasks: [],
+      status: 'pending', order: item.order + 1, carryOverCount: 0, createdAt: later.toISOString(), updatedAt: later.toISOString(),
+    })
+    expect(result.data.todos[0]).toEqual({ ...original.todos[0], subtasks: [keep], updatedAt: later.toISOString() })
+    expect(result.data.todos[1]).toBe(result.item)
+    expect(promoteSubtask(result.data, item.id, 'a').data).toBe(result.data)
+    expect(promoteSubtask(original, 'missing', 'a')).toEqual({ data: original, item: null })
+    expect(duplicateTodo(original, 'missing').data).toBe(original)
+  })
+})
 
 describe('focus time', () => {
   it('adds rounded positive deltas immutably and ignores invalid or missing targets', () => {
