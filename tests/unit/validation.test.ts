@@ -95,10 +95,11 @@ describe('app data normalization', () => {
     expect(raw).toEqual(before);
   });
 
-  it('preserves Miku when loading settings and importing versioned backups', () => {
-    const partial = { version: 1, settings: { theme: 'miku' } };
+  it.each(['miku', 'miku-dark'])('preserves %s when loading settings and importing versioned backups', theme => {
+    const partial = { version: 1, settings: { theme } };
     const data = validateAndNormalizeAppData(partial);
-    expect(data.settings).toEqual({ ...DEFAULT_SETTINGS, theme: 'miku' });
+    expect(data.settings).toEqual({ ...DEFAULT_SETTINGS, theme });
+    expect(parseStoredAppData(JSON.stringify(partial))).toEqual({ ok: true, data });
     expect(parseImportedBackup(JSON.stringify(partial))).toEqual({ ok: true, data });
     expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
   });

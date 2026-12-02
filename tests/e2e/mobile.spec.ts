@@ -32,6 +32,53 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android Miku Night links a blank day to pending ideas and celebrates completion', async ({ page }) => {
+  const id = (name: string) => page.getByTestId(name)
+  await page.goto(origin + '/?platform=android')
+  const cycle = page.getByRole('button', { name: '切换主题' })
+  for (const theme of ['dark', 'miku', 'miku-dark']) {
+    await cycle.tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  }
+  await page.reload()
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0A1419')
+  await expect(id('empty-state-card')).toContainText('今天还是空白的一页，从一件小事开始。')
+  await expect(id('empty-goto-inbox-btn')).toHaveCount(0)
+  await id('mobile-nav-inbox').tap()
+  await expect(id('empty-state-card')).toContainText('待定池清清爽爽，随时收下灵光一闪的想法。')
+  for (const title of ['记录窗外的雨声', '录下晚风里的和弦']) {
+    await id('inbox-add-input').fill(title)
+    await id('inbox-add-input').press('Enter')
+    await expect(id('inbox-add-input')).toHaveValue('')
+  }
+  await id('todo-row').filter({ hasText: '记录窗外的雨声' }).getByTestId('todo-checkbox').tap()
+  await id('mobile-nav-today').tap()
+  await expect(id('empty-goto-inbox-btn')).toHaveText('去待定池挑一项 (1)')
+  await id('empty-goto-inbox-btn').tap()
+  const song = id('todo-row').filter({ hasText: '录下晚风里的和弦' })
+  await song.getByTestId('todo-expand-btn').tap()
+  await song.getByTestId('inbox-move-today').tap()
+  await expect(song).toHaveCount(0)
+  await expect(id('empty-state-card')).toHaveCount(0)
+  await expect(id('all-cleared-banner')).toHaveCount(0)
+  await id('mobile-nav-today').tap()
+  await id('todo-checkbox').tap()
+  await expect(id('all-cleared-banner')).toContainText('今日 1 项待办已全部日清')
+  for (const region of [page.locator('html'), page.locator('main.scroll'), id('all-cleared-banner')]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await page.context().setOffline(true)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku-dark')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0A1419')
+  await expect(id('all-cleared-review-btn')).toBeVisible()
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter18-android-miku-night.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await cycle.tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})
+
 test('Android daily review fits the sheet and saves or clears a mood by touch', async ({ page }) => {
   const id = (name: string) => page.getByTestId(name)
   await page.clock.setFixedTime(new Date('2026-12-03T16:20:00'))
@@ -289,7 +336,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(13)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(14)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 
@@ -577,7 +624,11 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await expect(id('mobile-nav-inbox')).toContainText('2'); await capture(page, 'inbox')
   const idea = id('todo-row').filter({ hasText: '收集下周灵感' }); await idea.getByTestId('todo-expand-btn').tap()
   await idea.getByTestId('inbox-move-today').tap(); await expect(idea).toHaveCount(0)
-  await button('切换主题').tap(); await button('切换主题').tap(); await id('mobile-nav-history').tap()
+  for (const theme of ['miku-dark', 'light', 'dark']) {
+    await button('切换主题').tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  }
+  await id('mobile-nav-history').tap()
   await expect(page.getByRole('heading', { name: '本周智能摘要' })).toBeVisible()
   await expect(page.locator('.week-stats > div').filter({hasText:'已完成'}).locator('strong')).toHaveText('1')
   await button('含未完成项').tap(); await expect(id('history-day').first()).toBeVisible()
@@ -587,7 +638,7 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await expect(idea).toBeVisible(); await expect(id('mobile-nav-today')).toHaveAttribute('aria-current','page')
   await button('设置').tap(); await id('template-add-input').fill('晨间速写 #创作'); await id('template-add-btn').tap()
   await id('template-sync-today-btn').tap(); await button('通用设置').tap()
-  await expect(page.getByRole('radio')).toHaveCount(4); await expect(page.getByText('关闭窗口最小化到托盘')).toHaveCount(0)
+  await expect(page.getByRole('radio')).toHaveCount(5); await expect(page.getByText('关闭窗口最小化到托盘')).toHaveCount(0)
   await expect(page.getByText('全局快记快捷键')).toHaveCount(0)
   await page.getByRole('radio', { name: '跟随系统' }).check()
   for (const colorScheme of ['dark', 'light'] as const) {

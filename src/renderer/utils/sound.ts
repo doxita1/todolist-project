@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../shared/types'
+import { isMikuTheme } from '../theme'
 
 let context: AudioContext | undefined
 
@@ -32,7 +33,7 @@ export function chime(theme: AppSettings['theme']) {
     void audio
       .resume()
       .then(() => {
-        if (theme === 'miku') return crystalChime(audio)
+        if (isMikuTheme(theme)) return crystalChime(audio)
         const tone = audio.createOscillator(),
           gain = audio.createGain(),
           now = audio.currentTime

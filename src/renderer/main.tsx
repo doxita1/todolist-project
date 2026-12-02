@@ -4,6 +4,7 @@ import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboa
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
+import type { ResolvedTheme } from './theme'
 import { TitleBar } from './TitleBar'
 import { Sidebar, type View } from './Sidebar'
 import { DayHeader } from './DayHeader'
@@ -205,7 +206,7 @@ function Desktop() {
       setModal('')
       return run()
     }
-    const theme = (value: 'miku' | 'light' | 'dark') => afterClose(() => change({ type: 'settings', patch: { theme: value } }))
+    const theme = (value: ResolvedTheme) => afterClose(() => change({ type: 'settings', patch: { theme: value } }))
     const actions: CommandAction[] = [
       { id: 'today', title: '回到今天', keywords: 'today 今天 回到今天', icon: CalendarDays, run: () => jump(getTodayKey()) },
       { id: 'summary', title: '打开今日总结', keywords: 'summary review 总结 复盘 日报', icon: BookOpen, run: () => review(getTodayKey()) },
@@ -213,6 +214,7 @@ function Desktop() {
       { id: 'history', title: '查看历史总结与 28 天洞察', keywords: 'history insights 周报 热力图 历史', icon: History, run: () => showView('history') },
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
+      { id: 'miku-dark', title: '切换至 Miku 夜场主题', keywords: 'miku-dark 夜场 miku 深色 二次元 主题', icon: Palette, run: theme('miku-dark') },
       { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
       { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
       { id: 'export', title: '导出 JSON 备份', keywords: 'export backup 导出 备份', icon: Download, run: afterClose(() => exportBackup(notify)) },
@@ -332,6 +334,7 @@ function Desktop() {
                 <TodoList
                   today={today}
                   key={shownDate}
+                  daily={{ stats, goToInbox: () => showView('inbox'), review: () => open('summary', shownDate) }}
                   date={shownDate}
                   items={items}
                   highlight={highlight}

@@ -289,7 +289,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               <legend>主题外观</legend>
               {([
                 ['system', '跟随系统'], ['light', '暖纸浅色'],
-                ['dark', '深岩暗色'], ['miku', 'Miku 二次元'],
+                ['dark', '深岩暗色'], ['miku', 'Miku 二次元'], ['miku-dark', 'Miku 夜场'],
               ] as const).map(([value, label]) => (
                 <label key={value} className="theme-option">
                   <input type="radio" name="theme" value={value} checked={settings.theme === value}

@@ -74,7 +74,7 @@ export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 
 export interface AppSettings {
   density: UiDensity;
-  theme: 'light' | 'dark' | 'miku' | 'system';
+  theme: 'light' | 'dark' | 'miku' | 'miku-dark' | 'system';
   alwaysOnTop: boolean;
   compactMode: boolean;
   minimizeToTray: boolean;

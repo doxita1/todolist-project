@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
-import type { TodoItem } from '../shared/types'
+import type { DayStats, TodoItem } from '../shared/types'
+import { EmptyState, AllCleared } from './EmptyState'
 import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
 import { TodoRow, type RowShortcuts } from './TodoRow'
@@ -18,6 +19,7 @@ export function TodoList({
   carried = false,
   priorityFirst = false,
   clearFilters,
+  daily,
   reschedule,
   highlight,
   isMobile,
@@ -35,13 +37,14 @@ export function TodoList({
   carried?: boolean
   priorityFirst?: boolean
   clearFilters?: () => void
+  daily?: { stats: DayStats; goToInbox: () => void; review: () => void }
   reschedule: Reschedule
   isMobile: boolean
   modalOpen: boolean
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
-  const { change, theme, data: { settings: { completionSound } } } = useStore(),
+  const { change, theme, data: { summaries, settings: { completionSound } } } = useStore(),
     [completed, setCompleted] = useState(true),
     [archive, setArchive] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -67,7 +70,7 @@ export function TodoList({
       old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
     }
   }, [items, tag, important, carried, priorityFirst])
-  const noMatches = (tag || important || carried) && !active.length && !done.length && !old.length
+  const noMatches = items.length > 0 && (tag || important || carried) && !active.length && !done.length && !old.length
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [closingIds, setClosingIds] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -143,7 +146,7 @@ export function TodoList({
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
-      if ((key === 'enter' || key === ' ') && event.target instanceof Element && event.target.closest('.detail-chips button')) return
+      if ((key === 'enter' || key === ' ') && event.target instanceof Element && event.target.closest('.detail-chips button, .editorial-card button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return
@@ -232,18 +235,16 @@ export function TodoList({
         }}><ListChecks size={13} />批量整理</button>}
       </div>
       {rows(active)}
-      {!active.length && (
-        <div className="empty">
-          <ListTodo size={20} />
-          {noMatches ? <span>当前筛选无匹配 · <button onClick={clearFilters}>清除筛选</button></span> : <span>
-            {tag
-              ? '这个标签下暂无待办'
-              : done.length
-                ? '待办已清，给自己一点留白。'
-                : '清单留白，从一件小事开始。'}
-          </span>}
+      {noMatches ? (
+        <div className="empty"><ListTodo size={20} />
+          <span>当前筛选无匹配 · <button onClick={clearFilters}>清除筛选</button></span>
         </div>
-      )}
+      ) : !items.length ? (
+        <EmptyState day={date !== null} isToday={date === today} goToInbox={daily?.goToInbox} />
+      ) : daily && date && !tag && !important && !carried && daily.stats.total > 0 && daily.stats.pending === 0 ? (
+        <AllCleared stats={daily.stats} isToday={date === today} reviewed={!!summaries[date]?.reviewedAt}
+          review={daily.review} />
+      ) : null}
       {(date !== null || done.length > 0) && (
         <button
           className="section-title"

@@ -74,6 +74,7 @@ function layout(compact: boolean) {
 }
 function windowBackground() {
   const { theme } = data.settings
+  if (theme === 'miku-dark') return '#0C181D'
   if (theme === 'miku') return '#EFFCFB'
   if (theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)) return '#141619'
   return '#FAF9F5'

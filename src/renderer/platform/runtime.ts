@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core'
+import type { ResolvedTheme } from '../theme'
 import type { TodoApi } from '../../shared/ipc'
 import { createMobileRuntime } from './mobileRuntime'
 
@@ -6,7 +7,7 @@ export interface PlatformRuntime extends TodoApi {
   platform: 'desktop' | 'android' | 'web'
   isMobileLayout(): boolean
   haptic?(kind: 'light' | 'medium'): Promise<void>
-  syncSystemChrome?(theme: 'light' | 'dark' | 'miku'): Promise<void>
+  syncSystemChrome?(theme: ResolvedTheme): Promise<void>
   onBack?(handle: () => boolean): () => void
 }
 

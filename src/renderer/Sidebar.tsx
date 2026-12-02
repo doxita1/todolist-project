@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { MonthCalendar } from './MonthCalendar'
-import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, Check, CircleHelp } from 'lucide-react'
+import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, Settings2, Check, CircleHelp } from 'lucide-react'
+import { isMikuTheme } from './theme'
 import { getTodayKey } from '../shared/date'
 import type { Reschedule } from './useDateDrop'
 import { useStore } from './store'
@@ -33,8 +34,8 @@ export function Sidebar({
     <aside>
       <div className="eyebrow side-label">
         工作台
-        {theme === 'miku' ? (
-          <span className="miku-badge"><b>01</b> · MIKU</span>
+        {isMikuTheme(theme) ? (
+          <span className="miku-badge"><b>01</b> · {theme === 'miku-dark' ? 'NIGHT' : 'MIKU'}</span>
         ) : (
           <span>/ WORKSPACE</span>
         )}
@@ -78,6 +79,7 @@ export function Sidebar({
             ['light', '浅色', Sun],
             ['dark', '深色', Moon],
             ['miku', 'Miku', Headphones],
+            ['miku-dark', '夜场', MoonStar],
           ] as const).map(([value, label, Icon]) => (
             <button
               key={value}

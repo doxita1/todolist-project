@@ -18,6 +18,11 @@
     linear-gradient(135deg, #f8fffded, #e8faf6f2);
   box-shadow: 0 18px 70px #17595333;
 }
+[data-theme='miku-dark'] .focus-modal {
+  --focus-ring: var(--miku-teal);
+  --focus-action: #245e60;
+  background: var(--card);
+}
 .focus-modal::backdrop { backdrop-filter: blur(5px); }
 .focus-stage, .focus-celebration {
   min-height: 0;
@@ -88,7 +93,7 @@
 .focus-dial svg { width: 100%; height: 100%; }
 .focus-track { stroke: var(--line); stroke-width: 3.5; }
 .focus-arc { stroke-width: 4; stroke-linecap: round; }
-[data-theme='miku'] .focus-arc, [data-theme='dark'] .focus-arc { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--focus-ring) 55%, transparent)); }
+:is([data-theme='miku'], [data-theme='miku-dark'], [data-theme='dark']) .focus-arc { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--focus-ring) 55%, transparent)); }
 .focus-clock { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
 .focus-clock [role='timer'] { font: 480 29px/1.2 'Segoe UI Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
 .focus-clock span + span { font-size: 11px; letter-spacing: .12em; color: var(--soft); }

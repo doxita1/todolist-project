@@ -143,7 +143,7 @@ function normalizeSummaries(value: unknown): AppData['summaries'] {
 }
 
 function isTheme(value: unknown): value is AppSettings['theme'] {
-  return value === 'system' || value === 'light' || value === 'dark' || value === 'miku';
+  return value === 'system' || value === 'light' || value === 'dark' || value === 'miku' || value === 'miku-dark';
 }
 
 function isDensity(value: unknown): value is AppSettings['density'] {

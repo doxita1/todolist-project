@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StatusBar, Style } from '@capacitor/status-bar'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import type { BatchAddItem } from '../../src/shared/types'
@@ -9,6 +10,11 @@ import { validateAndNormalizeAppData } from '../../src/shared/validation'
 import { addDays, getTodayKey } from '../../src/shared/date'
 import { buildWeeklySummaryReport, getDayStats } from '../../src/shared/reports'
 import { exportText } from '../../src/renderer/platform/mobileFiles'
+
+vi.mock('@capacitor/status-bar', async importOriginal => ({
+  ...await importOriginal<typeof import('@capacitor/status-bar')>(),
+  StatusBar: { setStyle: vi.fn(), setBackgroundColor: vi.fn() },
+}))
 
 vi.mock('@capacitor/filesystem', async importOriginal => ({
   ...await importOriginal<typeof import('@capacitor/filesystem')>(),
@@ -33,6 +39,15 @@ describe('mobile command runtime', () => {
       setItem: (key: string, value: string) => entries.set(key, value) })
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+  it('sets the native Miku Night status bar to midnight teal with light icons', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    const runtime = createMobileRuntime(true)
+    await runtime.read()
+    await runtime.syncSystemChrome!('miku-dark')
+    expect(StatusBar.setStyle).toHaveBeenCalledWith({ style: Style.Dark })
+    expect(StatusBar.setBackgroundColor).toHaveBeenCalledWith({ color: '#0A1419' })
+  })
 
   it('saves density changes through settings and restores them on restart', async () => {
     const runtime = createMobileRuntime(false)

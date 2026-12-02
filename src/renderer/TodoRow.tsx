@@ -18,6 +18,7 @@ import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/
 import { getAllTags } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
+import { isMikuTheme } from './theme'
 import type { Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
@@ -139,7 +140,7 @@ export const TodoRow = memo(function TodoRow({
   }
   async function toggle() {
     if (!active && !done) return
-    const check = active && theme === 'miku' ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
+    const check = active && isMikuTheme(theme) ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
     if (await change({ type: 'toggle', id })) {
       if (check) showRipple(check)
       if (active && completionSound) chime(theme)

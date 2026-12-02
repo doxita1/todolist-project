@@ -1,5 +1,5 @@
 import { getPlatformRuntime } from './platform/runtime'
-import { themeColors } from './theme'
+import { themeColors, type ResolvedTheme } from './theme'
 import {
   createContext,
   useContext,
@@ -12,14 +12,14 @@ import {
   type ReactNode,
 } from 'react'
 import type { Command, Snapshot } from '../shared/ipc'
-import type { AppData, AppSettings } from '../shared/types'
+import type { AppData } from '../shared/types'
 import { getDayStatsByDate } from '../shared/reports'
 
 const Context = createContext<null | {
   data: AppData
   dayStats: ReturnType<typeof getDayStatsByDate>
   compactPinned: boolean
-  theme: Exclude<AppSettings['theme'], 'system'>
+  theme: ResolvedTheme
   saving: boolean
   error: string
   change(command: Command): Promise<boolean>
@@ -74,12 +74,13 @@ export function Store({ children }: { children: ReactNode }) {
   }, [density])
   const theme = preference === 'system' ? (system ? 'dark' : 'light') : preference
   useLayoutEffect(() => {
-    if (theme) {
+    if (theme && preference) {
       document.documentElement.dataset.theme = theme
+      try { localStorage.setItem('dayclear:appearance', preference) } catch { /* Storage may be unavailable. */ }
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme])
       void getPlatformRuntime().syncSystemChrome?.(theme)
     }
-  }, [theme])
+  }, [theme, preference])
   const change = useCallback(async (command: Command) => {
     setPending((count) => count + 1)
     try {

@@ -61,7 +61,7 @@
 .mobile-layout .metrics:has(.day-priority-pill) .day-progress { flex: 1 1 0; }
 .mobile-layout .metrics:has(.day-priority-pill) .track { flex: 1 1 20px; width: 0; max-width: 50px; }
 @media (max-width: 440px) {
-  [data-theme='miku'] .mobile-layout .day-head:has(.day-priority-pill) { padding-inline: 12px; }
+  :is([data-theme='miku'], [data-theme='miku-dark']) .mobile-layout .day-head:has(.day-priority-pill) { padding-inline: 12px; }
   .mobile-layout .metrics:has(.day-priority-pill) { gap: 4px; }
   .mobile-layout .metrics .day-tools button { gap: 3px; padding-inline: 4px; white-space: nowrap; }
   .mobile-layout .carry-options button { min-height: 32px; }

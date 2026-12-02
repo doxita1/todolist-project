@@ -97,7 +97,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     async syncSystemChrome(theme) {
       if (!native) return
       await Promise.allSettled([
-        StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }),
+        StatusBar.setStyle({ style: theme === 'dark' || theme === 'miku-dark' ? Style.Dark : Style.Light }),
         StatusBar.setBackgroundColor({ color: themeColors[theme] }),
       ])
     },

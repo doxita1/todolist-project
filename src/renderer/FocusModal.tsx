@@ -6,6 +6,7 @@ import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
 import { getPlatformRuntime } from './platform/runtime'
 import { useStore } from './store'
+import { isMikuTheme } from './theme'
 import { focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
 import { chime } from './utils/sound'
 
@@ -67,7 +68,7 @@ function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: Focus
   return <section className="focus-timer" aria-label="专注计时器">
     <div className="focus-dial" data-running={running}>
       <svg viewBox="0 0 128 128" aria-hidden="true">
-        {theme === 'miku' && <defs>
+        {isMikuTheme(theme) && <defs>
           <linearGradient id="focus-spectrum" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop stopColor="#39C5BB" /><stop offset=".55" stopColor="#5EEAD4" /><stop offset="1" stopColor="#EC4899" />
           </linearGradient>
@@ -75,7 +76,7 @@ function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: Focus
         <g transform="rotate(-90 64 64)" fill="none">
           <circle className="focus-track" cx="64" cy="64" r="57" />
           <circle className="focus-arc" cx="64" cy="64" r="57" pathLength="1"
-            stroke={theme === 'miku' ? 'url(#focus-spectrum)' : 'var(--focus-ring)'}
+            stroke={isMikuTheme(theme) ? 'url(#focus-spectrum)' : 'var(--focus-ring)'}
             strokeDasharray="1" strokeDashoffset={1 - fraction} />
         </g>
       </svg>
@@ -150,7 +151,7 @@ export function FocusModal({ id, next, close }: { id: string; next: (id: string)
     if (await change({ type: 'complete', id }) && data.settings.completionSound) chime(theme)
   }
   const kicker = <div className="focus-kicker"><Focus size={15} />
-    {theme === 'miku' ? '01 · FOCUS STAGE' : '专注模式 · FOCUS'}
+    {isMikuTheme(theme) ? '01 · FOCUS STAGE' : '专注模式 · FOCUS'}
   </div>
   let content
   if (todo.status === 'completed') {

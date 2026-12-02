@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Palette, Search, Settings2, Sun } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
 import { useStore } from './store'
+import { isMikuTheme } from './theme'
 
 export function MobileTopBar({ date, select, open }: {
   date: string; select(date: string): void; open(modal: 'calendar' | 'search' | 'settings'): void
@@ -8,7 +9,7 @@ export function MobileTopBar({ date, select, open }: {
   const { theme, change } = useStore()
   const label = formatChineseDateLabel(date)
   return <header className="mobile-top">
-    <strong className="mobile-brand"><Sun size={19} />日清{theme === 'miku' && <sup>01</sup>}</strong>
+    <strong className="mobile-brand"><Sun size={19} />日清{isMikuTheme(theme) && <sup>01</sup>}</strong>
     <div className="mobile-date">
       <button aria-label="前一天" onClick={() => select(addDays(date, -1))}><ChevronLeft /></button>
       <button aria-label="打开月历" onClick={() => open('calendar')}>{label.short} {label.weekday.replace('星期','周')}<ChevronDown size={12} /></button>
@@ -16,7 +17,7 @@ export function MobileTopBar({ date, select, open }: {
     </div>
     <div className="mobile-tools">
       <button aria-label="搜索" data-testid="btn-search-open" onClick={() => open('search')}><Search /></button>
-      <button aria-label="切换主题" onClick={() => change({ type:'settings', patch:{ theme: ({ light:'dark', dark:'miku', miku:'light' } as const)[theme] } })}><Palette /></button>
+      <button aria-label="切换主题" onClick={() => change({ type:'settings', patch:{ theme: ({ light:'dark', dark:'miku', miku:'miku-dark', 'miku-dark':'light' } as const)[theme] } })}><Palette /></button>
       <button aria-label="设置" onClick={() => open('settings')}><Settings2 /></button>
     </div>
   </header>
