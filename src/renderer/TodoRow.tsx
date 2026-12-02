@@ -21,6 +21,7 @@ import {
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
 import { formatFocusDuration, getAllTags } from '../shared/reports'
 import { extractSafeLinks } from '../shared/links'
+import { normalizeTagInput } from '../shared/parser'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
@@ -35,7 +36,7 @@ function DetailTagsEditor({ todo }: { todo: TodoItem }) {
   const suggestions = useMemo(() => getAllTags(data).filter(tag => !todo.tags.includes(tag)).slice(0, 5), [data, todo.tags])
   const editTag = (tag: string, action: 'add' | 'remove') => change({ type: 'edit', id: todo.id, tag, action })
   const addDraft = async () => {
-    const tag = draft.trim().replace(/^#+/, '').trim()
+    const tag = normalizeTagInput(draft)
     if (tag && (todo.tags.includes(tag) || await editTag(tag, 'add'))) {
       setDraft(current => current === draft ? '' : current)
     }
@@ -49,7 +50,7 @@ function DetailTagsEditor({ todo }: { todo: TodoItem }) {
           onClick={() => editTag(tag, 'remove')}>×</button>
       </span>)}
       <input value={draft} aria-label="添加标签" placeholder="+ 添加标签" data-testid="detail-tag-input"
-        onChange={event => setDraft(event.target.value.replace(/^#+/, ''))}
+        onChange={event => setDraft(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()

@@ -94,7 +94,11 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
   for (const entry of [...localTrash, ...(incoming.trash ?? [])]) {
     if (todos.has(entry.item.id)) continue
     const previous = entries.get(entry.item.id)
-    if (!previous || Date.parse(entry.deletedAt) > Date.parse(previous.deletedAt)) entries.set(entry.item.id, entry)
+    const deletionOrder = previous ? Date.parse(entry.deletedAt) - Date.parse(previous.deletedAt) : 0
+    if (!previous || deletionOrder > 0 ||
+        (deletionOrder === 0 && Date.parse(entry.item.updatedAt) > Date.parse(previous.item.updatedAt))) {
+      entries.set(entry.item.id, entry)
+    }
   }
   const trash = [...entries.values()]
   if (!sameList(localTrash, trash)) {

@@ -9,6 +9,12 @@ const urlToken = /^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu;
 const tagPattern = /#([\p{L}\p{N}_-]+)/gu;
 const helperDates = ['今天', '明天', '下周一'];
 
+export function normalizeTagInput(raw: string): string | null {
+  if (/\p{Cc}/u.test(raw)) return null;
+  const tag = raw.trim().replace(/^#+/u, '');
+  return /^[\p{L}\p{N}_-]{1,48}$/u.test(tag) ? tag : null;
+}
+
 export function applyQuickDateToken(text: string, token: string, currentDateToken?: string | null): string {
   if (!helperDates.includes(token)) return text;
   const words = text.trim().split(/\s+/u);
@@ -18,7 +24,7 @@ export function applyQuickDateToken(text: string, token: string, currentDateToke
 }
 
 export function toggleTagInQuickInput(text: string, tag: string): string {
-  if (!/^[\p{L}\p{N}_-]+$/u.test(tag)) return text;
+  if (normalizeTagInput(tag) !== tag) return text;
   let removed = false;
   const words = text.trim().split(/\s+/u).map(word => urlToken.test(word) ? word :
     word.replace(tagPattern, (match, found: string) => {
@@ -79,8 +85,10 @@ export function parseQuickDraft(
         continue;
       }
     }
-    words.push(token.replace(tagPattern, (_, tag: string) => {
-      tags.add(tag);
+    words.push(token.replace(tagPattern, (match, tag: string) => {
+      const normalized = normalizeTagInput(tag);
+      if (!normalized) return match;
+      tags.add(normalized);
       return ' ';
     }));
   }

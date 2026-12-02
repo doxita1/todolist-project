@@ -269,7 +269,7 @@ export function TodoList({
           {archive && rows(old)}
         </>
       )}
-      {(bulk || closingIds) && <BulkActionBar ids={closingIds ?? selectedIds} {...{ date, busy, submit }}
+      {(bulk || closingIds) && <BulkActionBar key={bulk ? 'active' : 'closing'} ids={closingIds ?? selectedIds} {...{ date, busy, submit }}
         closing={closingIds !== null} onClosed={() => setClosingIds(null)} cancel={exitBulk} />}
     </div>
   )

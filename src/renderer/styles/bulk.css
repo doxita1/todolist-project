@@ -70,13 +70,35 @@
 .bulk-actions { display: flex; align-items: center; gap: 2px; }
 .bulk-bar button { gap: 5px; padding: 0 8px; min-height: 34px; font-size: 12px; }
 .bulk-bar svg { width: 15px; height: 15px; }
-.bulk-bar button:disabled { background: transparent; }
+.bulk-actions button:disabled { background: transparent; }
+.bulk-tag-popover .primary:disabled { background: var(--side); border-color: var(--line); color: var(--soft); opacity: 1; }
 .bulk-actions button:enabled:hover { background: var(--tint); color: var(--blue); }
 .bulk-actions .bulk-delete:enabled:hover {
   background: color-mix(in srgb, #df5679 15%, var(--card));
   color: color-mix(in srgb, #df5679 65%, var(--ink));
 }
 .bulk-bar .bulk-cancel { padding: 0 5px; }
+.bulk-tag-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(320px, 100%);
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 20px #1519201a;
+}
+.bulk-tag-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.bulk-tag-chips button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 28px;
+  background: var(--tint);
+  color: var(--blue);
+}
 [data-theme='miku'] .bulk-bar {
   background: linear-gradient(110deg, #effffbe8, #d9f8f3d9);
   border-color: #9cddd5;
@@ -101,11 +123,13 @@
 :is(.mobile-layout, .compact) .bulk-actions {
   grid-column: span 2;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   padding-top: 4px;
 }
-:is(.mobile-layout, .compact) .bulk-actions button { min-height: 40px; padding: 0 2px; }
+:is(.mobile-layout, .compact) .bulk-actions button { flex-direction: column; gap: 3px; min-height: 44px; padding: 3px 1px; }
+.mobile-layout .bulk-tag-popover { width: 100%; }
+.mobile-layout .bulk-tag-popover button { min-height: 36px; }
 @media (prefers-reduced-motion: no-preference) {
   .bulk-bar { animation: bulk-enter 180ms ease-out both; }
   @keyframes bulk-enter {

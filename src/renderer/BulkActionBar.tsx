@@ -1,9 +1,42 @@
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarArrowDown, CalendarDays, Check, Forward, Inbox, Trash2, X } from 'lucide-react'
+import { CalendarArrowDown, CalendarDays, Check, Forward, Inbox, Tag, Trash2, X } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
-import { createId } from '../shared/domain'
+import { createId, getFrequentTags, normalizeTagInput } from '../shared/domain'
 import type { Command } from '../shared/ipc'
 import type { DateKey } from '../shared/types'
+import { useStore } from './store'
+
+function BulkTagPopover({ apply, close, disabled }: {
+  apply: (tag: string) => void
+  close: () => void
+  disabled: boolean
+}) {
+  const { data } = useStore()
+  const tags = useMemo(() => getFrequentTags(data.todos, 5), [data.todos])
+  const [draft, setDraft] = useState('')
+  const tag = normalizeTagInput(draft)
+  return <div className="bulk-tag-popover" id="bulk-tag-popover" data-testid="bulk-tag-popover"
+    role="group" aria-label="为已选待办添加标签" onKeyDown={event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+      event.stopPropagation()
+      event.preventDefault()
+      close()
+    }}>
+    {tags.length > 0 && <div className="bulk-tag-chips">{tags.map(value =>
+      <button key={value} disabled={disabled} data-testid={'bulk-tag-chip-' + value}
+        onClick={() => apply(value)}>#{value}</button>)}</div>}
+    <form className="inline-form" onSubmit={event => {
+      event.preventDefault()
+      if (tag && !disabled) apply(tag)
+    }}>
+      <input autoFocus={!matchMedia('(pointer: coarse)').matches} aria-label="添加标签"
+        placeholder="输入或选择标签…" data-testid="bulk-tag-input" value={draft} disabled={disabled}
+        onChange={event => setDraft(event.target.value)} />
+      <button className="primary" data-testid="bulk-tag-apply" disabled={disabled || !tag}>添加</button>
+    </form>
+  </div>
+}
 
 export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClosed }: {
   ids: string[]
@@ -16,6 +49,8 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
 }) {
   const count = ids.length
   const disabled = busy || !count
+  const [tagOpen, setTagOpen] = useState(false)
+  const tagButton = useRef<HTMLButtonElement>(null)
   const complete = <button disabled={disabled} data-testid="bulk-complete-btn"
     onClick={() => submit({ type: 'batch-complete', ids }, `已完成 ${count} 项`)}>
     <Check />完成
@@ -28,6 +63,9 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
     <div className="bulk-bar" role="group" aria-label="批量整理" data-testid="bulk-action-bar"
       data-closing={closing || undefined} inert={closing}
       onAnimationEnd={event => { if (closing && event.animationName === 'bulk-leave') onClosed() }}>
+      {tagOpen && !closing && <BulkTagPopover disabled={disabled}
+        close={() => { setTagOpen(false); tagButton.current?.focus() }}
+        apply={tag => submit({ type: 'batch-tag', ids, tag }, `已为 ${count} 项添加 #${tag}`)} />}
       <span className="bulk-count" data-testid="bulk-selected-count" aria-live="polite">已选 <b>{count}</b> 项</span>
       <div className="bulk-actions">
         {date ? <>
@@ -49,6 +87,8 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
           </button>
           {complete}
         </>}
+        <button disabled={disabled} ref={tagButton} aria-expanded={tagOpen} aria-controls="bulk-tag-popover"
+          data-testid="bulk-tag-btn" onClick={() => setTagOpen(value => !value)}><Tag />标签</button>
         <button className="bulk-delete" disabled={disabled} data-testid="bulk-delete-btn"
           onClick={() => submit({ type: 'batch-delete', ids, batchId: createId('batch') }, `已删除 ${count} 项`)}>
           <Trash2 />删除

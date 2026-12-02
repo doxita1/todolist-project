@@ -1,5 +1,5 @@
 import { getPlatformRuntime } from './platform/runtime'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Copy,
@@ -13,7 +13,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
-import { formatTemplateSchedule, TRASH_RETENTION_DAYS } from '../shared/domain'
+import { formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, TRASH_RETENTION_DAYS } from '../shared/domain'
 import { DAY_MS, formatLocalDate, formatTimeShort } from '../shared/date'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
@@ -186,6 +186,67 @@ function SyncCodeSection({ notify }: { notify: Notify }) {
   </section>
 }
 
+function TagManagerPanel({ notify }: { notify: Notify }) {
+  const { data, change } = useStore()
+  const tags = useMemo(() => getAllTagSummaries(data), [data])
+  const [edit, setEdit] = useState<{ tag: string; mode: 'rename' | 'delete' }>()
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const target = normalizeTagInput(draft)
+  const merging = target !== edit?.tag && tags.some(row => row.tag === target)
+
+  async function save() {
+    if (!edit || busy) return
+    const { tag, mode } = edit
+    if (mode === 'rename' && (!target || target === tag)) return
+    setBusy(true)
+    try {
+      if (mode === 'delete') {
+        if (!await change({ type: 'tag-delete', tag })) return
+        notify(`已移除标签 #${tag}`)
+      } else if (target) {
+        if (!await change({ type: 'tag-rename', oldTag: tag, newTag: target })) return
+        notify(`已将 #${tag} ${merging ? '合并至' : '重命名为'} #${target}`)
+      }
+      setEdit(undefined)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section aria-label="标签管理">
+    {tags.length ? <ul className="tag-manager-list">{tags.map(({ tag, todoCount, pendingCount, templateCount }) => {
+      const mode = edit?.tag === tag ? edit.mode : undefined
+      return <li key={tag}>
+        <div className="tag-info">
+          <span className="tag">#{tag}</span>
+          <small>{todoCount} 条待办（{pendingCount} 未完成）{templateCount > 0 && ` · ${templateCount} 个模板`}</small>
+        </div>
+        {mode === 'rename' ? <form className="inline-form tag-rename-form" onSubmit={event => {
+          event.preventDefault()
+          void save()
+        }}>
+          <input autoFocus aria-label="重命名标签" data-testid="tag-rename-input" disabled={busy}
+            value={draft} onChange={event => setDraft(event.target.value)} />
+          <button className="primary" data-testid="tag-rename-save" disabled={busy || !target || target === tag}>保存</button>
+          <button type="button" disabled={busy} onClick={() => setEdit(undefined)}>取消</button>
+          {merging && <small role="status">将与已有标签 #{target} 合并</small>}
+        </form> : mode === 'delete' ? <div className="tag-actions">
+          <button className="tag-confirm" disabled={busy} data-testid="tag-delete-confirm" onClick={save}>确认移除</button>
+          <button disabled={busy} onClick={() => setEdit(undefined)}>取消</button>
+        </div> : <div className="tag-actions">
+          <button disabled={busy} title={`重命名 #${tag}`} data-testid="tag-rename-btn" onClick={() => {
+            setDraft(tag)
+            setEdit({ tag, mode: 'rename' })
+          }}><Pencil size={15} /></button>
+          <button disabled={busy} title={`移除 #${tag}`} data-testid="tag-delete-btn"
+            onClick={() => setEdit({ tag, mode: 'delete' })}><Trash2 size={15} /></button>
+        </div>}
+      </li>
+    })}</ul> : <p className="empty">暂无标签，在待办中输入 #标签 即可自动归类。</p>}
+  </section>
+}
+
 function TrashPanel() {
   const { data, change } = useStore()
   const entries = [...(data.trash ?? [])].sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt))
@@ -292,9 +353,9 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
         <h2>设置</h2>
       </header>
       <div className="settings-tabs">
-        {['每日模板', '通用设置', '数据备份', '回收站'].map((name) => (
+        {['每日模板', '标签管理', '通用设置', '数据备份', '回收站'].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => { setRecording(false); setTab(name) }}
-            data-testid={name === '回收站' ? 'settings-tab-trash' : undefined}>
+            data-testid={name === '标签管理' ? 'settings-tab-tags' : name === '回收站' ? 'settings-tab-trash' : undefined}>
             {name}
             {name === '回收站' && !!data.trash?.length && <small className="trash-count">{data.trash.length}</small>}
           </button>
@@ -302,6 +363,7 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
       </div>
       <div className="sheet-body settings-content">
         {tab === '回收站' && <TrashPanel />}
+        {tab === '标签管理' && <TagManagerPanel notify={notify} />}
         {tab === '每日模板' && (
           <section>
             <h3>每日固定待办模板</h3>

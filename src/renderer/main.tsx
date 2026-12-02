@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Settings2, Sun, Tag, Trash2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -52,7 +52,7 @@ function Desktop() {
     [priorityFirst, setPriorityFirst] = useState(false),
     [weekOpen, setWeekOpen] = useState(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
@@ -222,6 +222,7 @@ function Desktop() {
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
       { id: 'trash', title: '打开回收站（最近删除）', keywords: 'trash recycle 回收站 最近删除', icon: Trash2, run: () => open('trash') },
+      { id: 'tags', title: '管理标签', keywords: 'tags 标签管理 重命名 合并', icon: Tag, run: () => open('tags') },
       { id: 'miku-dark', title: '切换至 Miku 夜场主题', keywords: 'miku-dark 夜场 miku 深色 二次元 主题', icon: Palette, run: theme('miku-dark') },
       { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
       { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
@@ -383,7 +384,8 @@ function Desktop() {
           close={() => open('')}
         />
       )}
-      {(modal === 'settings' || modal === 'trash') && <TemplatesAndSettingsModal initialTab={modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
+      {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
+        initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
       {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
       {modal === 'search' && <CommandSearchModal isMobile={mobile} actions={paletteActions()} initialQuery={initialQuery} choose={choose} close={() => open('')} />}
       {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}

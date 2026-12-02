@@ -74,6 +74,12 @@ export class CommandHistory {
 
 function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'tag-rename':
+      return domain.renameTagGlobally(data, command.oldTag, command.newTag)
+    case 'tag-delete':
+      return domain.deleteTagGlobally(data, command.tag)
+    case 'batch-tag':
+      return domain.batchAddTag(data, command.ids, command.tag)
     case 'duplicate':
       return domain.duplicateTodo(data, command.id).data
     case 'sub-promote':

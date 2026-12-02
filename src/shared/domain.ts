@@ -1,12 +1,13 @@
 import { DAY_MS, getTodayKey, isValidDateKey, mondayOffset } from './date'
 import { normalizeTemplateSchedule } from './validation'
-import { parseQuickInput } from './parser'
+import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
   AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
+export { normalizeTagInput } from './parser'
 export { encodeSyncCode, decodeSyncCode } from './syncCode'
 export { extractSafeLinks, isSafeExternalUrl, type SafeNoteLink } from './links'
 export {
@@ -48,10 +49,82 @@ export function getFrequentTags(todos: TodoItem[], limit = 4): string[] {
   for (const todo of todos) {
     if (todo.status === 'dropped' || todo.status === 'carried_over') continue
     for (const tag of new Set(todo.tags))
-      if (/^[\p{L}\p{N}_-]+$/u.test(tag)) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      if (normalizeTagInput(tag) === tag) counts.set(tag, (counts.get(tag) ?? 0) + 1)
   }
   return [...counts].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b))
     .slice(0, Math.max(0, limit)).map(([tag]) => tag)
+}
+
+export type TagSummary = { tag: string; todoCount: number; pendingCount: number; templateCount: number }
+
+export function getAllTagSummaries(data: AppData): TagSummary[] {
+  const summaries = new Map<string, TagSummary>()
+  function summary(tag: string) {
+    let entry = summaries.get(tag)
+    if (!entry) {
+      entry = { tag, todoCount: 0, pendingCount: 0, templateCount: 0 }
+      summaries.set(tag, entry)
+    }
+    return entry
+  }
+  for (const todo of data.todos) {
+    for (const tag of new Set(todo.tags)) {
+      const entry = summary(tag)
+      entry.todoCount++
+      if (todo.status === 'pending') entry.pendingCount++
+    }
+  }
+  for (const template of data.templates) {
+    for (const tag of new Set(template.tags)) summary(tag).templateCount++
+  }
+  return [...summaries.values()].sort((a, b) =>
+    (b.todoCount + b.templateCount) - (a.todoCount + a.templateCount) ||
+    b.pendingCount - a.pendingCount || a.tag.localeCompare(b.tag, 'zh-Hans-CN'))
+}
+
+function mapChanged<T>(items: T[], edit: (item: T) => T): T[] {
+  let changed = false
+  const result = items.map(item => {
+    const next = edit(item)
+    if (next !== item) changed = true
+    return next
+  })
+  return changed ? result : items
+}
+
+function replaceTag(data: AppData, oldTag: string, replacement: string | null, now: string): AppData {
+  const replace = (tags: string[]) => replacement === null ? tags.filter(tag => tag !== oldTag)
+    : [...new Set(tags.map(tag => tag === oldTag ? replacement : tag))]
+  const editTodo = (todo: TodoItem) => todo.tags.includes(oldTag)
+    ? { ...todo, tags: replace(todo.tags), updatedAt: now } : todo
+  const todos = mapChanged(data.todos, editTodo)
+  const trash = data.trash && mapChanged(data.trash, entry => {
+    const item = editTodo(entry.item)
+    return item === entry.item ? entry : { ...entry, item }
+  })
+  const templates = mapChanged(data.templates, template => template.tags.includes(oldTag)
+    ? { ...template, tags: replace(template.tags) } : template)
+  if (todos === data.todos && trash === data.trash && templates === data.templates) return data
+  return { ...data, todos, ...(trash && { trash }), templates }
+}
+
+export function renameTagGlobally(data: AppData, oldTag: string, newTagRaw: string, now = new Date().toISOString()): AppData {
+  const tag = normalizeTagInput(newTagRaw)
+  return tag && tag !== oldTag ? replaceTag(data, oldTag, tag, now) : data
+}
+
+export function deleteTagGlobally(data: AppData, tag: string, now = new Date().toISOString()): AppData {
+  return replaceTag(data, tag, null, now)
+}
+
+export function batchAddTag(data: AppData, ids: string[], tagRaw: string, now = new Date().toISOString()): AppData {
+  const tag = normalizeTagInput(tagRaw)
+  if (!tag || !ids.length) return data
+  const selected = new Set(ids)
+  const todos = mapChanged(data.todos, todo =>
+    selected.has(todo.id) && todo.status === 'pending' && !todo.tags.includes(tag)
+      ? { ...todo, tags: [...new Set([...todo.tags, tag])], updatedAt: now } : todo)
+  return todos === data.todos ? data : { ...data, todos }
 }
 
 function nextOrder(data: AppData, bucket: TodoBucket, date: DateKey | null): number {

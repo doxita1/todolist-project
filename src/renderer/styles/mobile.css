@@ -58,7 +58,8 @@
 .mobile-layout .sheet input, .mobile-layout .sheet textarea, .mobile-layout .entry input { min-width: 0; }
 .mobile-layout .toast { bottom: calc(80px + var(--safe-bottom)); }
 .mobile-layout .notice { pointer-events: none; }
-.mobile-layout .settings-tabs { gap: 3px; padding-inline: 12px; flex-wrap: wrap; }
+.mobile-layout .settings-tabs { gap: 3px; padding-inline: 12px; }
+.mobile-layout .tag-actions button { min-width: 40px; min-height: 40px; }
 .mobile-layout .settings-tabs button { padding-inline: 8px; }
 .mobile-layout .multi-day .banner-actions { width: 100%; order: 1; padding-left: 24px; }
 .mobile-layout .multi-day .banner-actions button { min-height: 34px; }

@@ -41,6 +41,62 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 24 Android filters Inbox, tags a selection, and renames and deletes tags by touch', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+    version: 1, todos: [
+      { title: '确认海报配色', tags: ['设计'], priority: 'high' },
+      { title: '校对展览手册', tags: ['设计'], priority: 'high' },
+      { title: '整理参考照片', tags: ['设计', '灵感'] },
+      { title: '预约打样时间', tags: ['印刷'], priority: 'high' },
+    ],
+  })))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('mobile-nav-inbox').tap()
+  await id('inbox-filter-tag-设计').tap()
+  await expect(id('todo-title')).toHaveCount(3)
+  await id('inbox-filter-important').tap()
+  await expect(id('todo-title')).toHaveText(['确认海报配色', '校对展览手册'])
+  await id('btn-bulk-mode').tap()
+  await id('btn-bulk-select-all').tap()
+  await id('bulk-tag-btn').tap()
+  const bar = id('bulk-action-bar'), popover = id('bulk-tag-popover')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('main.scroll'), page.locator('.filters'), bar, popover]) {
+      await expectFitsPhone(region)
+    }
+    const popupRect = (await popover.boundingBox())!, barRect = (await bar.boundingBox())!
+    expect(popupRect.y + popupRect.height).toBeLessThan(barRect.y)
+    expect(barRect.y + barRect.height).toBeLessThan((await page.locator('.mobile-nav').boundingBox())!.y)
+    if (theme === 'miku') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter24-android-inbox-bulk-tag.png', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+  }
+  await id('bulk-tag-chip-灵感').tap()
+  await expect(page.getByText('已为 2 项添加 #灵感')).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  for (const row of await id('todo-row').all()) await expect(row).toContainText('#灵感')
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  await id('settings-tab-tags').tap()
+  const tagRow = (tag: string) => page.getByRole('listitem').filter({ has: page.getByText('#' + tag, { exact: true }) })
+  await tagRow('设计').getByTestId('tag-rename-btn').tap()
+  await id('tag-rename-input').fill('视觉')
+  await expectFitsPhone(id('settings-modal'))
+  await expectFitsPhone(page.locator('.tag-rename-form'))
+  await id('tag-rename-save').tap()
+  await expect(page.getByText('已将 #设计 重命名为 #视觉')).toBeVisible()
+  await tagRow('印刷').getByTestId('tag-delete-btn').tap()
+  await id('tag-delete-confirm').tap()
+  await expect(tagRow('印刷')).toHaveCount(0)
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await expect(id('inbox-filter-tag-视觉')).toHaveAttribute('aria-pressed', 'false')
+  await expect(id('todo-title')).toHaveCount(3)
+  await expect(id('inbox-filter-tag-印刷')).toHaveCount(0)
+})
+
 test('Iteration 23 Android quick-add chips retain touch focus and fit each theme', async ({ page }) => {
   const today = '2026-12-03'
   await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
@@ -499,7 +555,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(15)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(16)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 
