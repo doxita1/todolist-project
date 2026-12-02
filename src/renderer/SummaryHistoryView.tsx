@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
-import { buildWeeklySummaryReport, getDayStats } from '../shared/reports'
+import { buildInsightsReport, buildWeeklySummaryReport, getDayStats } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
+import { InsightsCard } from './InsightsCard'
 
 export function SummaryHistoryView({
   today,
@@ -21,6 +22,7 @@ export function SummaryHistoryView({
   const [anchor, setAnchor] = useState(today)
   const [filter, setFilter] = useState('全部记录')
   const week = useMemo(() => buildWeeklySummaryReport(data, anchor), [data, anchor])
+  const insights = useMemo(() => buildInsightsReport(data, today), [data, today])
   const days = useMemo(() => {
     const groups = new Map<string, TodoItem[]>(Object.keys(data.summaries).map((date) => [date, []]))
     for (const todo of data.todos) {
@@ -120,6 +122,7 @@ export function SummaryHistoryView({
           />
         </div>
       </section>
+      <InsightsCard report={insights} select={select} />
       <section>
         <div className="section-head timeline-heading">
           <h2>历史每日复盘</h2>

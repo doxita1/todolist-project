@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
+import { checkInsights, insightsHistory } from './insights-fixture'
 
 declare global {
   interface Window {
@@ -110,6 +111,35 @@ async function saveDialog(app: ElectronApplication, path: string) {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath })
   }, path)
 }
+
+test('Miku History shows the 28-day insights and opens the selected day', async ({ desktop: { page, dir } }) => {
+  const today = getTodayKey()
+  await page.getByTestId('nav-history').click()
+  const emptyCard = page.getByTestId('insights-card')
+  await expect(emptyCard.getByRole('list')).toHaveCount(0)
+  await expect(emptyCard.locator('[data-testid="heatmap-cell"][data-level="0"]')).toHaveCount(28)
+  await emptyCard.getByTestId('heatmap-cell').first().click()
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(addDays(today, -27)).full)
+  await page.getByTestId('nav-today').click()
+  const data = insightsHistory(today)
+  data.settings.theme = 'miku'
+  const path = join(dir, 'insights-history.json')
+  await writeFile(path, JSON.stringify(data))
+  expect(await page.evaluate(source => window.todoApi.importJson(source), path)).toMatchObject({ ok: true })
+  await expect(page.getByTestId('insights-card')).toHaveCount(0)
+  await page.getByTestId('nav-history').click()
+  await checkInsights(page, today)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await shot(page, 'iter6-desktop-insights-miku')
+  const target = addDays(today, -25)
+  const day = page.getByTestId('insights-heatmap').getByRole('button', {
+    name: formatChineseDateLabel(target).full + ' · 已完成 3/3 (100%)', exact: true,
+  })
+  await expect(day).toHaveCSS('background-image', /linear-gradient/)
+  await day.click()
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(target).full)
+  await expect(page.getByTestId('insights-card')).toHaveCount(0)
+})
 
 test('keyboard triage keeps selection across completion, scheduling and undo', async ({ desktop: { page } }) => {
   const first = rows(page, '整理访谈记录')

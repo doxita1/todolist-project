@@ -92,6 +92,38 @@ export interface CalendarDayIndicator extends DayStats {
   hasSummary: boolean;
 }
 
+export type HeatmapLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface HeatmapDay {
+  date: DateKey;
+  total: number;
+  completed: number;
+  pending: number;
+  reviewed: boolean;
+  completionRate: number;
+  level: HeatmapLevel;
+  cleared: boolean;
+}
+
+export interface TagInsight {
+  tag: string;
+  total: number;
+  completed: number;
+  /** Fraction of tasks with this tag that were completed (0–1). */
+  ratio: number;
+}
+
+export interface InsightsReport {
+  anchorDate: DateKey;
+  currentStreak: number;
+  bestStreak: number;
+  clearedToday: boolean;
+  completedLast28: number;
+  activeDaysLast28: number;
+  heatmap: HeatmapDay[];
+  topTags: TagInsight[];
+}
+
 export interface DailyReport {
   date: DateKey;
   stats: DayStats;

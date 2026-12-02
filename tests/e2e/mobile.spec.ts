@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
+import { checkInsights, insightsHistory } from './insights-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -24,6 +25,32 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('Android History fits the insights card and opens a tapped date', async ({ page }) => {
+  const today = getTodayKey()
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), insightsHistory(today))
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-history').tap()
+  await checkInsights(page, today)
+  const cell = page.locator('[data-testid="heatmap-cell"][data-level="4"]').first()
+  await expect(cell).toHaveCSS('background-color', 'rgb(36, 122, 79)')
+  const card = page.getByTestId('insights-card')
+  await card.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  for (const region of [page.locator('html'), page.locator('main.scroll'), card]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter6-android-insights.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  const theme = page.getByRole('button', { name: '切换主题' })
+  await theme.tap()
+  await expect(cell).toHaveCSS('background-color', 'rgb(69, 178, 123)')
+  await theme.tap()
+  await expect(cell).toHaveCSS('background-image', /linear-gradient/)
+  const target = addDays(today, -25)
+  await cell.tap()
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(target).full)
+  await expect(page.getByTestId('mobile-nav-today')).toHaveAttribute('aria-current', 'page')
+})
 
 test('Android swipes reveal, cancel, complete and reschedule without intercepting vertical drags', async ({ page }) => {
   await page.goto(origin + '/?platform=android')

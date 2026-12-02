@@ -1,7 +1,7 @@
-import { addDays, getMonthCalendarGrid, getWeekRange } from './date';
+import { addDays, diffDays, getMonthCalendarGrid, getWeekRange } from './date';
 import type {
   AppData, CalendarDayIndicator, DailyReport, DateKey, DayStats, SearchHit,
-  TodoItem, WeeklySummaryReport,
+  HeatmapDay, HeatmapLevel, InsightsReport, TagInsight, TodoItem, WeeklySummaryReport,
 } from './types';
 
 function byOrder(a: TodoItem, b: TodoItem): number {
@@ -42,6 +42,67 @@ function statsFor(todos: TodoItem[]): DayStats {
 
 export function getDayStats(data: AppData, dateKey: DateKey): DayStats {
   return statsFor(getDayTodos(data, dateKey));
+}
+
+function heatmapLevel(stats: DayStats, reviewed: boolean): HeatmapLevel {
+  if (!stats.completed) return reviewed ? 1 : 0;
+  if (!stats.pending) return stats.completed >= 3 ? 4 : 3;
+  return stats.completionRate < 50 ? 1 : 2;
+}
+
+export function buildInsightsReport(data: AppData, anchorDate: DateKey): InsightsReport {
+  const start = addDays(anchorDate, -27);
+  const byDate = new Map<DateKey, DayStats>();
+  const tags = new Map<string, TagInsight>();
+  for (const todo of data.todos) {
+    if (todo.bucket !== 'day' || !todo.date || todo.date > anchorDate) continue;
+    const stats = byDate.get(todo.date) ?? emptyStats();
+    countItem(stats, todo);
+    byDate.set(todo.date, stats);
+    if (todo.date < start) continue;
+    for (const tag of todo.tags) {
+      const insight = tags.get(tag) ?? { tag, total: 0, completed: 0, ratio: 0 };
+      insight.total++;
+      if (todo.status === 'completed') insight.completed++;
+      tags.set(tag, insight);
+    }
+  }
+
+  const cleared = new Set<DateKey>();
+  for (const [date, stats] of byDate) {
+    if (stats.completed > 0 && stats.pending === 0) cleared.add(date);
+  }
+  for (const [date, summary] of Object.entries(data.summaries)) {
+    if (date <= anchorDate && summary.reviewedAt) cleared.add(date);
+  }
+
+  // A missing date breaks the run, even across long gaps in a sparse archive.
+  let previous: DateKey | undefined;
+  let run = 0;
+  let bestStreak = 0;
+  for (const date of [...cleared].sort()) {
+    run = previous && diffDays(previous, date) === 1 ? run + 1 : 1;
+    bestStreak = Math.max(bestStreak, run);
+    previous = date;
+  }
+  const currentStreak = previous && diffDays(previous, anchorDate) <= 1 ? run : 0;
+  const heatmap = Array.from({ length: 28 }, (_, i): HeatmapDay => {
+    const date = addDays(start, i);
+    const stats = byDate.get(date) ?? emptyStats();
+    const reviewed = Boolean(data.summaries[date]?.reviewedAt);
+    const { total, completed, pending, completionRate } = stats;
+    return { date, total, completed, pending, completionRate, reviewed,
+      cleared: cleared.has(date), level: heatmapLevel(stats, reviewed) };
+  });
+  const topTags = [...tags.values()]
+    .sort((a, b) => b.total - a.total || b.completed - a.completed || a.tag.localeCompare(b.tag, 'zh-CN'))
+    .slice(0, 5)
+    .map(tag => ({ ...tag, ratio: tag.completed / tag.total }));
+  return {
+    anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags,
+    completedLast28: heatmap.reduce((sum, day) => sum + day.completed, 0),
+    activeDaysLast28: heatmap.filter(day => day.total > 0 || day.reviewed).length,
+  };
 }
 
 export function getMonthCalendarIndicators(

@@ -6,7 +6,7 @@ import type {
 } from './types'
 
 export {
-  buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport, getAllTags, getDayStats,
+  buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildWeeklySummaryReport, getAllTags, getDayStats,
   getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, searchAll,
 } from './reports'
 
