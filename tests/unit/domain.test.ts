@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   addDailyTemplate, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
-  batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
+  batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary,
 } from '../../src/shared/domain'
-import type { AppData, TemplateSchedule } from '../../src/shared/types'
-import { reduceCommand } from '../../src/shared/commands'
+import type { AppData, BatchAddItem, TemplateSchedule } from '../../src/shared/types'
+import { CommandHistory, reduceCommand } from '../../src/shared/commands'
 import { createEmptyAppData, validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const day = '2026-12-02'
@@ -37,6 +37,40 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('atomic batch creation', () => {
+  const first: BatchAddItem = { title: '准备资料', bucket: 'day', date: day, tags: [' 工作 ', '工作'], priority: 'high' }
+
+  it('appends in paste order per destination with a shared completion timestamp', () => {
+    const original = frozen(addDay().data)
+    const inputs = frozen([first, { ...first, date: tomorrow, completed: true },
+      { ...first, bucket: 'inbox' as const, date: null }, { ...first, completed: true }])
+    const { data, addedItems } = batchAddTodos(original, inputs, now)
+    expect(addedItems.map(todo => [todo.bucket, todo.date, todo.order, todo.status])).toEqual([
+      ['day', day, 1, 'pending'], ['day', tomorrow, 0, 'completed'], ['inbox', null, 0, 'pending'], ['day', day, 2, 'completed'],
+    ])
+    expect(original.todos).toHaveLength(1)
+    expect(data.todos[0]).toBe(original.todos[0])
+    expect(data.todos.slice(1)).toEqual(addedItems)
+    expect(new Set(addedItems.map(todo => todo.id)).size).toBe(4)
+    for (const todo of addedItems) {
+      expect(todo).toMatchObject({ tags: ['工作'], priority: 'high', createdAt: now.toISOString(), updatedAt: now.toISOString() })
+      expect(todo.completedAt).toBe(todo.status === 'completed' ? now.toISOString() : undefined)
+    }
+  })
+
+  it('saves the entire command once and skips a save for empty or invalid batches', async () => {
+    const original = frozen(createEmptyAppData()), history = new CommandHistory()
+    const save = vi.fn(async (data: AppData) => data)
+    const commit = (items: BatchAddItem[]) => history.commit(original, { type: 'batch-add', items }, save)
+    expect(await commit([])).toBe(original)
+    await expect(commit([first, { ...first, date: 'invalid' }])).rejects.toThrow()
+    await expect(commit([first, { ...first, title: ' ' }])).rejects.toThrow()
+    expect(save).not.toHaveBeenCalled()
+    expect((await commit([first, first])).todos).toHaveLength(2)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('atomic batch triage', () => {
   function fixture() {

@@ -14,7 +14,7 @@ export function InboxView({
   notify,
 }: {
   removed: (id: string, count?: number) => void
-  afterAdd: (destination?: string) => void
+  afterAdd: (destination?: string, message?: string) => void
   highlight?: { id: string }
   isMobile: boolean
   modalOpen: boolean

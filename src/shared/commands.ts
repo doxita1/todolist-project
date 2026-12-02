@@ -62,6 +62,8 @@ export class CommandHistory {
 
 function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'batch-add':
+      return domain.batchAddTodos(data, command.items).data
     case 'batch-complete':
       return domain.batchCompleteTodos(data, command.ids)
     case 'batch-carry':

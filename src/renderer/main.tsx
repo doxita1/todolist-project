@@ -48,7 +48,7 @@ function Desktop() {
     [carried, setCarried] = useState(false),
     [priorityFirst, setPriorityFirst] = useState(false),
     [weekOpen, setWeekOpen] = useState(false),
-    [destination, setDestination] = useState<{ date: string; moved?: boolean }>(),
+    [destination, setDestination] = useState<{ date: string; moved?: boolean; message?: string }>(),
     [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
@@ -142,11 +142,11 @@ function Desktop() {
   const toggleImportant = () => setImportant(value => !value)
   const notify = useCallback((message: string) => setNotice({ message }), [])
   const clearDestination = useCallback(() => setDestination(undefined), [])
-  const afterAdd = useCallback((date?: string) => {
-    setDestination(date ? { date } : undefined)
-    if (date) {
+  const afterAdd = useCallback((date?: string, message?: string) => {
+    setDestination(date ? { date, message } : undefined)
+    if (date || message) {
       setDeletion(undefined)
-      setNotice(undefined)
+      setNotice(!date && message ? { message } : undefined)
     }
   }, [])
   const reschedule = useEventCallback(async (id: string, date: string) => {

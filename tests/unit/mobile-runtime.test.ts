@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import type { BatchAddItem } from '../../src/shared/types'
 import { nativeStorage } from '../../src/renderer/platform/nativeCommit'
 import { createMobileRuntime } from '../../src/renderer/platform/mobileRuntime'
 import { addDays, getTodayKey } from '../../src/shared/date'
@@ -11,6 +13,9 @@ vi.mock('@capacitor/filesystem', async importOriginal => ({
   Filesystem: { readFile: vi.fn(), writeFile: vi.fn() },
 }))
 vi.mock('../../src/renderer/platform/nativeCommit', () => ({ nativeStorage: { commit: vi.fn() } }))
+vi.mock('@capacitor/haptics', async importOriginal => ({
+  ...await importOriginal<typeof import('@capacitor/haptics')>(), Haptics: { impact: vi.fn(async () => {}) },
+}))
 
 vi.mock('../../src/renderer/platform/mobileFiles', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/renderer/platform/mobileFiles')>(),
@@ -26,6 +31,30 @@ describe('mobile command runtime', () => {
       setItem: (key: string, value: string) => entries.set(key, value) })
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+  it('publishes and pulses once after a native checklist commit, including a retry after a failed write', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///dayclear-data.tmp.json' })
+    vi.mocked(nativeStorage.commit).mockRejectedValueOnce(Error('write interrupted')).mockResolvedValue(undefined)
+    const runtime = createMobileRuntime(true)
+    const before = await runtime.read(), published = vi.fn()
+    runtime.onUpdate(published)
+    const items: BatchAddItem[] = [
+      { title: '速记', bucket: 'inbox', date: null, priority: 'normal', tags: [] },
+      { title: '归档', bucket: 'day', date: today, priority: 'high', tags: ['工作'], completed: true },
+    ]
+    await expect(runtime.change({ type: 'batch-add', items })).rejects.toThrow('write interrupted')
+    expect(await runtime.read()).toBe(before)
+    expect(published).not.toHaveBeenCalled()
+    expect(Haptics.impact).not.toHaveBeenCalled()
+    vi.mocked(nativeStorage.commit).mockClear()
+    const saved = await runtime.change({ type: 'batch-add', items })
+    expect(saved.data.todos.map(todo => todo.status)).toEqual(['pending', 'completed'])
+    expect(saved.revision).toBe(before.revision + 1)
+    expect(nativeStorage.commit).toHaveBeenCalledTimes(1)
+    expect(published).toHaveBeenCalledExactlyOnceWith(saved)
+    expect(Haptics.impact).toHaveBeenCalledExactlyOnceWith({ style: ImpactStyle.Light })
+  })
 
   it('commits Android files via temp and backup, without publishing a failed rename', async () => {
     const primaryFile = 'dayclear-data.json', backupFile = 'dayclear-data.bak.json', tempFile = 'dayclear-data.tmp.json'

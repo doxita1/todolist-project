@@ -65,3 +65,31 @@ export function parseQuickInput(
     ...(title && date && { date, dateLabel }),
   };
 }
+
+export interface ParsedBulkLine extends ParsedQuickInput {
+  completed: boolean;
+}
+
+// Require a boundary so a title such as "1.5 公斤" keeps its prefix.
+const bullet = /^(?:[-*+•·]|\d+[.)])(?:\s+|$)|^\d+、\s*/u;
+const checkbox = /^(\[[xX✓]\]|✓|✅|\[ \]|☐|○)(?:\s+|$)/u;
+
+function* checklistLines(raw: string) {
+  for (const line of raw.split(/\r?\n/u)) {
+    const unbulleted = line.trim().replace(bullet, '');
+    const marker = checkbox.exec(unbulleted);
+    const text = unbulleted.slice(marker?.[0].length ?? 0);
+    if (!text || /^(?:-{3,}|={3,})$/u.test(text)) continue;
+    yield { text, completed: !!marker && /[xX✓✅]/u.test(marker[1]) };
+  }
+}
+
+export function parseBulkTodoLines(raw: string, referenceDate = getTodayKey()): ParsedBulkLine[] {
+  return Array.from(checklistLines(raw), ({ text, completed }) => ({
+    ...parseQuickInput(text, referenceDate), completed,
+  }));
+}
+
+export function mergeBulkTodoText(raw: string): string {
+  return Array.from(checklistLines(raw), line => line.text).join(' ');
+}

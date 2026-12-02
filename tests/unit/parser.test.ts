@@ -1,5 +1,40 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseQuickInput } from '../../src/shared/parser';
+import { mergeBulkTodoText, parseBulkTodoLines, parseQuickInput } from '../../src/shared/parser';
+
+describe('parseBulkTodoLines', () => {
+  it('recognizes indented Markdown checklists, Unicode bullets and numbered lists', () => {
+    const done = ['- [x]', '* [x]', '- [X]', '[x]', '[✓]', '✓', '✅'];
+    const pending = ['- [ ]', '* [ ]', '[ ]', '☐', '○', '-', '*', '+', '•', '·', '1.', '12)', '2、'];
+    const markers = [...done, ...pending];
+    const result = parseBulkTodoLines(markers.map(marker => '  ' + marker + '  写信').join('\r\n'));
+    expect(result).toEqual(markers.map((_, index) => ({
+      title: '写信', completed: index < done.length, priority: 'normal', tags: [],
+    })));
+    expect(parseBulkTodoLines('1、写信')[0].title).toBe('写信');
+  });
+
+  it('parses dates, priority and tags independently and merges editable source tokens', () => {
+    const raw = ' - [x] 明天 提交 #工作 !\n2、 周五 回顾 #记录 !重要\n• 12-10 归档';
+    expect(parseBulkTodoLines(raw, '2026-12-02')).toEqual([
+      { title: '提交', tags: ['工作'], priority: 'high', date: '2026-12-03', dateLabel: '明天 · 12-03', completed: true },
+      { title: '回顾', tags: ['记录'], priority: 'high', date: '2026-12-04', dateLabel: '周五 · 12-04', completed: false },
+      { title: '归档', tags: [], priority: 'normal', date: '2026-12-10', dateLabel: '12-10', completed: false },
+    ]);
+    expect(mergeBulkTodoText(raw)).toBe('明天 提交 #工作 ! 周五 回顾 #记录 !重要 12-10 归档');
+  });
+
+  it('ignores dividers, whitespace and bare markers and preserves single-line prose', () => {
+    expect(parseBulkTodoLines(' ---\n===\r\n\t\n- [ ] \n * [x]\n✅\n•\n1.')).toEqual([]);
+    expect(parseBulkTodoLines(' 1.5 公斤 ')).toEqual([
+      { title: '1.5 公斤', tags: [], priority: 'normal', completed: false },
+    ]);
+  });
+
+  it('retains every item in a hundred-line checklist in paste order', () => {
+    const titles = Array.from({ length: 100 }, (_, i) => '事项 ' + (i + 1));
+    expect(parseBulkTodoLines(titles.map(title => '- ' + title).join('\n')).map(line => line.title)).toEqual(titles);
+  });
+});
 
 describe('parseQuickInput', () => {
   it('extracts ordered unique Chinese and English tags with digits, hyphens and underscores', () => {

@@ -3,7 +3,7 @@ import { normalizeTemplateSchedule } from './validation'
 import { parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos } from './reports'
 import type {
-  AppData, AppSettings, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
+  AppData, AppSettings, BatchAddItem, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
@@ -76,24 +76,52 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
   })
   const bucket = parsed.date ? 'day' : input.bucket
   const date = parsed.date ?? (bucket === 'day' ? input.date ?? null : null)
+  const item = createTodo({
+    bucket, date, title: parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
+    priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
+    note: input.note,
+  }, nextOrder(data, bucket, date), now.toISOString())
+  return { data: { ...data, todos: [...data.todos, item] }, item }
+}
+
+function createTodo(input: BatchAddItem & { note?: string }, order: number, stamp: string): TodoItem {
+  const { bucket, date } = input
   if (bucket === 'day') requireDate(date)
-  const stamp = now.toISOString()
-  const item: TodoItem = {
+  return {
     id: createId('todo'),
     bucket,
     date,
-    title: parsed.title,
+    title: requireTitle(input.title),
     ...(input.note !== undefined && { note: input.note }),
-    tags: cleanTags([...parsed.tags, ...(input.tags ?? [])]),
-    priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
+    tags: cleanTags(input.tags),
+    priority: input.priority,
     subtasks: [],
-    status: 'pending',
-    order: nextOrder(data, bucket, date),
+    status: input.completed ? 'completed' : 'pending',
+    ...(input.completed && { completedAt: stamp }),
+    order,
     createdAt: stamp,
     updatedAt: stamp,
     carryOverCount: 0,
   }
-  return { data: { ...data, todos: [...data.todos, item] }, item }
+}
+
+export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Date()): {
+  data: AppData; addedItems: TodoItem[]
+} {
+  if (!items.length) return { data, addedItems: [] }
+  const stamp = now.toISOString()
+  // Each day has its own manual order. The null key is the Inbox.
+  const orders = new Map<DateKey | null, number>()
+  for (const todo of data.todos) {
+    orders.set(todo.date, Math.max(orders.get(todo.date) ?? 0, todo.order + 1))
+  }
+  const addedItems = items.map(input => {
+    const date = input.bucket === 'inbox' ? null : input.date
+    const order = orders.get(date) ?? 0
+    orders.set(date, order + 1)
+    return createTodo({ ...input, date }, order, stamp)
+  })
+  return { data: { ...data, todos: [...data.todos, ...addedItems] }, addedItems }
 }
 
 export function toggleTodoComplete(data: AppData, id: string, now = new Date()): AppData {

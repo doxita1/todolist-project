@@ -9,6 +9,7 @@ import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
+import { dispatchPaste } from './paste-fixture'
 
 declare global {
   interface Window {
@@ -1074,4 +1075,47 @@ test('production path selection, taskbar minimize and close-to-tray', async ({
       app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())),
     )
     .toEqual([false])
+})
+
+test('desktop checklist paste previews, merges and atomically routes tasks in Miku', async ({ desktop: { page } }) => {
+  await page.getByTestId('btn-theme-miku').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  const input = page.getByTestId('quick-add-input'), banner = page.getByTestId('paste-split-banner')
+  expect(await dispatchPaste(input, '- [x] 单行原文 #阅读')).toBe(true)
+  expect(await dispatchPaste(input, '---\n单行原文\n- [ ]')).toBe(true)
+  await expect(banner).toHaveCount(0)
+  await input.fill('草稿')
+  expect(await dispatchPaste(input, '• 摘录\n• 朗读')).toBe(false)
+  await expect(banner).toBeVisible()
+  await input.press('Escape')
+  await expect(banner).toHaveCount(0)
+  await expect(input).toHaveValue('草稿')
+  await input.press('Control+a')
+  await dispatchPaste(input, '• 摘录 #阅读\n• 朗读')
+  await page.getByTestId('paste-split-merge').click()
+  await expect(input).toHaveValue('摘录 #阅读 朗读')
+  await expect(banner).toHaveCount(0)
+  await input.fill('')
+  const titles = ['校对本周提案', '归档会议记录', '整理参考资料', '发送设计初稿']
+  const checklist = `- [ ] ${titles[0]} #工作 !\r\n- [x] ${titles[1]}\r\n- [ ] ${titles[2]}\r\n- [ ] 明天 ${titles[3]}`
+  await expect.poll(async () => {
+    await page.evaluate(text => window.todoApi.copyText(text), checklist)
+    return clipboard(page)
+  }).toBe(checklist)
+  await input.press('Control+v')
+  await expect(banner).toContainText('检测到 4 条待办')
+  await expect(banner.locator('.paste-title')).toHaveText(titles)
+  for (const badge of ['含 1 项已完成', '含 1 项排期日期', '#工作', '★', '明天']) await expect(banner).toContainText(badge)
+  await shot(page, 'iter14-desktop-paste-split-miku')
+  const before = await snapshot(page)
+  await page.getByRole('button', { name: '拆分添加 4 项' }).click()
+  await expect(banner).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText('已拆分添加 4 项待办')
+  await expect(page.getByTestId('todo-row')).toHaveCount(3)
+  await expect(rows(page, titles[1]).getByTestId('todo-checkbox')).toBeChecked()
+  const saved = await snapshot(page)
+  expect(saved.revision).toBe(before.revision + 1)
+  expect(saved.data.todos[0]).toMatchObject({ title: titles[0], priority: 'high', tags: ['工作'] })
+  await page.getByLabel('后一天', { exact: true }).click()
+  await expect(page.getByTestId('todo-title')).toHaveText([titles[3]])
 })

@@ -85,6 +85,10 @@ export interface ParsedQuickInput {
   dateLabel?: string;
 }
 
+export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags'> & {
+  completed?: boolean;
+};
+
 export interface DayStats {
   total: number;
   pending: number;

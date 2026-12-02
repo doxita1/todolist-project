@@ -1,7 +1,8 @@
 import type { MergeStats } from './merge'
-import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
+import type { AppData, AppSettings, BatchAddItem, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
+  | { type: 'batch-add'; items: BatchAddItem[] }
   | { type: 'batch-complete' | 'batch-inbox'; ids: string[] }
   | { type: 'batch-carry' | 'batch-move'; ids: string[]; date: DateKey }
   | { type: 'batch-delete'; ids: string[]; batchId: string }

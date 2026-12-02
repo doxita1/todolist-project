@@ -6,6 +6,7 @@ import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../.
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
+import { dispatchPaste } from './paste-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -29,6 +30,42 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('Android Inbox previews and imports a bulleted paste at 390×844', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const input = page.getByTestId('inbox-add-input'), banner = page.getByTestId('paste-split-banner')
+  const paste = async (raw: string) => {
+    await input.tap()
+    expect(await dispatchPaste(input, raw)).toBe(false)
+  }
+  const titles = ['记录沿途的街声', '收集春天的配色', '画一张散步地图']
+  await paste('• ' + titles[0] + ' #灵感\n• ' + titles[1] + '\n• ' + titles[2])
+  await expect(banner.locator('.paste-title')).toHaveText(titles)
+  for (const region of [page.locator('html'), page.locator('main.scroll'), banner, banner.locator('ul')]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter14-android-paste-split.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await page.getByTestId('paste-split-confirm').tap()
+  await expect(banner).toHaveCount(0)
+  await expect(page.getByTestId('todo-title')).toHaveText(titles)
+  await expect(page.getByRole('status')).toHaveText('已拆分添加 3 项待办')
+
+  await page.getByRole('button', { name: '切换主题' }).tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await paste(Array.from({ length: 8 }, (_, i) => '明天 采样 ' + (i + 1)).join('\n'))
+  await expect(banner.locator('li')).toHaveCount(5)
+  await expect(banner).toContainText('还有 3 项')
+  await page.getByTestId('paste-split-cancel').tap()
+  await expect(banner).toHaveCount(0)
+  await paste('明天 采样\n明天 整理')
+  await page.getByTestId('paste-split-confirm').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText(titles)
+  await expect(page.getByRole('status')).toContainText('已拆分添加 2 项待办')
+  await page.getByTestId('toast-jump-date-btn').tap()
+  await expect(page.getByTestId('todo-title')).toHaveText(['采样', '整理'])
+})
 
 test('Android Friday review copies the checklist and sends unfinished work to next Monday', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
