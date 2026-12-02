@@ -5,8 +5,10 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+  - assets/*.png
 npmRebuild: false
 win:
+  icon: assets/icon.png
   target:
     - dir
     - portable
