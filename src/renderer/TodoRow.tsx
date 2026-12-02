@@ -1,6 +1,7 @@
 import { useImperativeHandle, useState, type Ref } from 'react'
 import {
   Check,
+  Focus,
   ChevronDown,
   ChevronUp,
   ListChecks,
@@ -31,6 +32,7 @@ export function TodoRow({
   isMobile,
   focused,
   shortcuts,
+  openFocus,
   notify,
 }: {
   todo: TodoItem
@@ -42,6 +44,7 @@ export function TodoRow({
   isMobile: boolean
   focused: boolean
   shortcuts?: Ref<RowShortcuts>
+  openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
   const { data, theme, change } = useStore(),
@@ -204,6 +207,11 @@ export function TodoRow({
         </button>
       </div>
       <div className="actions">
+        {active && (
+          <button title="进入专注" data-testid="todo-focus-btn" onClick={() => openFocus(id)}>
+            <Focus />{isMobile && '专注'}
+          </button>
+        )}
         <button title="编辑标题" onClick={edit}>
           <Pencil />
         </button>

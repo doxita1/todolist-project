@@ -61,7 +61,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & { import
       }
       if (command.type === 'undo') { expires.delete(command.id); deleted.delete(command.id) }
       if (command.type === 'summary-upsert' && command.markReviewed) void haptic('medium')
-      if ((command.type === 'toggle' && saved.todos.find(todo => todo.id === command.id)?.status === 'completed') ||
+      if (command.type === 'complete' || (command.type === 'toggle' && saved.todos.find(todo => todo.id === command.id)?.status === 'completed') ||
         (command.type === 'sub-toggle' && saved.todos.find(todo => todo.id === command.id)?.subtasks.find(sub => sub.id === command.subId)?.completed)) void haptic('light')
       return publish(saved)
     }),

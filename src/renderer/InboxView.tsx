@@ -10,6 +10,7 @@ export function InboxView({
   highlight,
   isMobile,
   modalOpen,
+  openFocus,
   notify,
 }: {
   removed: (id: string) => void
@@ -17,6 +18,7 @@ export function InboxView({
   highlight?: { id: string }
   isMobile: boolean
   modalOpen: boolean
+  openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
   const { data } = useStore()
@@ -37,7 +39,7 @@ export function InboxView({
         </div>
       </div>
       <QuickAddBar date={null} jump={jump} />
-      <TodoList date={null} {...{ items, highlight, removed, isMobile, modalOpen, notify }} />
+      <TodoList date={null} {...{ items, highlight, removed, isMobile, modalOpen, notify, openFocus }} />
     </>
   )
 }

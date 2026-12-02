@@ -12,6 +12,7 @@ export function TodoList({
   highlight,
   isMobile,
   modalOpen,
+  openFocus,
   notify,
 }: {
   items: TodoItem[]
@@ -21,6 +22,7 @@ export function TodoList({
   tag?: string
   isMobile: boolean
   modalOpen: boolean
+  openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
   const { change } = useStore(),
@@ -86,6 +88,11 @@ export function TodoList({
         const id = ids[index < 0 ? (next ? 0 : ids.length - 1) : (index + (next ? 1 : -1) + ids.length) % ids.length]
         setFocusedTodoId(id)
         focusRow(id)
+      } else if (key === 'f') {
+        const row = event.target instanceof Element ? event.target.closest('.todo') : null
+        const todo = active.find(item => row?.id === 'todo-' + item.id)
+        if (!todo || event.repeat) return
+        openFocus(todo.id)
       } else if (key === 'escape' && focusedTodoId) {
         if (document.activeElement?.id === 'todo-' + focusedTodoId) (document.activeElement as HTMLElement).blur()
         setFocusedTodoId(null)
@@ -94,7 +101,7 @@ export function TodoList({
     }
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
-  }, [ids, focusedTodoId, isMobile, modalOpen])
+  }, [ids, active, focusedTodoId, isMobile, modalOpen, openFocus])
   useEffect(() => {
     if (!highlight) return
     setCompleted(true)
@@ -127,7 +134,7 @@ export function TodoList({
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
-        {...{ todo, reorder, removed, showRipple, isMobile, notify }}
+        {...{ todo, reorder, removed, showRipple, isMobile, notify, openFocus }}
         focused={focusedTodoId === todo.id}
         shortcuts={focusedTodoId === todo.id ? shortcuts : undefined}
         first={!index}

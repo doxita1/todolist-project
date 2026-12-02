@@ -2,7 +2,7 @@ import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriori
 
 export type Command =
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
-  | { type: 'toggle' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
+  | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'sub-add'; id: string; title: string }
   | { type: 'sub-toggle' | 'sub-delete'; id: string; subId: string }

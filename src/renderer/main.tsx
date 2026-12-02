@@ -17,11 +17,13 @@ import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
 import { CommandSearchModal } from './CommandSearchModal'
 import { ShortcutHelpModal } from './ShortcutHelpModal'
+import { FocusModal } from './FocusModal'
 import { isTextEntry } from './keyboard'
 import { TemplatesAndSettingsModal } from './TemplatesAndSettingsModal'
 import type { SearchHit } from '../shared/types'
 import './style.css'
 import './styles/index.css'
+import './styles/focus.css'
 import './styles/mobile.css'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
@@ -33,7 +35,8 @@ function Desktop() {
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
+    [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
     [highlight, setHighlight] = useState<{ id: string }>(),
@@ -51,6 +54,11 @@ function Desktop() {
     runtime = getPlatformRuntime(),
     compact = runtime.platform === 'desktop' && data.settings.compactMode
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
+  const openFocus = useCallback((id: string) => {
+    setFocusId(id)
+    setModal('focus')
+  }, [])
+  const closeFocus = useCallback(() => setModal(''), [])
   const jump = useCallback(async (target: string) => {
     if (beforeLeave.current && !(await beforeLeave.current())) return
     if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
@@ -181,7 +189,7 @@ function Desktop() {
           <div className="content">
             {view === 'inbox' && !compact ? (
               <InboxView highlight={highlight} removed={setRemoved} jump={jump}
-                isMobile={mobile} modalOpen={!!modal} notify={notify} />
+                isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
             ) : (
@@ -219,6 +227,7 @@ function Desktop() {
                   removed={setRemoved}
                   isMobile={mobile}
                   modalOpen={!!modal}
+                  openFocus={openFocus}
                   notify={notify}
                 />
               </>
@@ -247,6 +256,7 @@ function Desktop() {
       {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
       {modal === 'search' && <CommandSearchModal choose={choose} close={() => open('')} />}
       {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
+      <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />
       {notice && (
         <div popover="manual" className="toast notice" role="status" ref={toast}>
           {notice.message}

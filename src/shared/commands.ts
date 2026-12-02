@@ -23,6 +23,9 @@ export function reduceCommand(data: AppData, command: Command, deleted: Readonly
       return domain.updateTodo(data, command.id, command.patch)
     case 'toggle':
       return domain.toggleTodoComplete(data, command.id)
+    case 'complete':
+      return data.todos.some(todo => todo.id === command.id && todo.status === 'pending')
+        ? domain.toggleTodoComplete(data, command.id) : data
     case 'inbox':
       return domain.moveTodoToInbox(data, command.id)
     case 'move':

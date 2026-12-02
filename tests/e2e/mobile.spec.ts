@@ -26,6 +26,57 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android expanded Inbox row opens a fitted focus sheet and saves completion', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const title = '摘录一本书里的春天'
+  await page.getByTestId('inbox-add-input').fill(title + ' #阅读 !')
+  await page.getByTestId('quick-add-submit').tap()
+  const row = page.getByTestId('todo-row').filter({ hasText: title })
+  const focus = row.getByTestId('todo-focus-btn')
+  await expect(focus).toBeHidden()
+  await row.getByTestId('todo-expand-btn').tap()
+  await expect(focus).toHaveText('专注')
+  await focus.tap()
+  const sheet = page.getByTestId('focus-modal')
+  await expect(sheet.getByRole('heading', { name: title })).toBeVisible()
+  const input = sheet.getByRole('textbox', { name: '添加下一步' })
+  for (const step of ['挑出喜欢的段落', '抄下第一句']) {
+    await input.fill(step)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  await sheet.getByLabel('挑出喜欢的段落').tap()
+  await expect(sheet).toContainText('已完成 1 / 2 步')
+  await sheet.getByRole('button', { name: '正计时' }).tap()
+  await expect(sheet.getByTestId('focus-timer-display')).toHaveText('00:00')
+  await sheet.getByRole('button', { name: '25分' }).tap()
+  for (const region of [page.locator('html'), sheet, sheet.locator('.sheet-body')]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const bounds = (await sheet.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  expect(bounds.y).toBeGreaterThanOrEqual(0)
+  expect(bounds.y + bounds.height).toBeCloseTo(844, 0)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter7-android-focus.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+  await page.getByRole('button', { name: '切换主题' }).tap()
+  await focus.tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(sheet.locator('.focus-arc')).toHaveCSS('stroke', 'rgb(120, 218, 182)')
+  await sheet.getByTestId('focus-complete-btn').tap()
+  await expect(sheet).toContainText('已完成「' + title + '」')
+  await sheet.getByRole('button', { name: '返回清单' }).tap()
+  await page.reload()
+  await page.getByTestId('mobile-nav-inbox').tap()
+  await expect(row.getByTestId('todo-checkbox')).toBeChecked()
+  await row.getByTestId('todo-expand-btn').tap()
+  await expect(row.getByRole('checkbox', { name: '挑出喜欢的段落' })).toBeChecked()
+  await expect(focus).toHaveCount(0)
+})
+
 test('Android History fits the insights card and opens a tapped date', async ({ page }) => {
   const today = getTodayKey()
   await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), insightsHistory(today))
