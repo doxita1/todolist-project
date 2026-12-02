@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useState, type Ref } from 'react'
+import { memo, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import {
   Check,
   Focus,
@@ -14,16 +14,69 @@ import {
   Undo2,
   GripVertical,
 } from 'lucide-react'
-import { addDays, formatTimeShort, getTodayKey } from '../shared/date'
+import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
+import { getAllTags } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
-import type { useStore } from './store'
+import { useStore } from './store'
 import type { Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
 import { useRowSwipe } from './useRowSwipe'
 
+function DetailTagsEditor({ todo }: { todo: TodoItem }) {
+  const { data, change } = useStore()
+  const [draft, setDraft] = useState('')
+  const suggestions = useMemo(() => getAllTags(data).filter(tag => !todo.tags.includes(tag)).slice(0, 5), [data, todo.tags])
+  const editTag = (tag: string, action: 'add' | 'remove') => change({ type: 'edit', id: todo.id, tag, action })
+  const addDraft = async () => {
+    const tag = draft.trim().replace(/^#+/, '').trim()
+    if (tag && (todo.tags.includes(tag) || await editTag(tag, 'add'))) {
+      setDraft(current => current === draft ? '' : current)
+    }
+  }
+  return <section aria-label="标签" className="detail-tags" data-testid="detail-tags-editor">
+    <div className="eyebrow">标签</div>
+    <div className="detail-chips">
+      {todo.tags.map(tag => <span className="detail-tag" key={tag}>
+        <span>#{tag}</span>
+        <button aria-label={'移除标签 ' + tag} data-testid="detail-tag-remove"
+          onClick={() => editTag(tag, 'remove')}>×</button>
+      </span>)}
+      <input value={draft} aria-label="添加标签" placeholder="+ 添加标签" data-testid="detail-tag-input"
+        onChange={event => setDraft(event.target.value.replace(/^#+/, ''))}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            void addDraft()
+          }
+        }} />
+    </div>
+    {!!suggestions.length && <div className="detail-chips tag-suggestions" role="group" aria-label="建议标签">
+      {suggestions.map(tag => <button key={tag} data-testid="detail-tag-suggest"
+        onClick={() => editTag(tag, 'add')}>+ #{tag}</button>)}
+    </div>}
+  </section>
+}
+
+function DetailReschedule({ todo, today, reschedule }: { todo: TodoItem; today: string; reschedule: Reschedule }) {
+  const tomorrow = addDays(today, 1)
+  const monday = getNextMonday(today)
+  const move = (date: string) => reschedule(todo.id, date, 'details')
+  return <div className="detail-chips detail-reschedule" role="group" aria-label="快速排期" data-testid="detail-reschedule-bar">
+    <span className="eyebrow">排期</span>
+    {todo.date !== today && <button onClick={() => move(today)}>今天</button>}
+    {todo.date !== tomorrow && <button onClick={() => move(tomorrow)}>明天</button>}
+    {monday !== tomorrow && todo.date !== monday && <button onClick={() => move(monday)}>下周一</button>}
+    <label className="row-date-picker">选日期
+      <input type="date" aria-label="调整日期" value={todo.date ?? ''} data-testid="detail-reschedule-date"
+        onChange={event => { if (event.target.value) move(event.target.value) }} />
+    </label>
+  </div>
+}
+
 export type RowShortcuts = { handle(key: string): boolean }
 export const TodoRow = memo(function TodoRow({
+  today,
   todo,
   reorder,
   removed,
@@ -44,6 +97,7 @@ export const TodoRow = memo(function TodoRow({
   priorityFirst,
   reschedule,
 }: {
+  today: string
   todo: TodoItem
   reorder: (from: string, to: string | number) => void
   removed: (id: string) => void
@@ -62,7 +116,7 @@ export const TodoRow = memo(function TodoRow({
   theme: ReturnType<typeof useStore>['theme']
   completionSound: boolean
   priorityFirst: boolean
-  reschedule?: Reschedule
+  reschedule: Reschedule
 }) {
   const [open, setOpen] = useState(false),
     [editing, setEditing] = useState(false),
@@ -201,7 +255,7 @@ export const TodoRow = memo(function TodoRow({
           )}
           <div className="badges">
             {important && <Star size={12} className="gold" fill="currentColor" />}
-            {todo.tags.map((tag) => (
+            {(!open || bulk) && todo.tags.map((tag) => (
               <span className="tag" key={tag}>
                 #{tag}
               </span>
@@ -286,10 +340,6 @@ export const TodoRow = memo(function TodoRow({
             <button title={priorityFirst ? '关闭重要置顶后可手动排序' : '下移'} aria-label="下移" disabled={priorityFirst || last} onClick={() => reorder(id, 1)}>
               <ArrowDown />
             </button>
-            {isMobile && reschedule && <label className="row-date-picker">调整日期
-              <input type="date" aria-label="调整日期" value={todo.date ?? ''}
-                onChange={event => { if (event.target.value) reschedule(id, event.target.value) }} />
-            </label>}
           </>
         )}
         <button
@@ -301,6 +351,8 @@ export const TodoRow = memo(function TodoRow({
       </div>}
       {!bulk && open && (
         <div className="details">
+          <DetailTagsEditor todo={todo} />
+          {active && <DetailReschedule {...{ todo, today, reschedule }} />}
           <div className="eyebrow">子任务</div>
           {todo.subtasks.map((task) => (
             <div className="sub-line" key={task.id}>

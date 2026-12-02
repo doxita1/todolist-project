@@ -1,3 +1,18 @@
+:root {
+  --row-padding-adjust: 0px;
+  --task-font-size: 1rem;
+  --task-line-height: 24px;
+}
+:root[data-density='compact'] {
+  --row-padding-adjust: -3px;
+  --task-font-size: 13.5px;
+  --task-line-height: 20px;
+}
+:root[data-density='spacious'] {
+  --row-padding-adjust: 4px;
+  --task-font-size: 15.5px;
+  --task-line-height: 28px;
+}
 /* Let the native window canvas show through until the settings snapshot arrives. */
 :root:not([data-theme]) {
   background: transparent;
@@ -642,6 +657,49 @@ mark {
 .weekdays button { padding-inline: 0; width: min(12%, 36px); }
 .mobile-layout .schedule-options button { min-height: 34px; }
 .template-title .badges { flex-wrap: wrap; }
+.density-options {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.density-options button { padding: 5px 12px; font-size: 12px; }
+.density-options [aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.details { grid-template-columns: minmax(0, 1fr); }
+.detail-tags { display: grid; gap: 6px; min-width: 0; }
+.detail-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.detail-tag, .detail-chips > button, .detail-chips > input, .details .row-date-picker {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  max-width: 100%;
+  min-height: 25px;
+  padding: 2px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.detail-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 3px;
+  color: var(--blue);
+  border-color: transparent;
+  background: var(--tint);
+}
+.detail-tag button { flex: none; width: 21px; align-self: stretch; color: inherit; border-radius: 50%; }
+.detail-chips > input { width: 8em; min-width: 0; background: var(--card); border-style: dashed; }
+.detail-chips > button, .details .row-date-picker { background: var(--card); color: var(--soft); }
+.tag-suggestions button { border-color: transparent; background: var(--side); }
+.detail-reschedule { padding-block: 6px 10px; border-bottom: 1px solid var(--line); }
+.detail-reschedule .eyebrow { margin-right: 3px; }
+.details .row-date-picker { align-items: center; cursor: pointer; }
+.detail-chips button:hover, .details .row-date-picker:hover { color: var(--blue); background: var(--tint); }
 .schedule-badge { padding: 1px 7px; font-size: 11px; }
 .template-row,
 .preference {

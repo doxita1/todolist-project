@@ -9,6 +9,7 @@ import { useStore } from './store'
 import type { Reschedule } from './useDateDrop'
 import { useEventCallback } from './useEventCallback'
 export function TodoList({
+  today,
   items,
   date,
   removed,
@@ -24,6 +25,7 @@ export function TodoList({
   openFocus,
   notify,
 }: {
+  today: string
   items: TodoItem[]
   date: string | null
   removed: (id: string, count?: number) => void
@@ -33,7 +35,7 @@ export function TodoList({
   carried?: boolean
   priorityFirst?: boolean
   clearFilters?: () => void
-  reschedule?: Reschedule
+  reschedule: Reschedule
   isMobile: boolean
   modalOpen: boolean
   openFocus: (id: string) => void
@@ -141,6 +143,7 @@ export function TodoList({
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
+      if ((key === 'enter' || key === ' ') && event.target instanceof Element && event.target.closest('.detail-chips button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return
@@ -195,7 +198,7 @@ export function TodoList({
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
-        {...{ todo, reorder, removed, showRipple, isMobile, notify, openFocus,
+        {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
           change, theme, completionSound, priorityFirst, reschedule }}
         bulk={bulk}
         selected={selection?.has(todo.id) ?? false}

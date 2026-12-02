@@ -32,6 +32,43 @@ describe('mobile command runtime', () => {
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
+  it('saves density changes through settings and restores them on restart', async () => {
+    const runtime = createMobileRuntime(false)
+    expect((await runtime.read()).data.settings.density).toBe('comfortable')
+    for (const density of ['compact', 'spacious', 'comfortable'] as const) {
+      const saved = await runtime.change({ type: 'settings', patch: { density } })
+      expect(saved.data.settings.density).toBe(density)
+      expect((await createMobileRuntime(false).read()).data.settings.density).toBe(density)
+    }
+  })
+
+  it('gives a light Android impact only after a reschedule is saved', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///dayclear-data.tmp.json' })
+    vi.mocked(nativeStorage.commit).mockResolvedValue(undefined)
+    const runtime = createMobileRuntime(true)
+    const { data } = await runtime.change({ type: 'add', date: null, text: '整理草图', important: false })
+    const move = { type: 'move' as const, id: data.todos[0].id, date: today }
+    vi.mocked(nativeStorage.commit).mockRejectedValueOnce(Error('write interrupted'))
+    await expect(runtime.change(move)).rejects.toThrow('write interrupted')
+    expect(Haptics.impact).not.toHaveBeenCalled()
+    await runtime.change(move)
+    expect(Haptics.impact).toHaveBeenCalledExactlyOnceWith({ style: ImpactStyle.Light })
+  })
+
+  it('applies rapid tag edits to the latest task in the write queue', async () => {
+    const runtime = createMobileRuntime(false)
+    const { data } = await runtime.change({ type: 'add', date: null, text: '草图 #旧稿', important: false })
+    const id = data.todos[0].id
+    await Promise.all([
+      runtime.change({ type: 'edit', id, tag: '新稿', action: 'add' }),
+      runtime.change({ type: 'edit', id, tag: '设计', action: 'add' }),
+      runtime.change({ type: 'edit', id, tag: '旧稿', action: 'remove' }),
+      runtime.change({ type: 'edit', id, tag: '新稿', action: 'add' }),
+    ])
+    expect((await createMobileRuntime(false).read()).data.todos[0].tags).toEqual(['新稿', '设计'])
+  })
+
   it('publishes and pulses once after a native checklist commit, including a retry after a failed write', async () => {
     vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
     vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///dayclear-data.tmp.json' })

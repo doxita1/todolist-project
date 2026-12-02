@@ -59,7 +59,10 @@ export interface DailySummary {
   updatedAt: string;
 }
 
+export type UiDensity = 'compact' | 'comfortable' | 'spacious';
+
 export interface AppSettings {
+  density: UiDensity;
   theme: 'light' | 'dark' | 'miku' | 'system';
   alwaysOnTop: boolean;
   compactMode: boolean;

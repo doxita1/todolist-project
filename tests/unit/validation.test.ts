@@ -4,6 +4,17 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it.each(['compact', 'comfortable', 'spacious'])('preserves %s density across backup imports', density => {
+    const raw = { version: 1, settings: { density } };
+    const data = validateAndNormalizeAppData(raw);
+    expect(data.settings.density).toBe(density);
+    expect(parseImportedBackup(JSON.stringify(raw))).toEqual({ ok: true, data });
+  });
+
+  it.each([{}, { density: 'large' }, { density: null }])('defaults legacy or invalid density to comfortable', settings => {
+    expect(validateAndNormalizeAppData({ settings }).settings.density).toBe('comfortable');
+  });
+
   it('upgrades legacy schedules and repairs malformed custom days on import', () => {
     const templates = [
       {}, { schedule: { kind: 'custom', days: [7, 3, 3, 0, -1, 1, 8, 2.5, '4'] } },

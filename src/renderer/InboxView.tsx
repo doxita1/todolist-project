@@ -4,7 +4,10 @@ import { getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
 import { TodoList } from './TodoList'
 import { useStore } from './store'
+import type { Reschedule } from './useDateDrop'
 export function InboxView({
+  today,
+  reschedule,
   removed,
   afterAdd,
   highlight,
@@ -13,6 +16,8 @@ export function InboxView({
   openFocus,
   notify,
 }: {
+  today: string
+  reschedule: Reschedule
   removed: (id: string, count?: number) => void
   afterAdd: (destination?: string, message?: string) => void
   highlight?: { id: string }
@@ -39,7 +44,7 @@ export function InboxView({
         </div>
       </div>
       <QuickAddBar date={null} afterAdd={afterAdd} />
-      <TodoList date={null} {...{ items, highlight, removed, isMobile, modalOpen, notify, openFocus }} />
+      <TodoList date={null} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus }} />
     </>
   )
 }

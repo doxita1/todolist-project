@@ -10,6 +10,7 @@ export type Command =
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
+  | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }
   | { type: 'sub-add'; id: string; title: string }
   | { type: 'sub-toggle' | 'sub-delete'; id: string; subId: string }
   | { type: 'move' | 'carry'; id: string; date: string }

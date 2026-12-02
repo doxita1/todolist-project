@@ -24,7 +24,7 @@
 .mobile-nav small { margin: 0; padding: 1px 4px; font: 10px monospace; color: inherit; }
 .mobile-layout .scroll { padding-bottom: calc(72px + var(--safe-bottom)); scroll-padding-block: 14px 80px; }
 .mobile-layout .content { width: min(620px,calc(100% - 32px)); padding: 24px 0 8px; }
-.mobile-layout .todo { padding: 7px 2px; }
+.mobile-layout .todo { padding: calc(7px + var(--row-padding-adjust)) 2px; }
 .mobile-layout .row { align-items: center; min-height: 40px; }
 .mobile-layout .check { position: relative; width: 22px; height: 22px; margin: 0; }
 .mobile-layout .check::before { content: ''; position: absolute; inset: -9px; }
@@ -36,6 +36,9 @@
 .mobile-layout .actions button, .mobile-layout .sub-tools button { min-width: 36px; min-height: 36px; background: var(--side); }
 .mobile-layout .actions [title='拖动排序'] { display: none; }
 .mobile-layout .details { margin: 7px 0 10px; }
+.mobile-layout .detail-chips > :is(button, input), .mobile-layout .details .row-date-picker,
+.mobile-layout .density-options button { min-height: 34px; }
+.mobile-layout .detail-tag button { width: 28px; min-height: 28px; }
 .mobile-layout .sheet { inset: auto 0 0; margin: 0 auto; width: min(100%,680px); max-width: 100%; max-height: calc(100dvh - var(--safe-top) - 12px); border-radius: 20px 20px 0 0; padding-bottom: var(--safe-bottom); }
 .mobile-layout .sheet::before { content: ''; flex: none; width: 36px; height: 4px; background: var(--line); border-radius: 4px; align-self: center; margin: 8px auto 2px; }
 .mobile-layout .sheet-body { overscroll-behavior: contain; min-height: 0; }

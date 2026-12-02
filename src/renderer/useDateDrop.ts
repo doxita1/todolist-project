@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react'
 
-export type Reschedule = (id: string, date: string) => void
+export type Reschedule = (id: string, date: string, source?: 'details') => void
 
 export function useDateDrop(sourceDate: string | null, reschedule?: Reschedule) {
   const [over, setOver] = useState('')

@@ -81,8 +81,15 @@ function applyEdit(data: AppData, command: Command): AppData {
         ignoreDateParse: command.ignoreDateParse,
         priority: command.important ? 'high' : 'normal',
       }).data
-    case 'edit':
+    case 'edit': {
+      if ('tag' in command) {
+        const todo = data.todos.find(item => item.id === command.id)
+        if (!todo || todo.tags.includes(command.tag) === (command.action === 'add')) return data
+        const tags = command.action === 'add' ? [...todo.tags, command.tag] : todo.tags.filter(tag => tag !== command.tag)
+        return domain.updateTodo(data, todo.id, { tags })
+      }
       return domain.updateTodo(data, command.id, command.patch)
+    }
     case 'toggle':
       return domain.toggleTodoComplete(data, command.id)
     case 'complete':

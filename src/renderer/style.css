@@ -588,7 +588,7 @@ h1 {
 }
 .todo {
   position: relative;
-  padding: 8px 9px 4px;
+  padding: calc(8px + var(--row-padding-adjust)) 9px calc(4px + var(--row-padding-adjust));
   border-bottom: 1px solid var(--line);
 }
 .todo:hover,
@@ -634,7 +634,8 @@ h1 {
 }
 .todo-title,
 .row-text input {
-  line-height: 24px;
+  font-size: var(--task-font-size);
+  line-height: var(--task-line-height);
   overflow-wrap: anywhere;
 }
 .row-text input {
@@ -857,7 +858,7 @@ dialog p {
   padding-bottom: 10px;
 }
 .compact .todo {
-  padding-top: 6px;
+  padding-top: calc(6px + var(--row-padding-adjust));
 }
 .compact .actions {
   min-height: 17px;

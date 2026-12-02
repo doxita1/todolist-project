@@ -3,9 +3,8 @@ import { formatChineseDateLabel } from '../shared/date'
 import type { DateKey } from '../shared/types'
 import { useStore } from './store'
 
-export function DateToast({ destination, moved, jump, clear }: {
-  destination: { date: DateKey; message?: string }
-  moved?: boolean
+export function DateToast({ destination, jump, clear }: {
+  destination: { date: DateKey; message?: string; moveLabel?: string }
   jump: (date: DateKey) => void
   clear: () => void
 }) {
@@ -16,7 +15,7 @@ export function DateToast({ destination, moved, jump, clear }: {
   }, [destination, clear])
   return (
     <div className="toast date-toast" role="status">
-      {destination.message ?? (moved ? `已调整至 ${short}（周${weekday.slice(-1)}）` : `已添加到 ${short}${relative ? '（' + relative + '）' : ''}`)}
+      {destination.message ?? (destination.moveLabel ? `${destination.moveLabel} ${short}（周${weekday.slice(-1)}）` : `已添加到 ${short}${relative ? '（' + relative + '）' : ''}`)}
       <button type="button" data-testid="toast-jump-date-btn" onClick={() => { jump(destination.date); clear() }}>
         前往查看
       </button>

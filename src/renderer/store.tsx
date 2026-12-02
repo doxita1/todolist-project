@@ -68,6 +68,10 @@ export function Store({ children }: { children: ReactNode }) {
     }
   }, [])
   const preference = state?.data.settings.theme
+  const density = state?.data.settings.density
+  useLayoutEffect(() => {
+    if (density) document.documentElement.dataset.density = density
+  }, [density])
   const theme = preference === 'system' ? (system ? 'dark' : 'light') : preference
   useLayoutEffect(() => {
     if (theme) {

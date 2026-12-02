@@ -9,6 +9,7 @@ import { Sidebar, type View } from './Sidebar'
 import { DayHeader } from './DayHeader'
 import { WeekStrip } from './WeekStrip'
 import { useEventCallback } from './useEventCallback'
+import { densityOptions } from './density'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
 import { QuickCaptureWindow } from './QuickCaptureWindow'
@@ -48,7 +49,7 @@ function Desktop() {
     [carried, setCarried] = useState(false),
     [priorityFirst, setPriorityFirst] = useState(false),
     [weekOpen, setWeekOpen] = useState(false),
-    [destination, setDestination] = useState<{ date: string; moved?: boolean; message?: string }>(),
+    [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
     [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
@@ -149,13 +150,13 @@ function Desktop() {
       setNotice(!date && message ? { message } : undefined)
     }
   }, [])
-  const reschedule = useEventCallback(async (id: string, date: string) => {
+  const reschedule = useEventCallback(async (id: string, date: string, source?: 'details') => {
     const todo = data.todos.find(item => item.id === id)
     if (todo?.status !== 'pending' || todo.date === date) return
     if (await change({ type: 'move', id, date })) {
       setDeletion(undefined)
       setNotice(undefined)
-      setDestination({ date, moved: true })
+      setDestination({ date, moveLabel: source === 'details' ? '已排期至' : '已调整至' })
     }
   })
   useEffect(() => {
@@ -225,7 +226,10 @@ function Desktop() {
       { id: 'capture', title: '打开全局快记浮窗', keywords: 'capture 快记', icon: Pencil, run: afterClose(() => runtime.window('capture')) },
       { id: 'shortcuts', title: '打开快捷键速查', keywords: 'shortcut help 快捷键 帮助', icon: Keyboard, run: () => open('shortcuts') },
     )
-    return actions
+    return actions.concat(densityOptions.map(([density, label]) => ({
+      id: 'density-' + density, title: '切换界面密度（' + label + '）', keywords: 'density ' + density,
+      icon: PanelsTopLeft, run: afterClose(() => change({ type: 'settings', patch: { density } })),
+    })))
   }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -282,7 +286,7 @@ function Desktop() {
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView highlight={highlight} removed={removed} afterAdd={afterAdd}
+              <InboxView {...{ today, reschedule }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
@@ -324,6 +328,7 @@ function Desktop() {
                   </div>
                 )}
                 <TodoList
+                  today={today}
                   key={shownDate}
                   date={shownDate}
                   items={items}
@@ -356,7 +361,7 @@ function Desktop() {
       {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
         select={value => { select(value); void open('') }} />}
       {deletion && <Toast deletion={deletion} clear={clear} />}
-      {destination && <DateToast destination={destination} moved={destination.moved} jump={jump} clear={clearDestination} />}
+      {destination && <DateToast destination={destination} jump={jump} clear={clearDestination} />}
       {modal === 'summary' && (
         <DailySummaryModal
           key={summaryDate}

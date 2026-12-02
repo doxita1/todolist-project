@@ -17,6 +17,7 @@ import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
+import { densityOptions } from './density'
 
 function SchedulePicker({ value, onChange }: { value: TemplateSchedule; onChange: (next: TemplateSchedule) => void }) {
   return <div className="schedule-picker">
@@ -248,6 +249,15 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
                 </label>
               ))}
             </fieldset>
+            <div className="preference">
+              <span id="density-label">界面密度</span>
+              <div role="group" aria-labelledby="density-label" className="density-options">
+                {densityOptions.map(([density, label]) => (
+                  <button key={density} aria-pressed={settings.density === density}
+                    data-testid={'density-' + density} onClick={() => prefs({ density })}>{label}</button>
+                ))}
+              </div>
+            </div>
             {(
               [
                 ['minimizeToTray', '关闭窗口最小化到托盘'],

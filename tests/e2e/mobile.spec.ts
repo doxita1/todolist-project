@@ -31,6 +31,58 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
 
+test('Android task details tag and reschedule by touch at every density', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-inbox').tap()
+  const input = page.getByTestId('inbox-add-input')
+  for (const text of ['记录河岸配色 #水彩 #户外', '画一张冬日散步地图 #手绘']) {
+    await input.fill(text)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  const row = page.getByTestId('todo-row').filter({ hasText: '画一张冬日散步地图' })
+  const editor = row.getByTestId('detail-tags-editor')
+  const bar = row.getByTestId('detail-reschedule-bar')
+  async function checkFit() {
+    for (const region of [page.locator('html'), page.locator('main.scroll'), row.locator('.details'), editor, bar]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    const bounds = await row.locator('.detail-chips > *').evaluateAll(chips => chips.map(el => el.getBoundingClientRect().toJSON()))
+    expect(bounds.every(b => b.left >= 0 && b.right <= 390)).toBe(true)
+  }
+  await expect(editor).toHaveCount(0)
+  await row.getByTestId('todo-expand-btn').tap()
+  await expect(bar.getByRole('button', { name: '今天' })).toBeVisible()
+  await checkFit()
+  await editor.getByTestId('detail-tag-suggest').filter({ hasText: '#水彩' }).tap()
+  await expect(editor.getByRole('button', { name: '移除标签 水彩' })).toBeVisible()
+  await bar.getByRole('button', { name: '明天' }).tap()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('已排期至 12月4日（周五）')
+  await page.getByTestId('toast-jump-date-btn').tap()
+  await row.getByTestId('todo-expand-btn').tap()
+  await expect(bar.getByRole('button', { name: '明天' })).toHaveCount(0)
+  await expect(editor.getByTestId('detail-tag-remove')).toHaveCount(2)
+  const sub = row.getByTestId('subtask-input')
+  await sub.fill('标出河边的观景点')
+  await sub.press('Enter')
+  await expect(sub).toHaveValue('')
+  await row.getByLabel('备注').fill('沿河走一圈，记下冬日树影的颜色。')
+  await row.getByLabel('备注').blur()
+  for (const density of ['compact', 'spacious']) {
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await page.getByRole('button', { name: '通用设置' }).tap()
+    await page.getByTestId('density-' + density).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-density', density)
+    await page.getByRole('button', { name: '关闭弹窗' }).tap()
+    await checkFit()
+  }
+  await page.locator('.quick').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter15-android-details.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+})
+
 test('Android Inbox previews and imports a bulleted paste at 390×844', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   await page.getByTestId('mobile-nav-inbox').tap()
@@ -164,7 +216,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(9)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(12)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

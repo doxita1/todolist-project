@@ -100,7 +100,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(13)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(16)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText('切换至 Miku 二次元主题')
   await expect(page.getByTestId('search-hit')).toHaveCount(0)
@@ -141,6 +141,78 @@ const rows = (page: Page, title: string) =>
 const change = (page: Page, command: Command) => page.evaluate((c) => window.todoApi.change(c), command)
 const snapshot = (page: Page) => page.evaluate(() => window.todoApi.read())
 const clipboard = (page: Page) => page.evaluate(() => window.todoApi.readClipboardText())
+test('expanded details edit tags, schedule for Monday and retain density across restarts', async ({ desktop }) => {
+  let page = desktop.page
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
+  await page.reload()
+  await page.getByTestId('btn-theme-miku').click()
+  await add(page, '整理冬季色卡 #设计 #灵感')
+  const title = '绘制音乐会海报'
+  await add(page, title + ' #草稿')
+  const row = rows(page, title)
+  await expect(row.getByTestId('detail-tags-editor')).toHaveCount(0)
+  await expect(row.getByTestId('detail-reschedule-bar')).toHaveCount(0)
+  await row.getByTestId('todo-expand-btn').click()
+  const input = row.getByTestId('detail-tag-input')
+  for (const value of ['##插画', '#插画']) {
+    await input.fill(value)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  await row.getByTestId('detail-tag-suggest').filter({ hasText: '#设计' }).click()
+  await row.getByRole('button', { name: '移除标签 草稿' }).click()
+  await expect(row.getByTestId('detail-tag-remove')).toHaveCount(2)
+  const sub = row.getByTestId('subtask-input')
+  for (const text of ['确定主色与字形', '绘制舞台灯光']) {
+    await sub.fill(text)
+    await sub.press('Enter')
+    await expect(sub).toHaveValue('')
+  }
+  await row.getByTestId('subtask-checkbox').first().click()
+  await expect(row.getByTestId('subtask-checkbox').first()).toBeChecked()
+  await row.getByLabel('备注').fill('保留薄荷绿与暖白的对比，给演出日期留出空间。')
+  await row.getByLabel('备注').blur()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await page.mouse.move(1, 1)
+  await expect(row.locator('.actions')).toHaveCSS('opacity', '0')
+  await shot(page, 'iter15-desktop-details-miku')
+  const bar = row.getByTestId('detail-reschedule-bar')
+  await expect(bar.getByRole('button', { name: '今天' })).toHaveCount(0)
+  await bar.getByRole('button', { name: '下周一' }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('已排期至 12月7日（周一）')
+  await page.getByTestId('toast-jump-date-btn').click()
+  await expect(row).toBeVisible()
+  const task = (await snapshot(page)).data.todos.find(todo => todo.title === title)!
+  expect(task).toMatchObject({ date: '2026-12-07', tags: ['插画', '设计'], status: 'pending', carryOverCount: 0 })
+  await row.getByTestId('todo-expand-btn').click()
+  await expect(bar.getByRole('button', { name: '下周一' })).toHaveCount(0)
+  await bar.getByTestId('detail-reschedule-date').fill('2026-12-11')
+  await expect(page.getByRole('status')).toContainText('已排期至 12月11日（周五）')
+
+  for (const density of ['compact', 'spacious'] as const) {
+    await page.getByTestId('btn-settings-open').click()
+    await page.getByRole('button', { name: '通用设置' }).click()
+    await page.getByTestId('density-' + density).click()
+    await expect(page.locator('html')).toHaveAttribute('data-density', density)
+    page = await desktop.restart()
+    await expect(page.locator('html')).toHaveAttribute('data-density', density)
+  }
+  await add(page, '校对便签布局 #工作')
+  await page.getByTestId('btn-compact-toggle').click()
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(350)
+  const sticky = rows(page, '校对便签布局')
+  await sticky.getByTestId('todo-expand-btn').click()
+  for (const [density, font] of [['紧凑', '13.5px'], ['标准', '14px'], ['舒展', '15.5px']]) {
+    await page.keyboard.press('Control+k')
+    await page.getByTestId('search-input').fill('> 切换界面密度（' + density + '）')
+    await page.getByTestId('command-action-hit').click()
+    await expect(sticky.getByTestId('todo-title')).toHaveCSS('font-size', font)
+    for (const region of [page.locator('.scroll'), sticky.locator('.details')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+})
 async function add(page: Page, text: string, inbox = false) {
   const input = page.getByTestId(inbox ? 'inbox-add-input' : 'quick-add-input')
   await input.fill(text)

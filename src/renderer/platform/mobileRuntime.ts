@@ -61,6 +61,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     change: command => enqueue(async () => {
       const saved = await history.commit(state.data, command, storage.save)
       if (saved === state.data) return state
+      if (command.type === 'move') void haptic('light')
       if (command.type.startsWith('batch-')) void haptic(command.type === 'batch-delete' ? 'medium' : 'light')
       if (command.type === 'summary-upsert' && command.markReviewed) void haptic('medium')
       if (command.type === 'complete' || (command.type === 'toggle' && saved.todos.find(todo => todo.id === command.id)?.status === 'completed') ||
