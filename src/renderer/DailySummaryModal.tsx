@@ -1,8 +1,8 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Check, CheckCheck, NotebookPen } from 'lucide-react'
-import { addDays, formatChineseDateLabel, formatTimeShort } from '../shared/date'
-import { buildDailyReport, buildDailyMarkdownReport } from '../shared/reports'
+import { Check, CheckCheck, ListChecks, NotebookPen } from 'lucide-react'
+import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
+import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown } from '../shared/reports'
 import { Modal, ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
 
@@ -22,6 +22,13 @@ export function DailySummaryModal({
   const { stats, summary, pendingItems, carriedOverItems, droppedItems } = report
   const label = formatChineseDateLabel(date)
   const tomorrow = addDays(date, 1)
+  const monday = getNextMonday(date)
+  const [destination, setDestination] = useState<'tomorrow' | 'monday' | 'custom'>('tomorrow')
+  const [customDate, setCustomDate] = useState('')
+  const targetDate = { tomorrow, monday, custom: customDate }[destination]
+  const validTarget = isValidDateKey(targetDate) && targetDate > date
+  const targetLabel = { tomorrow: '明天', monday: `下周一 (${monday.slice(5)})`, custom: customDate || '自选日期' }[destination]
+  const sortedPending = pendingItems.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high'))
   const [draft, setDraft] = useState(() => ({
     reflection: summary?.reflection ?? '',
     nextDayFocus: summary?.nextDayFocus ?? '',
@@ -62,6 +69,21 @@ export function DailySummaryModal({
   }
   async function markdown() {
     if (await flush()) return buildDailyMarkdownReport((await getPlatformRuntime().read()).data, date)
+  }
+  async function carry(id?: string) {
+    if (!validTarget) return
+    const ok = id
+      ? await change({ type: 'carry', id, date: targetDate })
+      : await change({ type: 'carry-all', fromDate: date, targetDate })
+    if (ok) notify(`${id ? '已' : '已将待处理事项'}顺延至${targetLabel}`)
+  }
+  async function copyChecklist() {
+    try {
+      await getPlatformRuntime().copyText(buildDayChecklistMarkdown(data, date))
+      notify('已复制今日清单')
+    } catch {
+      notify('复制失败，请重试')
+    }
   }
   return (
     <Modal name="summary-modal" label="每日总结" close={close}>
@@ -112,24 +134,44 @@ export function DailySummaryModal({
               <button
                 className="quiet-btn"
                 data-testid="summary-carry-all-btn"
-                onClick={async () => {
-                  if (await change({ type: 'carry-all', fromDate: date, targetDate: tomorrow }))
-                    notify('已将待处理事项顺延至明天')
-                }}
+                disabled={!validTarget}
+                onClick={() => carry()}
               >
-                全部顺延至明天
+                全部顺延至{targetLabel}
               </button>
             )}
           </div>
+          {!!pendingItems.length && (
+            <div className="carry-targets">
+              <span id="carry-target-label" className="micro">顺延目标</span>
+              <div className="carry-options" role="group" aria-labelledby="carry-target-label">
+                {(['tomorrow', 'monday', 'custom'] as const).map(option =>
+                  (option !== 'monday' || monday !== tomorrow) && (
+                    <button key={option} data-testid={'summary-carry-target-' + option}
+                      aria-pressed={destination === option} onClick={() => setDestination(option)}>
+                      {{ tomorrow: '明天', monday: '下周一', custom: '自选日期' }[option]}
+                    </button>
+                  )
+                )}
+              </div>
+              {destination === 'custom' && (
+                <input type="date" autoFocus aria-label="自选顺延日期" min={tomorrow} max="9999-12-31"
+                  aria-invalid={!validTarget} aria-describedby={validTarget ? undefined : 'carry-date-hint'}
+                  value={customDate} onChange={event => setCustomDate(event.target.value)} />
+              )}
+              {!validTarget && <small id="carry-date-hint" role="status">请选择 {date} 之后的日期</small>}
+            </div>
+          )}
           {pendingItems.length === 0 && (
             <div className="settled">
               <CheckCheck size={18} />
               当日待办已全部日清
             </div>
           )}
-          {pendingItems.map((todo) => (
+          {sortedPending.map((todo) => (
             <div className="review-row" key={todo.id}>
               <div className="review-title">
+                {todo.priority === 'high' && <span className="review-star" aria-label="重要" title="重要">★</span>}
                 <strong>{todo.title}</strong>
                 <div className="badges">
                   {todo.tags.map((tag) => (
@@ -152,12 +194,10 @@ export function DailySummaryModal({
               <div className="row-buttons">
                 <button
                   data-testid="summary-carry-item-btn"
-                  onClick={async () => {
-                    if (await change({ type: 'carry', id: todo.id, date: tomorrow }))
-                      notify('已顺延至明天')
-                  }}
+                  disabled={!validTarget}
+                  onClick={() => carry(todo.id)}
                 >
-                  顺延至明天
+                  顺延至{targetLabel}
                 </button>
                 <button
                   data-testid="summary-inbox-item-btn"
@@ -244,6 +284,9 @@ export function DailySummaryModal({
         </section>
       </div>
       <footer className="sheet-foot">
+        <button className="quiet-btn" data-testid="summary-copy-checklist-btn" disabled={!stats.total} onClick={copyChecklist}>
+          <ListChecks size={14} />复制今日清单
+        </button>
         <ReportActions filename={date + '-日清日报.md'} markdown={markdown} notify={notify} />
         <button
           className="primary"

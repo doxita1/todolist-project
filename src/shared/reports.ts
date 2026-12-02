@@ -180,6 +180,17 @@ function completionLine(stats: DayStats): string {
   return `完成率 ${stats.completionRate}%（${stats.completed}/${stats.total}）`;
 }
 
+export function buildDayChecklistMarkdown(data: AppData, dateKey: DateKey): string {
+  return getDayTodos(data, dateKey).flatMap(todo => {
+    const title = todo.status === 'pending' ? inlineText(todo.title) : describeTodo(todo);
+    const tags = todo.tags.map(tag => '#' + inlineText(tag));
+    return [
+      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${title}`, ...tags].join(' '),
+      ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
+    ];
+  }).join('\n');
+}
+
 export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): string {
   const report = buildDailyReport(data, dateKey);
   const unfinished = [...report.pendingItems, ...report.carriedOverItems, ...report.droppedItems];

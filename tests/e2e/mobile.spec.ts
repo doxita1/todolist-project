@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
+import { checkFridaySummary } from './carry-summary-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -28,6 +29,20 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('Android Friday review copies the checklist and sends unfinished work to next Monday', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
+  await page.goto(origin + '/?platform=android')
+  await checkFridaySummary(page, {
+    mobile: true,
+    readClipboard: () => page.evaluate(() => navigator.clipboard.readText()),
+    readTodos: () => page.evaluate(() => JSON.parse(localStorage.getItem('dayclear:v1:data')!).todos),
+    capture: async () => {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter13-android-priority-pill.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    },
+  })
+})
 
 test('Android week strip fits seven touch targets and keeps daily triage in sync', async ({ page }) => {
   await page.goto(origin + '/?platform=android')

@@ -56,6 +56,14 @@ export function mondayOffset(dateKey: DateKey): number {
   return (calendarDate(dateKey).getUTCDay() + 6) % 7;
 }
 
+export function getNextMonday(dateKey: DateKey): DateKey {
+  return addDays(dateKey, 7 - mondayOffset(dateKey));
+}
+
+export function isFridayOrWeekend(dateKey: DateKey): boolean {
+  return mondayOffset(dateKey) >= 4;
+}
+
 export function getWeekRange(dateKey: DateKey): { start: DateKey; end: DateKey; dates: DateKey[] } {
   const start = addDays(dateKey, -mondayOffset(dateKey));
   const dates = Array.from({ length: 7 }, (_, index) => addDays(start, index));

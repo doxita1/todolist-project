@@ -130,11 +130,16 @@ function Desktop() {
     stats = useMemo(() => dayStats.get(shownDate) ?? getDayStats(data, shownDate), [dayStats, data, shownDate]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
-  const { hasImportant, hasCarried, canSort } = useMemo(() => ({
-    hasImportant: items.some(todo => todo.priority === 'high'),
-    hasCarried: items.some(todo => todo.status === 'pending' && todo.carryOverCount > 0),
-    canSort: stats.pending >= 2 && items.some(todo => todo.status === 'pending' && todo.priority === 'high'),
-  }), [items, stats.pending])
+  const { priorityTotal, priorityDone, hasCarried, canSort } = useMemo(() => {
+    const priorities = items.filter(todo => todo.priority === 'high')
+    return {
+      priorityTotal: priorities.length,
+      priorityDone: priorities.filter(todo => todo.status === 'completed').length,
+      hasCarried: items.some(todo => todo.status === 'pending' && todo.carryOverCount > 0),
+      canSort: stats.pending >= 2 && priorities.some(todo => todo.status === 'pending'),
+    }
+  }, [items, stats.pending])
+  const toggleImportant = () => setImportant(value => !value)
   const notify = useCallback((message: string) => setNotice({ message }), [])
   const clearDestination = useCallback(() => setDestination(undefined), [])
   const afterAdd = useCallback((date?: string) => {
@@ -286,6 +291,7 @@ function Desktop() {
                 <DayHeader
                   date={shownDate}
                   stats={stats}
+                  {...{ priorityTotal, priorityDone, important, toggleImportant }}
                   summary={() => open('summary')}
                   weekOpen={weekOpen && !compact}
                   toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
@@ -301,7 +307,7 @@ function Desktop() {
                   />
                 )}
                 <QuickAddBar date={shownDate} afterAdd={afterAdd} />
-                {(tags.length > 0 || hasImportant || hasCarried) && !compact && (
+                {(tags.length > 0 || priorityTotal > 0 || hasCarried) && !compact && (
                   <div className="filters">
                     <button aria-pressed={!filter && !important && !carried} onClick={clearFilters}>全部</button>
                     {tags.map((value) => (
@@ -309,8 +315,8 @@ function Desktop() {
                         #{value}
                       </button>
                     ))}
-                    {hasImportant && <button data-testid="filter-important-btn" aria-pressed={important}
-                      onClick={() => setImportant(value => !value)}>★ 重要</button>}
+                    {priorityTotal > 0 && <button data-testid="filter-important-btn" aria-pressed={important}
+                      onClick={toggleImportant}>★ 重要</button>}
                     {hasCarried && <button data-testid="filter-carried-btn" aria-pressed={carried}
                       onClick={() => setCarried(value => !value)}>已顺延</button>}
                     {canSort && <button className="sort-priority" data-testid="sort-priority-toggle"
@@ -323,7 +329,7 @@ function Desktop() {
                   items={items}
                   highlight={highlight}
                   tag={filter}
-                  important={!compact && important}
+                  important={important}
                   carried={!compact && carried}
                   priorityFirst={!compact && canSort && priorityFirst}
                   clearFilters={clearFilters}

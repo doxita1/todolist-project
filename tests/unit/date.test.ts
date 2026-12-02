@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addDays, diffDays, formatChineseDateLabel, formatLocalDate, formatTimeShort,
-  getMonthCalendarGrid, getTodayKey, getWeekRange, isValidDateKey, parseLocalDate,
+  getMonthCalendarGrid, getNextMonday, getTodayKey, getWeekRange, isFridayOrWeekend, isValidDateKey, parseLocalDate,
 } from '../../src/shared/date';
 
 afterEach(() => {
@@ -64,6 +64,20 @@ describe('local date keys', () => {
 });
 
 describe('calendar and date labels', () => {
+  it.each([
+    ['2026-12-07', '2026-12-14', false],
+    ['2026-12-01', '2026-12-07', false],
+    ['2026-12-02', '2026-12-07', false],
+    ['2026-12-03', '2026-12-07', false],
+    ['2026-12-04', '2026-12-07', true],
+    ['2026-12-05', '2026-12-07', true],
+    ['2026-12-06', '2026-12-07', true],
+    ['2026-12-31', '2027-01-04', false],
+  ] as const)('finds the strictly upcoming Monday and flags Friday through Sunday for %s', (day, monday, weekend) => {
+    expect(getNextMonday(day)).toBe(monday);
+    expect(isFridayOrWeekend(day)).toBe(weekend);
+  });
+
   it('places Monday and Sunday in the same seven-day week across the year boundary', () => {
     const dates = ['2025-12-29', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04'];
     const range = { start: '2025-12-29', end: '2026-01-04', dates };

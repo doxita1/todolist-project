@@ -8,7 +8,7 @@ import type {
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
 export {
-  buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildWeeklySummaryReport, getAllTags, getDayStats,
+  buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildInsightsReport, buildWeeklySummaryReport, getAllTags, getDayStats,
   getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, searchAll,
 } from './reports'
 

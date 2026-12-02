@@ -47,12 +47,20 @@ function MikuEmblem() {
 export function DayHeader({
   date,
   stats,
+  priorityTotal,
+  priorityDone,
+  important,
+  toggleImportant,
   summary,
   weekOpen,
   toggleWeek,
 }: {
   date: string
   stats: DayStats
+  priorityTotal: number
+  priorityDone: number
+  important: boolean
+  toggleImportant: () => void
   summary: () => void
   weekOpen: boolean
   toggleWeek?: () => void
@@ -79,7 +87,7 @@ export function DayHeader({
         )}
       </div>
       <div className="metrics">
-        <div>
+        <div className="day-progress">
           <span className="micro">完成进度</span>
           <b>
             {stats.completed} <em>/</em> {stats.total}
@@ -88,6 +96,13 @@ export function DayHeader({
             <i style={{ width: stats.completionRate + '%' }} />
           </div>
           <small>{stats.completionRate}%</small>
+          {priorityTotal > 0 && (
+            <button className="day-priority-pill" data-testid="day-priority-pill"
+              data-cleared={priorityDone === priorityTotal} aria-pressed={important}
+              title="切换重要事项筛选" onClick={toggleImportant}>
+              {priorityDone === priorityTotal ? '★ 重点已清' : '重点'} {priorityDone}/{priorityTotal}
+            </button>
+          )}
         </div>
         <div className="day-tools">
           {toggleWeek && <button className="week-toggle" data-testid="week-strip-toggle"

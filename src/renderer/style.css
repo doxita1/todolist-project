@@ -774,7 +774,7 @@ dialog p {
   font-size: 26px;
 }
 .compact .sun-art,
-.compact .metrics button,
+.compact .metrics .day-tools,
 .compact .endmark,
 .compact .wordmark {
   display: none;

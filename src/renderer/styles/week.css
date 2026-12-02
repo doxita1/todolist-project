@@ -1,4 +1,18 @@
 .metrics .day-tools { gap: 4px; flex-shrink: 0; }
+.day-progress { white-space: nowrap; }
+.metrics .day-priority-pill {
+  display: inline-flex;
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--side);
+}
+.metrics .day-priority-pill[data-cleared='true'] {
+  color: color-mix(in srgb, var(--green) 75%, var(--ink));
+  background: color-mix(in srgb, var(--green) 12%, var(--card));
+}
+.metrics .day-priority-pill[aria-pressed='true'] { border-color: currentColor; color: var(--blue); }
 .metrics .week-toggle { border-radius: 20px; background: var(--side); }
 .metrics .week-toggle[aria-expanded='true'] { background: var(--tint); color: var(--blue); }
 .week-strip {
@@ -44,6 +58,14 @@
 .mobile-layout .metrics { flex-wrap: wrap; }
 .mobile-layout .metrics > div { gap: 5px; }
 .mobile-layout .metrics .track { width: clamp(28px, 10vw, 50px); }
+.mobile-layout .metrics:has(.day-priority-pill) .day-progress { flex: 1 1 0; }
+.mobile-layout .metrics:has(.day-priority-pill) .track { flex: 1 1 20px; width: 0; max-width: 50px; }
+@media (max-width: 440px) {
+  [data-theme='miku'] .mobile-layout .day-head:has(.day-priority-pill) { padding-inline: 12px; }
+  .mobile-layout .metrics:has(.day-priority-pill) { gap: 4px; }
+  .mobile-layout .metrics .day-tools button { gap: 3px; padding-inline: 4px; white-space: nowrap; }
+  .mobile-layout .carry-options button { min-height: 32px; }
+}
 .mobile-layout .week-grid { gap: 2px; }
 .mobile-layout .week-nav button, .mobile-layout .filters button { min-height: 30px; }
 .row-date-picker { position: relative; display: inline-grid; place-items: center; padding: 0 8px; border-radius: 5px; background: var(--side); font-size: 11px; }

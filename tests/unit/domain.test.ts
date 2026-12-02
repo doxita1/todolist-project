@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  addDailyTemplate, addSubtask, addTodo, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
+  addDailyTemplate, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
@@ -471,10 +471,29 @@ describe('reports, calendar and search', () => {
 
   it('handles a day or week with no entries', () => {
     const empty = createEmptyAppData()
+    expect(buildDayChecklistMarkdown(empty, date)).toBe('')
     expect(buildDailyReport(empty, date)).toMatchObject({ summary: null, stats: { total: 0, completionRate: 0 } })
     expect(buildDailyMarkdownReport(empty, date)).toContain('## 今日复盘\n\n未填写')
     expect(buildWeeklySummaryReport(empty, date).markdown).toContain('完成率 0%')
     expect(getUnreviewedYesterdayPending(empty, date)).toEqual([])
+  })
+
+  it('copies the selected day in manual order with tags, nested checks and dispositions', () => {
+    const checklist = validateAndNormalizeAppData({
+      todos: [
+        { date, title: '提交提案', order: 1, status: 'completed', tags: ['工作', '设计'] },
+        { date, title: '收集反馈', order: 0, subtasks: [
+          { title: '联系客户', completed: true }, { title: '整理\n建议', completed: false },
+        ] },
+        { date, title: '旧版', order: 2, status: 'dropped' },
+        { date, title: '排练', order: 3, status: 'carried_over', carriedToDate: sunday },
+        { date: sunday, title: '其他日期' }, { title: '待定' },
+      ],
+    })
+    expect(buildDayChecklistMarkdown(checklist, date)).toBe([
+      '- [ ] 收集反馈', '  - [x] 联系客户', '  - [ ] 整理 建议', '- [x] 提交提案 #工作 #设计',
+      '- [ ] 旧版（已放弃）', '- [ ] 排练（已顺延至 2026-01-04）',
+    ].join('\n'))
   })
 
   it.each([

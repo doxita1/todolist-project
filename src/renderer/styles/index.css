@@ -311,6 +311,49 @@
   font-size: 13px;
   font-weight: 550;
 }
+.review-star {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--warm);
+  color: var(--gold);
+  font-size: 12px;
+}
+.carry-targets, .carry-options {
+  display: flex;
+  align-items: center;
+}
+.carry-targets {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-block: 2px 6px;
+}
+.carry-options {
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--side);
+}
+.carry-options button {
+  padding: 4px 10px;
+  border-radius: inherit;
+  font-size: 12px;
+}
+.carry-options button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--blue);
+  box-shadow: 0 1px 3px #0002;
+}
+.carry-targets input {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 12px;
+}
+.carry-targets small { color: var(--soft); }
 .row-buttons {
   gap: 2px;
   flex-wrap: wrap;

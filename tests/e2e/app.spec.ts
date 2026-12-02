@@ -8,6 +8,7 @@ import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
+import { checkFridaySummary } from './carry-summary-fixture'
 
 declare global {
   interface Window {
@@ -62,6 +63,19 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+test('Friday review copies the checklist and sends unfinished work to next Monday', async ({ desktop: { page } }) => {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
+  await page.reload()
+  await page.getByTestId('btn-theme-miku').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await checkFridaySummary(page, {
+    mobile: false,
+    readClipboard: () => clipboard(page),
+    readTodos: async () => (await snapshot(page)).data.todos,
+    capture: () => shot(page, 'iter13-desktop-summary-monday-miku'),
+  })
+})
+
 test('desktop smart merge reconciles two offline backups and retains device preferences', async ({ desktop: { page, app, dir } }) => {
   await checkOfflineMerge(page, {
     async exportBackup(name) {
