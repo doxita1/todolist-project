@@ -2,6 +2,8 @@ name: DayClear desktop and Android
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +27,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build:win
-      - run: pnpm test:win
+      - name: Smoke-test unpacked and portable executables
+        run: pnpm test:win
       - run: pnpm test:e2e:desktop
       - uses: actions/upload-artifact@v4
         with:

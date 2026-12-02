@@ -1,112 +1,108 @@
 # 日清 · DayClear
 
-**日清 DayClear — 极简、纯本地、桌面端与安卓同源的每日待办与复盘工具**
+日清是一份留在设备上的每日清单。写下「明天 校对手记 ~30m #写作」，任务就排到明天，预留半小时。晚上打开每日总结，把写了一半的事顺延，给明早的自己留一句话。
 
-[![构建与验证](https://github.com/doxita1/todolist-project/actions/workflows/ci-build.yml/badge.svg)](https://github.com/doxita1/todolist-project/actions/workflows/ci-build.yml)
-[![License MIT](https://img.shields.io/badge/license-MIT-31775b)](LICENSE)
-![Windows · Android · PWA](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20PWA-246e77)
-
-早上写下「明天 准备周会 #工作 !」，日清会预览日期、标签和重要标记。晚上打开每日总结，把未完成的事顺延，写下明天先做什么。清单和复盘保存在设备上，出门前可以用一份 JSON 把进度带到手机。
+Windows 桌面版、Android 版和离线 PWA 共用同一套清单与复盘。换设备时，在「设置 → 数据备份」复制同步码，或用 JSON 备份合并两边的记录。
 
 ## 看看日清
 
-| Warm Paper Light · 暖纸 | Deep Slate Dark · 深岩 | Miku 二次元 |
-|:---:|:---:|:---:|
-| [![暖纸主题的今天清单](docs/screenshots/desktop-light.png)](docs/screenshots/desktop-light.png) | [![深色主题的今天清单](docs/screenshots/desktop-dark.png)](docs/screenshots/desktop-dark.png) | [![Miku 主题的任务与子步骤](docs/screenshots/desktop-miku.png)](docs/screenshots/desktop-miku.png) |
+### 桌面
 
-| 桌面 · 每日总结 | 桌面 · 近 28 天洞察 | 桌面 · 单任务专注 |
-|:---:|:---:|:---:|
-| [![复盘、未完成项与次日重点](docs/screenshots/desktop-summary.png)](docs/screenshots/desktop-summary.png) | [![完成热力图与常用标签](docs/screenshots/desktop-insights.png)](docs/screenshots/desktop-insights.png) | [![带环形计时器的专注窗口](docs/screenshots/desktop-focus.png)](docs/screenshots/desktop-focus.png) |
+| 暖纸浅色 | 深岩暗色 |
+| :---: | :---: |
+| [![暖纸上的今天清单与便签](docs/screenshots/desktop-light.png)](docs/screenshots/desktop-light.png) | [![同一份今天清单的深岩配色](docs/screenshots/desktop-dark.png)](docs/screenshots/desktop-dark.png) |
 
-| Android · 今天 | Android · 每日总结 | Android · 洞察 |
-|:---:|:---:|:---:|
-| [![Miku 手机清单](docs/screenshots/android-miku.png)](docs/screenshots/android-miku.png) | [![手机每日复盘面板](docs/screenshots/android-summary.png)](docs/screenshots/android-summary.png) | [![手机历史页热力图](docs/screenshots/android-insights.png)](docs/screenshots/android-insights.png) |
+| Miku 二次元 | Miku 夜场 |
+| :---: | :---: |
+| [![Miku 今天页的月历、便签与剩余工时](docs/screenshots/desktop-miku.png)](docs/screenshots/desktop-miku.png) | [![夜场配色的清单、手记与已完成任务](docs/screenshots/desktop-miku-night.png)](docs/screenshots/desktop-miku-night.png) |
+
+| 近期日程 | 右键菜单 |
+| :---: | :---: |
+| [![按日期分组的未来待办](docs/screenshots/desktop-upcoming.png)](docs/screenshots/desktop-upcoming.png) | [![桌面任务行上的右键操作](docs/screenshots/desktop-context-menu.png)](docs/screenshots/desktop-context-menu.png) |
+
+| 单任务专注 | 每日总结 | 历史洞察 |
+| :---: | :---: | :---: |
+| [![按任务估时开启的 30 分钟专注](docs/screenshots/desktop-focus.png)](docs/screenshots/desktop-focus.png) | [![完成时间线、未完成项与今日便签摘录](docs/screenshots/desktop-summary.png)](docs/screenshots/desktop-summary.png) | [![历史总结中的完成热力图与标签统计](docs/screenshots/desktop-insights.png)](docs/screenshots/desktop-insights.png) |
+
+### Android · 390 × 844
+
+| Miku 二次元 · 今天 | Miku 夜场 · 便签 | 近期日程 |
+| :---: | :---: | :---: |
+| [![昨日重点与后台专注计时](docs/screenshots/android-miku.png)](docs/screenshots/android-miku.png) | [![手机今天页上的便签和链接按钮](docs/screenshots/android-miku-night.png)](docs/screenshots/android-miku-night.png) | [![手机端按天排列的近期任务](docs/screenshots/android-upcoming.png)](docs/screenshots/android-upcoming.png) |
+
+| 长按操作 | 历史洞察 | 每日总结 |
+| :---: | :---: | :---: |
+| [![从任务行长按打开的底部菜单](docs/screenshots/android-action-sheet.png)](docs/screenshots/android-action-sheet.png) | [![近 28 天热力图、常用标签与历史便签](docs/screenshots/android-insights.png)](docs/screenshots/android-insights.png) | [![手机每日总结里的未完成项、小结与明日重点](docs/screenshots/android-summary.png)](docs/screenshots/android-summary.png) |
 
 ## 从记录到复盘
 
 | 场景 | 操作 |
 | --- | --- |
-| 记下一件事 | 在「今天」或待定池输入标题，用 `#标签` 归类、`!` 标记重要，展开后可编辑子步骤与备注。支持「明天」「周五」「12-10」等中文日期输入，点掉日期预览即可保留原文。 |
-| 安排这一周 | 展开七日周览查看每天的待办量，在桌面拖动任务跨日改期。清单可切换重要优先，多选后一次完成、顺延、移入待定池或删除，误删可整批撤销。 |
-| 建立固定节奏 | 模板支持每天、工作日、周末与自选星期。命中当天的模板生成一次，可在设置里立即应用。 |
-| 专心做一件事 | Focus Spotlight 把标题、步骤和环形计时器放在一起。选择 15、25、45 分钟倒计时或正计时，完成后回到清单。 |
-| 收尾与回顾 | 总结里逐项处理未完成任务，记录反思与次日重点，并复制或导出 Markdown。历史页提供每周摘要、28 天完成热力图、连续日清天数和标签统计，点击日期可回看清单。 |
-| 找任务与执行命令 | `Ctrl+K` 打开命令面板，搜索任务和复盘。输入 `>` 查找动作，例如切换主题、打开待定池或导出备份。 |
-| 在两台设备间接续 | 从「设置 → 数据备份」导出 JSON，传到另一台设备后选「智能合并导入（跨端同步）」。两端新增项都会保留，同一任务按修改时间取较新版本，本机偏好继续生效。需要用整份备份还原时，选择「完全覆盖恢复」。 |
-| 桌面随手记 | 切换紧凑便签模式、置顶窗口或收至托盘。使用全局快记快捷键，无需先切回主窗口。 |
-| 手机单手整理 | 右滑切换完成状态，左滑把当天任务顺延或把待定项排入今天。原生 Android 提供触感反馈、系统返回与分享。 |
+| 随手记 | 输入「明天」「下周一」或「12-10」排期，用 `#标签` 分类、`!` 标重要、`~30m` 或 `~1.5h` 记估时。输入框会预览解析结果，也可点选日期和标签。粘贴多行 Markdown 清单后，预览并拆成多条待办。 |
+| 看今天，也看以后 | 桌面侧栏有「今天 / 近期日程 / 待定池 / 历史总结」。手机底栏有「今天 / 近期 / 待定池 / 总结 / 复盘」，可直接写每日总结。今天页统计剩余工时，近期页把未来任务按天排开。七日周览支持桌面拖放改期，月历可直接选月份。 |
+| 接上昨天的思路 | 昨晚写下的次日重点会出现在「昨日定下的重点」，点一下即可加入今天。「今日便签」随写随存，HTTP 和 HTTPS 链接可点开。历史页保留便签摘录。 |
+| 整理清单 | 详情里可改日期、估时和标签，调整子步骤顺序、清理已完成步骤，或把一步提升为独立任务。清单可选三档显示密度。今天和待定池都支持筛选与重要优先排序，多选后可批量整理、加标签。桌面右键或手机长按任务可打开操作菜单。 |
+| 重复做的事 | 把待办存为模板，按每天、工作日、周末或自选星期生成。模板旁的 14 天记录条可逐日查看执行情况。 |
+| 专心做一件事 | 单任务专注（Focus Spotlight）可选 15、25、45 分钟倒计时、自定 1–180 分钟，或正计时。任务估时在 1–180 分钟内时，首次进入专注会带入这个时长。收起面板后，浮动计时条和桌面任务栏标题继续显示时间。倒计时结束时会发出桌面通知，实际专注时长计入任务和摘要。 |
+| 收尾 | 在每日总结里看完成时间线、选心情、引用今日便签，写下反思与次日重点。未完成项可顺延到明天、下周一或自选日期。遗漏数日时，可集中整理前 7 天的未完成项。日报可复制清单、导出 Markdown，在桌面打印或存为 PDF。 |
+| 回看 | 历史总结提供周度、月度智能摘要，可按心情筛选复盘。从 28 天热力图点进某一天，或点击常用 `#标签` 搜索相关记录。`Ctrl+K` 支持多关键词、日期跳转和以 `>` 开头的动作搜索。 |
+| 标签与误操作 | 在设置中一次性重命名、合并或移除标签，同步更新相关待办和模板。删除的待办可从 30 天回收站找回。本次会话内的清单、模板和复盘编辑支持最多 25 步撤销与重做。 |
+| 换设备与归档 | 复制压缩同步码（`DAYCLEAR1:...`），或导出 JSON，在另一端选择智能合并。两边新增的记录都会保留，同一待办按修改时间取较新版本，本机偏好保留。整份还原可选「完全覆盖恢复」。待办可导出为带 UTF-8 BOM、处理了公式前缀的 CSV，在 Excel 中查看。完整文字归档可导出为 Markdown。 |
+| Windows 随手记 | 设置中可录制全局快记快捷键、切换开机启动或打开数据目录。快记浮窗可开「连记」，用 `Alt+1/2` 切换今天与待定池。主窗口记住位置和大小，350 × 540 紧凑便签可置顶、翻看相邻日期。托盘提示随今日进度更新。 |
+| Android 单手用 | 右滑切换完成状态，左滑将当天任务顺延或把待定项排入今天。长按打开底部操作面板。滚过输入框后，点悬浮的加号可回到快记。系统返回键逐层收起界面，原生版支持触感反馈、系统分享及状态栏随主题切换。 |
 
-## 双端架构与存储
+## 本地存储
 
-Windows 的 Electron 和 Android 的 Capacitor 共用同一套 React UI，以及完整的 `src/shared/` 领域逻辑。浏览器 PWA 也运行这套渲染器。
+Windows 将待办原子写入 `data.json`，保留上一版 `data.json.bak`，另用 `window-state.json` 保存窗口状态。在「设置 → 数据备份 → 打开目录」可找到这些文件。Android 由 Capacitor 调用原生存储，在应用私有目录通过临时文件和重命名提交 `dayclear-data.json`，并保留备份。
 
-| 代码入口 | 职责 |
-| --- | --- |
-| `src/shared/` | 日期解析、待办命令、重复排期、复盘统计、备份校验与合并规则。 |
-| `src/renderer/` | 今天、待定池、历史与设置。通过平台接口读写数据，同一主题状态驱动 UI 和浏览器主题色。 |
-| `src/main/` | Electron 主进程和 preload 桥接窗口、托盘、快捷键与文件操作。用户数据目录保存 `data.json` 和上一版 `data.json.bak`。 |
-| `src/renderer/platform/`、`android/` | Android 使用私有文件 `dayclear-data.json` 和备份，通过临时文件与原生重命名提交。浏览器使用 localStorage，生产版通过 service worker 缓存离线启动所需的页面、代码和图标。 |
+浏览器版把记录放在当前浏览器的 localStorage。运行生产预览并首次在线加载、缓存完成后，即可断网重开 PWA。部署时通过 HTTPS 提供整个 `dist/`，包括按需加载的页面资源。
 
 ## 快速开始
 
-本地验证使用 Node.js 24 和仓库固定的 pnpm 11.28.5。在项目根目录执行
+使用 Node.js 24、pnpm 11.28.5，在仓库根目录运行
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-运行 `pnpm exec vite` 可在浏览器预览；访问 `/?platform=android` 可固定手机布局，默认在宽度小于 768 px 时切换。体验离线 PWA 时先运行 `pnpm build` 和 `pnpm exec vite preview`，用浏览器打开本机预览地址。首次在线加载并缓存完成后即可断网重开。部署到其他设备时，用 HTTPS 提供整个 `dist/` 目录。
+`pnpm dev` 启动 Windows 桌面开发窗口。`pnpm exec vite` 可在浏览器预览共享界面，访问 `/?platform=android` 可固定为手机布局。体验离线版时，运行 `pnpm build` 后执行 `pnpm exec vite preview`。
 
-### 开发与验证脚本
+### 构建与验证
 
-| 命令 | 用途 |
+以下结果来自本轮 Windows x64 本机验证。移动端用例使用 Chromium 触屏布局。
+
+| 命令 | 验证结果 |
 | --- | --- |
-| `node scripts/icons.mjs` | 重建 Windows 六尺寸 ICO、窗口和托盘 PNG、PWA 图标与 Android 启动图标。 |
-| `pnpm typecheck`、`pnpm test:unit` | 检查 TypeScript 类型，运行领域、存储与平台单元测试。 |
-| `pnpm build:main`、`pnpm build:renderer` | 分别构建 Electron 主进程与 preload、共享 UI 与离线资源。 |
-| `pnpm build` | 同时生成 `dist-electron/` 和 `dist/`。 |
-| `pnpm test:e2e` | 完成构建后运行全部 Playwright 用例。首次运行前执行 `pnpm exec playwright install chromium`。 |
-| `pnpm test:e2e:desktop`、`pnpm test:e2e:mobile` | 分别验证 Electron 或移动 Chromium。手机端布局与离线重开在浏览器中验证，原生分享、系统栏与振动可在 Android 真机体验。 |
-| `pnpm build:win`、`pnpm test:win` | 生成 Windows 便携版与解包目录，再启动解包目录中的生产 EXE 检查持久化。 |
-| `pnpm android:sync` | 构建共享 UI，将资源和 Capacitor 插件同步到 Android 工程。 |
+| `pnpm typecheck` | 渲染端与 Node 端 TypeScript 检查通过。 |
+| `pnpm test:unit` | 19 个文件，445 个单元测试通过。 |
+| `pnpm build` | 生成 `dist-electron/` 的主进程与 preload，以及 `dist/` 的共享页面、分块与离线缓存。 |
+| `pnpm android:sync` | 生产页面与 6 个 Capacitor 插件已同步至 Android 工程。 |
+| `pnpm build:win` | 生成解包目录与单文件便携版。 |
+| `pnpm test:win` | 两种 EXE 分别用临时数据目录启动、写入待办、重启并恢复窗口，均正常退出。 |
+| `pnpm test:e2e` | 94 个用例通过，其中 Electron 桌面 53 个，移动 Chromium 41 个。首次运行前执行 `pnpm exec playwright install chromium`。 |
 
-### 构建 Windows EXE
+**Windows**　在 Windows 上依次执行 `pnpm build:win` 和 `pnpm test:win`。单文件分发使用 `release/日清 0.1.0.exe`。直接运行解包版时，保留整个 `release/win-unpacked/`，打开其中的 `日清.exe`。
 
-在 Windows 的项目根目录执行：
+**Android**　安装 JDK 21 和 Android SDK 36。执行 `pnpm android:sync` 后，在 Android Studio 打开 `android/`，或进入该目录运行 `.\gradlew.bat assembleDebug`（macOS / Linux 使用 `./gradlew assembleDebug`）。调试 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。GitHub Actions 成功构建后可在该次运行记录中下载便携 EXE 与调试 APK。[构建工作流](.github/workflows/ci-build.yml)
 
-```powershell
-pnpm build:win
-pnpm test:win
-```
+## 桌面快捷键与鼠标
 
-`release/` 顶层的便携版 EXE 可单文件分发。要直接运行解包版，请保留整个 `release/win-unpacked/`，启动其中的 `日清.exe`。冒烟测试使用临时数据目录，检查「今天」页面、解包后的原生图标、任务写盘、重新启动和进程退出。
-
-### 构建 Android APK
-
-安装 JDK 21 和 Android SDK 36，在仓库根目录同步资源。可用 Android Studio 打开 `android/`，也可在 Windows 执行：
-
-```powershell
-pnpm android:sync
-cd android
-.\gradlew.bat assembleDebug
-```
-
-macOS 或 Linux 在 `android/` 中执行 `./gradlew assembleDebug`。调试 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。修改 UI 或插件后，再次同步并构建。在 GitHub Actions 的构建记录中也可下载 Windows 便携版和 Android 调试 APK。
-
-## 桌面快捷键
-
-| 快捷键 | 操作 |
+| 按键或手势 | 操作 |
 | --- | --- |
-| `Ctrl+Shift+Space` | 系统全局快记浮窗，可在设置中修改。 |
-| `Ctrl+N` 或 `/` | 聚焦当前清单的输入框。 |
-| `Ctrl+K` 或 `Ctrl+F`；`>` | 打开搜索与命令面板；直接进入动作搜索。 |
-| `Ctrl+E`；`Alt+←` / `Alt+→` | 打开每日总结；查看前一天或后一天。 |
-| `J` / `K` 或 `↓` / `↑` | 在任务列表中向下或向上选择。 |
-| `Space` 或 `X`；`S` | 切换完成状态；切换重要标记。 |
-| `E` 或 `Enter`；`D`；`F` | 编辑当前任务；展开步骤和备注；进入单任务专注。 |
-| `T`；`I` | 把当天任务顺延或把待定项排入今天；移入待定池。 |
-| `Delete` 或 `Backspace` | 删除所选任务，可在提示条撤销。 |
-| `Esc`；`?` | 清除选择或关闭面板；查看快捷键速查表。 |
+| `Ctrl+Shift+Space` | 默认全局快记，在设置中可重新录制。浮窗内用 `Alt+1` 记入今天、`Alt+2` 记入待定池。 |
+| `Alt+1` 至 `Alt+4` | 完整主窗口内依次打开今天、近期日程、待定池、历史总结。 |
+| `Alt+←` / `Alt+→` | 在每日清单查看前一天 / 后一天。 |
+| `Ctrl+N` 或 `/` | 聚焦快记输入框。 |
+| `Ctrl+K` 或 `Ctrl+F` | 打开搜索面板。按 `>` 可直接查找动作。 |
+| `Ctrl+E` | 打开每日总结。 |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | 撤销 / 重做。光标在文本框中时沿用文字编辑的撤销行为。 |
+| `J` / `K` 或 `↓` / `↑` | 在任务间向下 / 向上选择。 |
+| `Space` 或 `X`、`S` | 切换选中任务的完成状态，`S` 切换重要标记。 |
+| `E` 或 `Enter`、`D`、`F` | 编辑标题，`D` 展开详情，`F` 进入专注。 |
+| `T`、`I` | `T` 顺延当天任务或把待定项排入今天，`I` 将任务移入待定池。 |
+| `Delete` 或 `Backspace` | 删除所选任务。 |
+| 右键任务行 | 打开任务菜单。用 `↑` / `↓` 选择，`Enter` 或 `Space` 执行，`Esc` 收起。 |
+| `Esc`、`?` | `Esc` 清除选择或关闭面板，`?` 打开快捷键速查。 |
 
-查看[更新日志](CHANGELOG.md)与 [MIT 许可证](LICENSE)。
+[更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
