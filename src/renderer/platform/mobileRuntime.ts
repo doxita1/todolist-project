@@ -91,6 +91,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     },
     readClipboardText: async () => native ? (await Clipboard.read()).value : navigator.clipboard.readText(),
     exportMarkdown: (filename, text) => exportText(native, filename, text),
+    exportCsv: (filename, text) => exportText(native, filename, text),
     exportJson: async () => exportText(native, '日清备份-' + getTodayKey() + '.json', JSON.stringify((await enqueue(async () => state)).data, null, 2) + '\n'),
     importJsonText,
     importJson: () => importBackupFile(text => importJsonText(text)),

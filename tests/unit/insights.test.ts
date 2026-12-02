@@ -1,13 +1,61 @@
 import { describe, expect, it } from 'vitest'
-import { addDays } from '../../src/shared/date'
+import { addDays, mondayOffset } from '../../src/shared/date'
+import { buildTemplateHabitReport } from '../../src/shared/insights'
 import { addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
-import type { AppData, TodoStatus } from '../../src/shared/types'
+import type { AppData, DailyTemplate, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
 
 function task(data: AppData, date: string | null, status: TodoStatus, ...tags: string[]) {
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+describe('template habit history', () => {
+  const template: DailyTemplate = {
+    id: 'habit', title: '读书', enabled: true, tags: [], priority: 'normal',
+    createdAt: new Date(2026, 10, 16, 23, 59).toISOString(), schedule: { kind: 'weekdays' },
+  }
+  function record(data: AppData, date: string, status: TodoStatus) {
+    task(data, date, status)
+    data.todos.at(-1)!.templateId = template.id
+  }
+
+  it('bridges weekends and a pending Monday, counting the streak beyond 14 days', () => {
+    const data = createEmptyAppData()
+    const anchor = '2026-12-07'
+    for (let date = '2026-11-16'; date < anchor; date = addDays(date, 1)) {
+      if (mondayOffset(date) < 5) record(data, date, 'completed')
+    }
+    record(data, anchor, 'pending')
+    const report = buildTemplateHabitReport(data, template, anchor)
+    expect(report.days.map(day => day.date)).toEqual(Array.from({ length: 14 }, (_, i) => addDays('2026-11-24', i)))
+    expect(report.days.slice(-3).map(day => day.state)).toEqual(['off', 'off', 'pending'])
+    expect(report).toMatchObject({ templateId: template.id, scheduledCount: 9, completedCount: 9, completionRate: 100, currentStreak: 15 })
+    record(data, anchor, 'completed')
+    record(data, anchor, 'pending')
+    expect(buildTemplateHabitReport(data, template, anchor)).toMatchObject({ scheduledCount: 10, completedCount: 10, currentStreak: 16 })
+  })
+
+  it('uses the local creation date and gives a new template its full first day', () => {
+    const data = createEmptyAppData()
+    const report = buildTemplateHabitReport(data, template, '2026-11-16')
+    expect(report.days.slice(0, -1).every(day => day.state === 'off')).toBe(true)
+    expect(report.days.at(-1)?.state).toBe('pending')
+    expect(report).toMatchObject({ scheduledCount: 0, completedCount: 0, completionRate: 0, currentStreak: 0 })
+    expect(buildTemplateHabitReport(data, { ...template, createdAt: 'invalid' }, '2026-11-16')).toEqual(report)
+  })
+
+  it('honors recorded exceptions and breaks on a missed scheduled day', () => {
+    const data = createEmptyAppData()
+    record(data, '2026-11-14', 'completed') // Before creation, on a Saturday.
+    record(data, '2026-11-15', 'dropped')
+    task(data, '2026-11-16', 'completed') // Another task cannot settle Monday.
+    record(data, '2026-11-17', 'completed')
+    const report = buildTemplateHabitReport(data, template, '2026-11-18', 5)
+    expect(report.days.map(day => day.state)).toEqual(['done', 'missed', 'missed', 'done', 'pending'])
+    expect(report).toMatchObject({ scheduledCount: 4, completedCount: 2, completionRate: 50, currentStreak: 1 })
+  })
+})
 
 describe('monthly digest', () => {
   it('aggregates the inclusive calendar month and orders tasks and reflections', () => {

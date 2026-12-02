@@ -263,7 +263,7 @@ function testPath(path?: string) {
 
 async function exportFile(
   win: BrowserWindow,
-  ext: 'md' | 'json',
+  ext: 'md' | 'json' | 'csv',
   filename: string,
   write: (path: string) => Promise<void>,
   targetPath?: string,
@@ -274,7 +274,7 @@ async function exportFile(
       (
         await dialog.showSaveDialog(win, {
           defaultPath: basename(filename),
-          filters: [{ name: ext === 'md' ? 'Markdown' : 'JSON', extensions: [ext] }],
+          filters: [{ name: ext === 'md' ? 'Markdown' : ext.toUpperCase(), extensions: [ext] }],
         })
       ).filePath
     if (!path) return { ok: false, canceled: true }
@@ -315,6 +315,9 @@ function handleUtilities() {
   })
   ipcMain.handle(channels.exportMarkdown, (event, filename: string, content: string, path?: string) =>
     exportFile(trusted(event), 'md', filename, (dest) => writeFile(dest, content, 'utf8'), path),
+  )
+  ipcMain.handle(channels.exportCsv, (event, filename: string, content: string, path?: string) =>
+    exportFile(trusted(event), 'csv', filename, (dest) => writeFile(dest, content, 'utf8'), path),
   )
   ipcMain.handle(channels.exportJson, (event, path?: string) =>
     exportFile(

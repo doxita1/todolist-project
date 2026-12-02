@@ -16,6 +16,7 @@ const api: TodoApi = {
   exportMarkdown: (filename, content, path) =>
     ipcRenderer.invoke(channels.exportMarkdown, filename, content, path),
   exportJson: (path) => ipcRenderer.invoke(channels.exportJson, path),
+  exportCsv: (filename, content, path) => ipcRenderer.invoke(channels.exportCsv, filename, content, path),
   importJson: (path) => ipcRenderer.invoke(channels.importJson, path),
   mergeImportJson: (path) => ipcRenderer.invoke(channels.mergeImportJson, path),
   mergeSyncCode: (rawCode) => ipcRenderer.invoke(channels.mergeSyncCode, rawCode),

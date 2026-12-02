@@ -14,7 +14,9 @@ import {
   Trash2,
 } from 'lucide-react'
 import { formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, TRASH_RETENTION_DAYS } from '../shared/domain'
-import { DAY_MS, formatLocalDate, formatTimeShort } from '../shared/date'
+import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
+import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
+import { buildFullArchiveMarkdown, buildTodosCsv } from '../shared/export'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
@@ -43,6 +45,26 @@ function SchedulePicker({ value, onChange }: { value: TemplateSchedule; onChange
           }}>{'一二三四五六日'[day - 1]}</button>
       })}
     </div>}
+  </div>
+}
+
+const habitLabels: Record<TemplateHabitState, string> = {
+  done: '已完成', missed: '未完成', pending: '今日待打卡', off: '非计划日',
+}
+
+function TemplateHabitStrip({ template }: { template: DailyTemplate }) {
+  const { data } = useStore()
+  const today = getTodayKey()
+  const report = useMemo(() => buildTemplateHabitReport(data, template, today), [data, template, today])
+  return <div className="template-habit" data-testid={'template-habit-' + template.id}>
+    <div className="habit-days" role="group" aria-label="近 14 天打卡记录">
+      {report.days.map(({ date, state }) => {
+        const label = date + ' · ' + habitLabels[state]
+        return <span key={date} className="habit-dot" data-state={state} role="img" aria-label={label} title={label} />
+      })}
+    </div>
+    <span>{report.scheduledCount ? `近 14 天 ${report.completedCount}/${report.scheduledCount} (${report.completionRate}%)` : '今日起开始记录'}</span>
+    {report.currentStreak >= 2 && <span className="habit-streak">连续 {report.currentStreak} 次</span>}
   </div>
 }
 
@@ -97,6 +119,7 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
               </span>
             ))}
           </div>
+          <TemplateHabitStrip template={template} />
         </div>
       )}
       <button
@@ -324,6 +347,19 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
     window.addEventListener('keydown', capture, true)
     return () => window.removeEventListener('keydown', capture, true)
   }, [recording, saveShortcut])
+  async function exportWorkspace(format: 'csv' | 'md') {
+    const api = getPlatformRuntime()
+    const today = getTodayKey()
+    try {
+      const result = format === 'csv'
+        ? await api.exportCsv(`日清待办-${today}.csv`, buildTodosCsv(data))
+        : await api.exportMarkdown(`日清归档-${today}.md`, buildFullArchiveMarkdown(data, today))
+      if (result.ok) notify(format === 'csv' ? '已导出 CSV 表格' : '已导出全量 Markdown 归档')
+      else if (!result.canceled) notify(result.error || '导出失败，请重试')
+    } catch {
+      notify('导出失败，请重试')
+    }
+  }
   async function restoreBackup() {
     const result = await getPlatformRuntime().importJson()
     if (result.ok) {
@@ -515,6 +551,17 @@ export function TemplatesAndSettingsModal({ initialTab, close, notify }: { initi
             {mergeStatus && <p className="merge-status" data-testid="settings-merge-status">
               <Check size={15} />{mergeStatus}
             </p>}
+          </section>
+          <section className="workspace-exports">
+            <h3>表格与文档导出</h3>
+            <div className="report-actions">
+              <button className="quiet-btn" data-testid="settings-export-csv-btn" onClick={() => exportWorkspace('csv')}>
+                <Download size={14} />导出 CSV 表格
+              </button>
+              <button className="quiet-btn" data-testid="settings-export-archive-md-btn" onClick={() => exportWorkspace('md')}>
+                <Download size={14} />导出全量归档 (.md)
+              </button>
+            </div>
           </section>
           </>
         )}

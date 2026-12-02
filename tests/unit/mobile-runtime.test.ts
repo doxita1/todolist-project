@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StatusBar, Style } from '@capacitor/status-bar'
-import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import type { BatchAddItem } from '../../src/shared/types'
 import { nativeStorage } from '../../src/renderer/platform/nativeCommit'
@@ -21,6 +22,7 @@ vi.mock('@capacitor/filesystem', async importOriginal => ({
   Filesystem: { readFile: vi.fn(), writeFile: vi.fn() },
 }))
 vi.mock('../../src/renderer/platform/nativeCommit', () => ({ nativeStorage: { commit: vi.fn() } }))
+vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn() } }))
 vi.mock('@capacitor/haptics', async importOriginal => ({
   ...await importOriginal<typeof import('@capacitor/haptics')>(), Haptics: { impact: vi.fn(async () => {}) },
 }))
@@ -330,6 +332,26 @@ describe('mobile command runtime', () => {
     await restarted.change({ type:'materialize-templates', date:getTodayKey() })
     expect((await restarted.read()).data.todos.filter(item => item.date === getTodayKey())).toMatchObject([{ title:'晨间速写', templateId:template.id }])
     expect((await restarted.change({ type:'template-delete', id:template.id })).data.templates).toEqual([])
+  })
+
+  it('writes UTF-8 CSV and Markdown to Android cache and shares the resulting file URI', async () => {
+    const files = await vi.importActual<typeof import('../../src/renderer/platform/mobileFiles')>('../../src/renderer/platform/mobileFiles')
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    const runtime = createMobileRuntime(true)
+    await runtime.read()
+    for (const [save, filename, content] of [
+      [runtime.exportCsv, '日清待办.csv', '\uFEFF日期,标题\r\n'],
+      [runtime.exportMarkdown, '日清归档.md', '# 全量归档\n'],
+    ] as const) {
+      const uri = 'file:///cache/' + filename
+      vi.mocked(exportText).mockImplementationOnce(files.exportText)
+      vi.mocked(Filesystem.writeFile).mockResolvedValueOnce({ uri })
+      expect(await save(filename, content)).toEqual({ ok: true, path: uri })
+      expect(Filesystem.writeFile).toHaveBeenLastCalledWith({
+        directory: Directory.Cache, encoding: Encoding.UTF8, path: filename, data: content,
+      })
+      expect(Share.share).toHaveBeenLastCalledWith({ files: [uri], title: filename })
+    }
   })
 
   it('exports an importable backup and broadcasts a validated restore', async () => {

@@ -32,7 +32,9 @@ export async function exportText(native: boolean, filename: string, content: str
       return { ok: true, path: uri }
     }
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([content], { type: path.endsWith('.json') ? 'application/json' : 'text/markdown;charset=utf-8' }))
+    const type = path.endsWith('.csv') ? 'text/csv;charset=utf-8'
+      : path.endsWith('.json') ? 'application/json' : 'text/markdown;charset=utf-8'
+    link.href = URL.createObjectURL(new Blob([content], { type }))
     link.download = path
     document.body.append(link)
     link.click()

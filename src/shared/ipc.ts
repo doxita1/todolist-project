@@ -62,6 +62,7 @@ export interface TodoApi {
   openExternalUrl(url: string): Promise<{ ok: boolean; error?: string }>
   readClipboardText(): Promise<string>
   exportMarkdown(defaultFilename: string, content: string, targetPath?: string): Promise<FileResult>
+  exportCsv(filename: string, content: string, path?: string): Promise<FileResult>
   exportJson(targetPath?: string): Promise<FileResult>
   importJson(sourcePath?: string): Promise<ImportResult>
   mergeImportJson(sourcePath?: string): Promise<MergeImportResult>
@@ -79,6 +80,7 @@ export const channels = {
   openExternalUrl: 'dayclear:open-external-url',
   readClipboardText: 'dayclear:read-clipboard',
   exportMarkdown: 'dayclear:export-markdown',
+  exportCsv: 'dayclear:export-csv',
   exportJson: 'dayclear:export-json',
   importJson: 'dayclear:import-json',
   mergeImportJson: 'dayclear:merge-import-json',

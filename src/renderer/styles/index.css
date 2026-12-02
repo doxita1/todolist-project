@@ -881,6 +881,26 @@ mark {
 .weekdays button { padding-inline: 0; width: min(12%, 36px); }
 .mobile-layout .schedule-options button { min-height: 34px; }
 .template-title .badges { flex-wrap: wrap; }
+.template-habit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.habit-days { display: inline-flex; gap: 3px; }
+.habit-dot { width: 8px; height: 8px; border-radius: 2.5px; }
+.habit-dot[data-state='done'] { background: var(--green); }
+.habit-dot[data-state='missed'] { background: color-mix(in srgb, var(--amber) 58%, var(--card)); }
+.habit-dot[data-state='pending'] { border: 1px solid var(--blue); background: var(--tint); }
+.habit-dot[data-state='off'] { background: var(--line); }
+.habit-streak { padding: 1px 6px; border-radius: 8px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.workspace-exports { border-top: 1px solid var(--line); padding-top: 14px; }
+.workspace-exports .report-actions { flex-wrap: wrap; margin-top: 8px; }
+.mobile-layout .workspace-exports button { min-height: 40px; }
 .density-options {
   display: inline-flex;
   padding: 3px;

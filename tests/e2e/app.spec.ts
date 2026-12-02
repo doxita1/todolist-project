@@ -12,6 +12,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 declare global {
   interface Window {
@@ -66,6 +67,33 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+test('Iteration 25 desktop shows habit history and saves both workspace exports', async ({ desktop: { app, page, dir } }) => {
+  await page.clock.setFixedTime(new Date(habitToday + 'T12:00:00'))
+  const path = join(dir, 'habit-history.json')
+  await writeFile(path, JSON.stringify(habitHistory()))
+  expect((await page.evaluate(source => window.todoApi.importJson(source), path)).ok).toBe(true)
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByRole('button', { name: '每日模板', exact: true }).click()
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await checkHabitStrip(page)
+    for (const region of [page.locator('html'), page.getByTestId('settings-modal'), page.locator('.settings-content'),
+      page.getByTestId('template-habit-reading')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter25-desktop-template-habits-miku')
+  await page.getByRole('button', { name: '数据备份' }).click()
+  for (const file of archiveFiles) {
+    const destination = join(dir, file.filename)
+    await saveDialog(app, destination)
+    await page.getByTestId(file.id).click()
+    await expect(page.locator('.notice')).toHaveText(file.toast)
+    checkArchiveFile(file.filename, await readFile(destination))
+  }
+})
+
 test('Iteration 24 palette merges and safely removes tags from tasks and templates across reload', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   await id('btn-theme-miku-dark').click()

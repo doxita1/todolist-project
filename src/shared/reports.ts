@@ -224,15 +224,20 @@ function completionLine(stats: DayStats): string {
   return stats.focusSeconds > 0 ? rate + '\n专注时长：' + formatFocusDuration(stats.focusSeconds) : rate;
 }
 
-export function buildDayChecklistMarkdown(data: AppData, dateKey: DateKey): string {
-  return getDayTodos(data, dateKey).flatMap(todo => {
+export function formatTodoChecklist(todos: TodoItem[], includeDetails = false): string {
+  return todos.flatMap(todo => {
     const title = todo.status === 'pending' ? inlineText(todo.title) : describeTodo(todo);
     const tags = todo.tags.map(tag => '#' + inlineText(tag));
     return [
-      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${title}`, ...tags].join(' '),
+      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' '),
       ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
+      ...(includeDetails && todo.note ? todo.note.split(/\r\n?|\n/).map(line => '  > ' + line) : []),
     ];
   }).join('\n');
+}
+
+export function buildDayChecklistMarkdown(data: AppData, dateKey: DateKey): string {
+  return formatTodoChecklist(getDayTodos(data, dateKey));
 }
 
 export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): string {

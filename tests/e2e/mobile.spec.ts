@@ -9,6 +9,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://localhost').pathname
@@ -40,6 +41,37 @@ async function expectFitsPhone(region: Locator) {
     return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
   })).toBe(true)
 }
+
+test('Iteration 25 Android fits habit history in four themes and downloads both archives', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(habitToday + 'T12:00:00'))
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), habitHistory())
+  await page.goto(origin + '/?platform=android')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('设置').tap()
+  for (const theme of ['dark', 'miku-dark', 'light', 'miku']) {
+    await button('通用设置').tap()
+    await page.locator(`input[name="theme"][value="${theme}"]`).check()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await button('每日模板').tap()
+    await checkHabitStrip(page)
+    for (const region of [page.locator('html'), page.getByTestId('settings-modal'), page.locator('.settings-content'),
+      page.getByTestId('template-habit-reading')]) await expectFitsPhone(region)
+    await button('数据备份').tap()
+    await expectFitsPhone(page.locator('.settings-content'))
+    await expectFitsPhone(page.locator('.workspace-exports'))
+  }
+  for (const name of ['sync-code-input', 'settings-export-json-btn', ...archiveFiles.map(file => file.id)]) {
+    await expect(page.getByTestId(name)).toBeInViewport({ ratio: 1 })
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter25-android-backup-exports.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  for (const file of archiveFiles) {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId(file.id).tap()])
+    expect(download.suggestedFilename()).toBe(file.filename)
+    await expect(page.locator('.notice')).toHaveText(file.toast)
+    checkArchiveFile(file.filename, await readFile((await download.path())!))
+  }
+})
 
 test('Iteration 24 Android filters Inbox, tags a selection, and renames and deletes tags by touch', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dayclear:v1:data', JSON.stringify({
