@@ -30,11 +30,12 @@ export function getAllTags(data: AppData): string[] {
 }
 
 function emptyStats(): DayStats {
-  return { total: 0, pending: 0, completed: 0, carriedOver: 0, dropped: 0, completionRate: 0 };
+  return { total: 0, pending: 0, completed: 0, carriedOver: 0, dropped: 0, completionRate: 0, focusSeconds: 0 };
 }
 
 function countItem(stats: DayStats, todo: TodoItem): void {
   stats.total++;
+  stats.focusSeconds += todo.focusSeconds ?? 0;
   stats[todo.status === 'carried_over' ? 'carriedOver' : todo.status]++;
   stats.completionRate = Math.round(100 * stats.completed / stats.total);
 }
@@ -87,6 +88,7 @@ function rankTags(tags: Map<string, TagInsight>): TagInsight[] {
 
 export function buildInsightsReport(data: AppData, anchorDate: DateKey): InsightsReport {
   const start = addDays(anchorDate, -27);
+  let focusSecondsLast28 = 0;
   const byDate = new Map<DateKey, DayStats>();
   const tags = new Map<string, TagInsight>();
   for (const todo of data.todos) {
@@ -94,7 +96,10 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
     const stats = byDate.get(todo.date) ?? emptyStats();
     countItem(stats, todo);
     byDate.set(todo.date, stats);
-    if (todo.date >= start) countTags(tags, todo);
+    if (todo.date >= start) {
+      countTags(tags, todo);
+      focusSecondsLast28 += todo.focusSeconds ?? 0;
+    }
   }
 
   const cleared = new Set<DateKey>();
@@ -126,6 +131,7 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
   return {
     anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags: rankTags(tags),
     completedLast28: heatmap.reduce((sum, day) => sum + day.completed, 0),
+    focusSecondsLast28,
     activeDaysLast28: heatmap.filter(day => day.total > 0 || day.reviewed).length,
   };
 }
@@ -170,8 +176,9 @@ export function getRecentOverduePending(data: AppData, todayKey: DateKey, lookba
 }
 
 function reportItems(todos: TodoItem[]) {
+  const stats = statsFor(todos);
   return {
-    stats: statsFor(todos),
+    stats, focusSeconds: stats.focusSeconds,
     completedItems: todos.filter(todo => todo.status === 'completed'),
     pendingItems: todos.filter(todo => todo.status === 'pending'),
     carriedOverItems: todos.filter(todo => todo.status === 'carried_over'),
@@ -203,8 +210,18 @@ function describeTodo(todo: TodoItem): string {
   }
 }
 
+export function formatFocusDuration(seconds: number): string {
+  const whole = Math.floor(seconds);
+  if (!Number.isFinite(whole) || whole <= 0) return '';
+  if (whole < 60) return whole + '秒';
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole / 60) % 60;
+  return (hours ? hours + '小时' : '') + (minutes ? minutes + '分钟' : '');
+}
+
 function completionLine(stats: DayStats): string {
-  return `完成率 ${stats.completionRate}%（${stats.completed}/${stats.total}）`;
+  const rate = `完成率 ${stats.completionRate}%（${stats.completed}/${stats.total}）`;
+  return stats.focusSeconds > 0 ? rate + '\n专注时长：' + formatFocusDuration(stats.focusSeconds) : rate;
 }
 
 export function buildDayChecklistMarkdown(data: AppData, dateKey: DateKey): string {

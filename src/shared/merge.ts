@@ -69,15 +69,23 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
   const changedScopes = new Set<string>()
   for (const todo of incoming.todos) {
     const previous = todos.get(todo.id)
+    let merged = todo
     if (previous) {
-      if (!(Date.parse(todo.updatedAt) > Date.parse(previous.updatedAt))) continue
+      const newer = Date.parse(todo.updatedAt) > Date.parse(previous.updatedAt)
+      const winner = newer ? todo : previous
+      const focusSeconds = Math.max(previous.focusSeconds ?? 0, todo.focusSeconds ?? 0)
+      merged = focusSeconds > (winner.focusSeconds ?? 0) ? { ...winner, focusSeconds } : winner
+      if (merged === previous) continue
       stats.updatedTodos++
-      changedScopes.add(scope(previous))
+      if (newer) {
+        changedScopes.add(scope(previous))
+        changedScopes.add(scope(todo))
+      }
     } else {
       stats.addedTodos++
+      changedScopes.add(scope(todo))
     }
-    todos.set(todo.id, todo)
-    changedScopes.add(scope(todo))
+    todos.set(todo.id, merged)
   }
   normalizeOrders(todos, changedScopes)
 

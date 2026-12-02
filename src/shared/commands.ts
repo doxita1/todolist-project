@@ -74,6 +74,8 @@ export class CommandHistory {
 
 function applyEdit(data: AppData, command: Command): AppData {
   switch (command.type) {
+    case 'log-focus':
+      return domain.addFocusSeconds(data, command.id, command.seconds)
     case 'trash-restore':
       return domain.restoreFromTrash(data, command.id)
     case 'trash-delete':

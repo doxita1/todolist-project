@@ -1,5 +1,6 @@
 import { Flame } from 'lucide-react'
 import { formatChineseDateLabel } from '../shared/date'
+import { formatFocusDuration } from '../shared/reports'
 import type { DateKey, InsightsReport } from '../shared/types'
 import './styles/insights.css'
 
@@ -20,6 +21,9 @@ export function InsightsCard({ report, select }: { report: InsightsReport; selec
         <div>
           <dt>近 28 天完成</dt>
           <dd>{report.completedLast28} <small>项 · {report.activeDaysLast28} 个活跃日</small></dd>
+          {report.focusSecondsLast28 > 0 && <dd className="insights-focus" data-testid="insights-focus-pill">
+            近 28 天专注 {formatFocusDuration(report.focusSecondsLast28)}
+          </dd>}
         </div>
       </dl>
       <div className="insights-charts">

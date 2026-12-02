@@ -84,6 +84,9 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
       && row.carryOverCount >= 0 ? row.carryOverCount : 0,
   };
   if (typeof row.note === 'string') todo.note = row.note;
+  if (typeof row.focusSeconds === 'number' && Number.isSafeInteger(row.focusSeconds) && row.focusSeconds > 0) {
+    todo.focusSeconds = row.focusSeconds;
+  }
   if (status === 'completed') {
     const completedAt = timestamp(row.completedAt);
     if (completedAt) todo.completedAt = completedAt;

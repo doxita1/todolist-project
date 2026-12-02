@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { buildMonthlySummaryReport, formatFocusDuration } from '../../src/shared/reports'
 import {
-  addDailyTemplate, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
+  addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
@@ -39,6 +40,46 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('focus time', () => {
+  it('adds rounded positive deltas immutably and ignores invalid or missing targets', () => {
+    const { data, item } = addDay()
+    frozen(data)
+    const updated = addFocusSeconds(addFocusSeconds(data, item.id, 1.6, now), item.id, 3.3, later)
+    expect(updated.todos[0]).toMatchObject({ focusSeconds: 5, updatedAt: later.toISOString() })
+    expect(data.todos[0]).not.toHaveProperty('focusSeconds')
+    for (const delta of [-5, 0, 0.4, NaN, Infinity]) expect(addFocusSeconds(data, item.id, delta)).toBe(data)
+    expect(addFocusSeconds(data, 'missing', 10)).toBe(data)
+  })
+
+  it('keeps spent seconds on the source date for every carry path', () => {
+    const { data, item } = addDay()
+    const source = frozen(addFocusSeconds(data, item.id, 45))
+    for (const result of [carryOverTodoToDate(source, item.id, tomorrow), carryOverAllPending(source, day, tomorrow),
+      batchCarryOverTodos(source, [item.id], tomorrow)]) {
+      expect(result.data.todos[0]).toMatchObject({ status: 'carried_over', focusSeconds: 45 })
+      expect(result.data.todos[1]).not.toHaveProperty('focusSeconds')
+      expect(getDayStats(result.data, tomorrow).focusSeconds).toBe(0)
+      expect(buildWeeklySummaryReport(result.data, day).stats.focusSeconds).toBe(45)
+    }
+  })
+
+  it('formats seconds, whole minutes and hours compactly', () => {
+    expect([NaN, Infinity, -1, 0, 0.9, 45, 60, 119, 900, 3600, 4500].map(formatFocusDuration))
+      .toEqual(['', '', '', '', '', '45秒', '1分钟', '1分钟', '15分钟', '1小时', '1小时15分钟'])
+  })
+
+  it('adds only the focus line beside the rate in daily, weekly and monthly Markdown', () => {
+    const { data, item } = addDay()
+    const focused = addFocusSeconds(data, item.id, 90)
+    const markdown = (source: AppData) => [buildDailyMarkdownReport(source, day),
+      buildWeeklySummaryReport(source, day).markdown, buildMonthlySummaryReport(source, 2026, 12).markdown]
+    const original = markdown(data)
+    expect(original.every(text => !text.includes('专注时长'))).toBe(true)
+    expect(markdown(focused)).toEqual(original.map(text => text.replace('完成率 0%（0/1）', '完成率 0%（0/1）\n专注时长：1分钟')))
+    expect(markdown({ ...data, todos: [{ ...item, focusSeconds: 0 }] })).toEqual(original)
+  })
+})
 
 describe('atomic batch creation', () => {
   const first: BatchAddItem = { title: '准备资料', bucket: 'day', date: day, tags: [' 工作 ', '工作'], priority: 'high' }
@@ -540,7 +581,7 @@ describe('reports, calendar and search', () => {
   }))
 
   it('counts every disposition and keeps the monthly calendar inside the requested month', () => {
-    const stats = { total: 4, completed: 1, pending: 1, carriedOver: 1, dropped: 1, completionRate: 25 }
+    const stats = { total: 4, completed: 1, pending: 1, carriedOver: 1, dropped: 1, completionRate: 25, focusSeconds: 0 }
     expect(getDayStats(data, date)).toEqual(stats)
     const indicators = getMonthCalendarIndicators(data, 2025, 12)
     expect(Object.keys(indicators)).toHaveLength(31)
@@ -573,7 +614,7 @@ describe('reports, calendar and search', () => {
     expect(week.start).toBe('2025-12-29')
     expect(week.end).toBe(sunday)
     expect(week.dates).toHaveLength(7)
-    expect(week.stats).toEqual({ total: 6, pending: 2, completed: 2, carriedOver: 1, dropped: 1, completionRate: 33 })
+    expect(week.stats).toEqual({ total: 6, pending: 2, completed: 2, carriedOver: 1, dropped: 1, completionRate: 33, focusSeconds: 0 })
     expect(week.completedItems.map(todo => todo.id)).toEqual(['monday', 'done'])
     expect(week.pendingItems.map(todo => todo.id)).toEqual(['open', 'sunday'])
     expect(week.carriedOverItems.map(todo => todo.id)).toEqual(['carried'])

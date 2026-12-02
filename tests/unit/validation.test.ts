@@ -4,6 +4,13 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('keeps optional whole focus seconds through a v1 round trip and drops invalid values', () => {
+    const values = [45, undefined, null, '10', -1, 0, 0.5, Infinity, NaN];
+    const data = validateAndNormalizeAppData({ version: 1, todos: values.map(focusSeconds => ({ title: '读书', focusSeconds })) });
+    expect(data.todos[0].focusSeconds).toBe(45);
+    for (const todo of data.todos.slice(1)) expect(todo).not.toHaveProperty('focusSeconds');
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it('loads v1 backups without trash and safely normalizes recent deletions', () => {
     const legacy = { version: 1, todos: [{ id: 'live', title: '保留' }] };
     expect(parseImportedBackup(JSON.stringify(legacy))).toMatchObject({ ok: true, data: { trash: [] } });

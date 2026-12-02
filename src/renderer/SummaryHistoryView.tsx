@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, formatChineseDateLabel, shiftMonth } from '../shared/date'
-import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, getDayStats, MOOD_LABELS } from '../shared/reports'
+import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, formatFocusDuration, getDayStats, MOOD_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type DailyMood, type TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
@@ -113,6 +113,9 @@ export function SummaryHistoryView({
         <div className="track">
           <i style={{ width: report.stats.completionRate + '%' }} />
         </div>
+        {report.stats.focusSeconds > 0 && <span className="pill digest-focus" data-testid="digest-focus-pill">
+          专注 {formatFocusDuration(report.stats.focusSeconds)}
+        </span>}
         {monthly && (
           <div className="month-breakdown">
             <div><span className="pill">活跃 {monthly.activeDays} 天 · 日清 {monthly.clearedDays} 天</span></div>

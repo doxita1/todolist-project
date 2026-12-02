@@ -465,6 +465,40 @@ test('Android Inbox triage floats above navigation and schedules selected ideas 
   await expect(page.getByTestId('todo-title')).toHaveText([titles[2], titles[0], titles[1]])
 })
 
+test('Android logs a running countdown on completion and fits daily and history focus totals', async ({ page }) => {
+  const start = new Date('2026-12-03T12:00:00').getTime()
+  await page.clock.setFixedTime(start)
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('quick-add-input').fill('整理冬日散步的录音 #声音')
+  await id('quick-add-submit').tap()
+  await id('todo-expand-btn').tap()
+  await id('todo-focus-btn').tap()
+  await id('focus-timer-toggle').tap()
+  await page.clock.setFixedTime(start + 65000)
+  await id('focus-complete-btn').tap()
+  await page.getByRole('button', { name: '返回清单' }).tap()
+  await expect(id('todo-focus-pill')).toHaveText('1分钟')
+  await id('mobile-nav-summary').tap()
+  await expect(id('summary-focus-pill')).toHaveText('累计专注 1分钟')
+  for (const region of [id('summary-modal'), id('summary-focus-pill')]) await expectFitsPhone(region)
+  await page.getByRole('button', { name: '关闭弹窗' }).tap()
+  await id('mobile-nav-history').tap()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(id('digest-focus-pill')).toHaveText('专注 1分钟')
+    await expect(id('insights-focus-pill')).toHaveText('近 28 天专注 1分钟')
+    for (const region of [page.locator('html'), page.locator('.history'), page.locator('.digest'), id('insights-card')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter21-android-focus-stats.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+  }
+})
+
 test('Android expanded Inbox row opens a fitted focus sheet and saves completion', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   await page.getByTestId('mobile-nav-inbox').tap()

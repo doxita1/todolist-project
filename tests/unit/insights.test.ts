@@ -68,11 +68,21 @@ describe('monthly digest', () => {
 })
 
 describe('28-day insights', () => {
+  it('counts all dated task statuses inside the inclusive focus window', () => {
+    const anchor = '2024-03-01'
+    const data = createEmptyAppData()
+    for (const offset of [-28, -27, -1, 0, 1]) {
+      task(data, addDays(anchor, offset), offset === -27 ? 'carried_over' : 'pending')
+    }
+    task(data, null, 'completed')
+    data.todos.forEach((todo, i) => { todo.focusSeconds = 2 ** i })
+    expect(buildInsightsReport(data, anchor).focusSecondsLast28).toBe(2 + 4 + 8)
+  })
   it('returns four consecutive empty weeks, oldest first, across a leap day', () => {
     const anchor = '2024-03-01'
     const report = buildInsightsReport(createEmptyAppData(), anchor)
     expect(report).toMatchObject({ anchorDate: anchor, currentStreak: 0, bestStreak: 0,
-      clearedToday: false, completedLast28: 0, activeDaysLast28: 0, topTags: [] })
+      clearedToday: false, completedLast28: 0, focusSecondsLast28: 0, activeDaysLast28: 0, topTags: [] })
     expect(report.heatmap).toEqual(Array.from({ length: 28 }, (_, i) => ({
       date: addDays('2024-02-03', i), total: 0, completed: 0, pending: 0,
       cleared: false, reviewed: false, completionRate: 0, level: 0,

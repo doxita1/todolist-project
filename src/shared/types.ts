@@ -29,6 +29,7 @@ export interface TodoItem {
   carriedToDate?: DateKey;
   carriedToId?: string;
   carryOverCount: number;
+  focusSeconds?: number;
   dropReason?: string;
   templateId?: string;
 }
@@ -110,6 +111,7 @@ export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priorit
 };
 
 export interface DayStats {
+  focusSeconds: number;
   total: number;
   pending: number;
   completed: number;
@@ -152,6 +154,7 @@ export interface InsightsReport {
   bestStreak: number;
   clearedToday: boolean;
   completedLast28: number;
+  focusSecondsLast28: number;
   activeDaysLast28: number;
   heatmap: HeatmapDay[];
   topTags: TagInsight[];
@@ -159,6 +162,7 @@ export interface InsightsReport {
 
 export interface DailyReport {
   date: DateKey;
+  focusSeconds: number;
   stats: DayStats;
   completedItems: TodoItem[];
   pendingItems: TodoItem[];
@@ -168,6 +172,7 @@ export interface DailyReport {
 }
 
 interface SummaryReport {
+  focusSeconds: number;
   start: DateKey;
   end: DateKey;
   stats: DayStats;

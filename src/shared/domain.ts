@@ -137,6 +137,15 @@ export function toggleTodoComplete(data: AppData, id: string, now = new Date()):
 
 type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>>
 
+export function addFocusSeconds(data: AppData, id: string, deltaSeconds: number, now = new Date()): AppData {
+  const delta = Math.round(deltaSeconds)
+  if (!Number.isFinite(delta) || delta <= 0) return data
+  return changeTodo(data, id, todo => {
+    const focusSeconds = Math.min(Number.MAX_SAFE_INTEGER, (todo.focusSeconds ?? 0) + delta)
+    return focusSeconds === todo.focusSeconds ? todo : { ...todo, focusSeconds, updatedAt: now.toISOString() }
+  })
+}
+
 export function updateTodo(data: AppData, id: string, patch: TodoPatch, now = new Date()): AppData {
   return changeTodo(data, id, todo => ({
     ...todo,

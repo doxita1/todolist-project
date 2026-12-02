@@ -1,7 +1,7 @@
-import { startTransition, useEffect, useOptimistic, useReducer, useRef, useState, type FormEvent } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useOptimistic, useReducer, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, CircleCheck, Focus, Pause, Play, RotateCcw, Star } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
-import { getDayTodos, getInboxTodos } from '../shared/reports'
+import { formatFocusDuration, getDayTodos, getInboxTodos } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
 import { getPlatformRuntime } from './platform/runtime'
@@ -10,34 +10,65 @@ import { isMikuTheme } from './theme'
 import { focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
 import { chime } from './utils/sound'
 
-// Keep the clocks outside the dialog so Esc and Android Back can dismiss it mid-session.
-function useFocusTimers() {
-  const { data, theme } = useStore()
-  const [timers, setTimers] = useState(() => new Map<string, FocusTimer>())
+interface FocusSession {
+  timer: FocusTimer
+  checkpointMs: number
+  unloggedMs: number
+}
+
+function unloggedTime(session: FocusSession, now: number) {
+  return session.unloggedMs + Math.max(0, readTimer(session.timer, now).elapsed - session.checkpointMs)
+}
+
+type TimerEdit = (current: FocusTimer, now: number) => FocusTimer
+
+// Timers continue behind a dismissed dialog. Checkpointing leaves their playback untouched.
+function useFocusTimers(activeId: string) {
+  const { data, theme, change } = useStore()
+  const sessions = useRef(new Map<string, FocusSession>()).current
   const [wake, refresh] = useReducer(value => value + 1, 0)
+  const flush = useCallback(async (id: string, now: number) => {
+    const session = sessions.get(id)
+    if (!session) return true
+    session.unloggedMs = unloggedTime(session, now)
+    session.checkpointMs = readTimer(session.timer, now).elapsed
+    const seconds = Math.floor(session.unloggedMs / 1000)
+    if (seconds < 1) return true
+    // Reserve these seconds synchronously so a second exit cannot submit them again.
+    session.unloggedMs -= seconds * 1000
+    const ok = await change({ type: 'log-focus', id, seconds })
+    if (!ok) session.unloggedMs += seconds * 1000
+    return ok
+  }, [sessions, change])
+
+  const edit = useCallback((id: string, update: TimerEdit, now = Date.now()) => {
+    const session = sessions.get(id) ?? { timer: newTimer(), checkpointMs: 0, unloggedMs: 0 }
+    sessions.set(id, session)
+    const saved = flush(id, now)
+    session.timer = update(session.timer, now)
+    session.checkpointMs = readTimer(session.timer, now).elapsed
+    refresh()
+    return saved
+  }, [sessions, flush])
+
+  useLayoutEffect(() => () => { if (activeId) void flush(activeId, Date.now()) }, [activeId, flush])
   useEffect(() => {
-    if (!timers.size) return
+    if (!sessions.size) return
     const pending = new Set(data.todos.filter(todo => todo.status === 'pending').map(todo => todo.id))
-    const updated = new Map(timers)
     let delay = Infinity
-    let expired = false
     const now = Date.now()
-    for (const [id, timer] of timers) {
+    for (const [id, { timer }] of sessions) {
       if (!pending.has(id)) {
-        updated.delete(id)
+        void flush(id, now)
+        sessions.delete(id)
       } else if (timer.startedAt !== null && timer.preset !== 'stopwatch') {
         const remaining = timer.preset * 60000 - readTimer(timer, now).elapsed
         if (remaining === 0) {
-          updated.set(id, toggleTimer(timer, now))
-          expired = true
+          void edit(id, toggleTimer, now)
           if (data.settings.completionSound) chime(theme)
           void getPlatformRuntime().haptic?.('medium')
         } else delay = Math.min(delay, remaining)
       }
-    }
-    if (expired || updated.size !== timers.size) {
-      setTimers(updated)
-      return
     }
     if (!Number.isFinite(delay)) return
     const timeout = window.setTimeout(refresh, delay)
@@ -48,14 +79,12 @@ function useFocusTimers() {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [timers, data.todos, data.settings.completionSound, theme, wake])
-  function save(id: string, timer: FocusTimer) {
-    setTimers(current => new Map(current).set(id, timer))
-  }
-  return { timers, save }
+  }, [sessions, edit, flush, data.todos, data.settings.completionSound, theme, wake])
+  return { session: sessions.get(activeId), edit }
 }
 
-function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: FocusTimer) => void }) {
+function TimerControls({ session, logged, save }: { session?: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
+  const timer = session?.timer ?? newTimer()
   const { theme } = useStore()
   const [, refresh] = useReducer(value => value + 1, 0)
   const running = timer.startedAt !== null
@@ -64,7 +93,8 @@ function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: Focus
     const tick = window.setInterval(refresh, 250)
     return () => clearInterval(tick)
   }, [running])
-  const { seconds, fraction, finished } = readTimer(timer, Date.now())
+  const now = Date.now()
+  const { seconds, fraction, finished } = readTimer(timer, now)
   return <section className="focus-timer" aria-label="专注计时器">
     <div className="focus-dial" data-running={running}>
       <svg viewBox="0 0 128 128" aria-hidden="true">
@@ -88,17 +118,20 @@ function TimerControls({ timer, save }: { timer: FocusTimer; save: (timer: Focus
     <div className="focus-timer-controls">
       <div className="focus-presets" role="group" aria-label="计时模式">
         {focusPresets.map(preset => <button key={preset} aria-pressed={timer.preset === preset}
-          onClick={() => { if (preset !== timer.preset) save(newTimer(preset)) }}>
+          onClick={() => { if (preset !== timer.preset) save(() => newTimer(preset)) }}>
           {preset === 'stopwatch' ? '正计时' : preset + '分'}
         </button>)}
       </div>
       <div className="focus-playback">
-        <button data-testid="focus-timer-toggle" onClick={() => save(toggleTimer(timer, Date.now()))}>
+        <button data-testid="focus-timer-toggle" onClick={() => save(toggleTimer)}>
           {running ? <Pause /> : <Play />}{running ? '暂停' : '开始专注'}
         </button>
-        <button data-testid="focus-timer-reset" onClick={() => save(newTimer(timer.preset))}><RotateCcw />重置</button>
+        <button data-testid="focus-timer-reset" onClick={() => save(() => newTimer(timer.preset))}><RotateCcw />重置</button>
       </div>
       {finished && <p role="status" className="focus-finished">本轮专注已完成</p>}
+      {logged > 0 && <span className="pill" data-testid="focus-logged-badge">
+        本项已专注 {formatFocusDuration(logged + Math.floor((session ? unloggedTime(session, now) : 0) / 1000))}
+      </span>}
     </div>
   </section>
 }
@@ -141,13 +174,14 @@ function Checklist({ todo }: { todo: TodoItem }) {
 
 export function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
   const { data, theme, change, saving, error } = useStore()
-  const { timers, save } = useFocusTimers()
+  const { session, edit } = useFocusTimers(id)
   const todo = id ? data.todos.find(item => item.id === id) : undefined
   const available = todo?.status === 'pending' || todo?.status === 'completed'
   useEffect(() => { if (id && !available) close() }, [id, available, close])
   if (!todo || !available) return null
   const complete = async () => {
     if (saving) return
+    if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
     if (await change({ type: 'complete', id }) && data.settings.completionSound) chime(theme)
   }
   const kicker = <div className="focus-kicker"><Focus size={15} />
@@ -184,12 +218,12 @@ export function FocusModal({ id, next, close }: { id: string; next: (id: string)
       </header>
       <div className="focus-work">
         <Checklist todo={todo} />
-        <TimerControls timer={timers.get(id) ?? newTimer()} save={timer => save(id, timer)} />
+        <TimerControls session={session} logged={todo.focusSeconds ?? 0} save={update => void edit(id, update)} />
       </div>
       {error && <p role="alert">{error}</p>}
       <footer><button className="primary focus-primary" data-testid="focus-complete-btn" disabled={saving}
         onClick={complete}><Check size={16} />完成这一项</button></footer>
     </div>
   }
-  return <Modal name="focus-modal" label="单任务专注" close={close}>{content}</Modal>
+  return <Modal name="focus-modal" label="单任务专注" close={close} dismissOnBackdrop>{content}</Modal>
 }

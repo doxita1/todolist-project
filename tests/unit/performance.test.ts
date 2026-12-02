@@ -50,7 +50,7 @@ describe('600 todos across 90 days with 60 reviews and 15 templates', () => {
   it('builds a full week with its tasks and reflections', () => {
     const report = measure(() => buildWeeklySummaryReport(data, dates[6]))
     expect(report.dates).toEqual(dates.slice(0, 7))
-    expect(report.stats).toEqual({ total: 49, completed: 35, pending: 7, dropped: 7, carriedOver: 0, completionRate: 71 })
+    expect(report.stats).toEqual({ total: 49, completed: 35, pending: 7, dropped: 7, carriedOver: 0, completionRate: 71, focusSeconds: 0 })
     expect(report.reflections.map(note => note.date)).toEqual(report.dates)
     expect(report.markdown).toContain('整理笔记 540')
   })

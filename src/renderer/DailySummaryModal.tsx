@@ -2,7 +2,7 @@ import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Sprout, Sun, Waves } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
-import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, MOOD_LABELS } from '../shared/reports'
+import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, formatFocusDuration, MOOD_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type TodoItem } from '../shared/types'
 import { Modal, ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
@@ -138,6 +138,9 @@ export function DailySummaryModal({
         <section aria-labelledby="summary-stats-title">
           <div className="section-head">
             <h3 id="summary-stats-title">当日完成概览</h3>
+            {stats.focusSeconds > 0 && <span className="pill" data-testid="summary-focus-pill">
+              累计专注 {formatFocusDuration(stats.focusSeconds)}
+            </span>}
           </div>
           <div className="stat-grid">
             {(

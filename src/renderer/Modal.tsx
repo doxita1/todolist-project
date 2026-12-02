@@ -27,11 +27,13 @@ export function Modal({
   label,
   close,
   children,
+  dismissOnBackdrop = false,
 }: {
   name: string
   label: string
   close: () => void
   children: ReactNode
+  dismissOnBackdrop?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -45,6 +47,11 @@ export function Modal({
       className={'sheet ' + name}
       data-testid={name}
       aria-label={label}
+      onClick={dismissOnBackdrop ? event => {
+        if (event.target !== event.currentTarget) return
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close()
+      } : undefined}
       onCancel={(event) => {
         event.preventDefault()
         close()

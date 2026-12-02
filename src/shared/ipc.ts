@@ -2,6 +2,7 @@ import type { MergeStats } from './merge'
 import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
+  | { type: 'log-focus'; id: string; seconds: number }
   | { type: 'batch-add'; items: BatchAddItem[] }
   | { type: 'batch-complete' | 'batch-inbox'; ids: string[] }
   | { type: 'batch-carry' | 'batch-move'; ids: string[]; date: DateKey }

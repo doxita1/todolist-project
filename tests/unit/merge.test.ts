@@ -25,6 +25,17 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it('keeps the larger focus total independently of the edit timestamp', () => {
+    for (const [pc, phone] of [[60, 15], [15, 60], [45, undefined], [undefined, 45]] as const) {
+      const local = { ...createEmptyAppData(), todos: [todo('id', { focusSeconds: pc })] }
+      const incoming = { ...createEmptyAppData(), todos: [todo('id', { title: '新版', updatedAt: recent, focusSeconds: phone })] }
+      for (const [a, b] of [[local, incoming], [incoming, local]]) {
+        const { data } = mergeAppData(a, b)
+        expect(data.todos[0]).toMatchObject({ title: '新版', updatedAt: recent, focusSeconds: Math.max(pc ?? 0, phone ?? 0) })
+        expect(mergeAppData(data, b).data).toBe(data)
+      }
+    }
+  })
   it('unites trash by latest deletion, excludes live IDs on either device, and is idempotent', () => {
     const local = createEmptyAppData(), incoming = createEmptyAppData()
     local.todos = [todo('pc')]

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   ListChecks,
+  Timer,
   Star,
   Pencil,
   Trash2,
@@ -15,7 +16,7 @@ import {
   GripVertical,
 } from 'lucide-react'
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
-import { getAllTags } from '../shared/reports'
+import { formatFocusDuration, getAllTags } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
@@ -267,6 +268,9 @@ export const TodoRow = memo(function TodoRow({
                 {todo.subtasks.filter((item) => item.completed).length}/{todo.subtasks.length}
               </span>
             )}
+            {!!todo.focusSeconds && <span className="subbadge" data-testid="todo-focus-pill" aria-label={'专注 ' + formatFocusDuration(todo.focusSeconds)}>
+              <Timer size={12} aria-hidden="true" />{formatFocusDuration(todo.focusSeconds)}
+            </span>}
             {todo.carryOverCount > 0 && (
               <span className="carry">
                 顺延自 {todo.originDate?.slice(5)} · 第{todo.carryOverCount}天
