@@ -184,7 +184,8 @@ export function getMonthCalendarIndicators(
     const date = cell.dateKey;
     const summary = data.summaries[date];
     indicators[date] = {
-      date, ...emptyStats(), hasSummary: Boolean(summary), reviewed: Boolean(summary?.reviewedAt),
+      date, ...emptyStats(), reviewed: Boolean(summary?.reviewedAt),
+      hasSummary: Boolean(summary?.reflection.trim() || summary?.nextDayFocus.trim() || summary?.mood || summary?.note?.trim()),
     };
   }
   for (const todo of data.todos) {
@@ -297,6 +298,7 @@ export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): strin
     '## 未完成与去向', list(unfinished.map(describeTodo)),
     '## 今日复盘', report.summary?.reflection.trim() || '未填写',
     '## 明日重点', report.summary?.nextDayFocus.trim() || '未填写',
+    ...(report.summary?.note?.trim() ? ['## 今日便签', report.summary.note] : []),
   ].join('\n\n');
 }
 
@@ -405,8 +407,12 @@ export function searchAll(data: AppData, query: string): SearchHit[] {
   }
   for (const summary of Object.values(data.summaries)) {
     const { date, mood } = summary;
-    match({ type: 'summary', id: date, date, bucket: null, title: date + ' 复盘' },
-      [summary.reflection, summary.nextDayFocus, mood ? MOOD_LABELS[mood] : ''], date);
+    const note = summary.note ?? '';
+    const lowerNote = note.toLowerCase();
+    const matchedDayNote = tokens.some(token => lowerNote.includes(token));
+    match({ type: 'summary', id: date, date, bucket: null, title: date + (matchedDayNote ? ' 便签' : ' 复盘'),
+      ...(matchedDayNote && { matchedDayNote }) },
+      [note, summary.reflection, summary.nextDayFocus, mood ? MOOD_LABELS[mood] : ''], date);
   }
   return ranked.sort((a, b) =>
     Number(b.hit.status === 'pending') - Number(a.hit.status === 'pending') ||

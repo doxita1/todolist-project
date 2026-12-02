@@ -57,7 +57,8 @@
 .mobile-layout .expand:is(:active, [aria-expanded='true']) { background: var(--tint); }
 .mobile-layout .todo:not([data-expanded='true']) .actions { display: none; }
 .mobile-layout .actions, .mobile-layout .sub-tools { opacity: 1; }
-.mobile-layout .actions { justify-content: flex-start; gap: 4px; }
+.mobile-layout .todo .actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mobile-layout .todo .actions button { min-width: 0; min-height: 36px; height: 36px; justify-content: center; }
 .mobile-layout .actions button, .mobile-layout .sub-tools button { min-width: 36px; min-height: 36px; background: var(--side); }
 .mobile-layout .actions [title='拖动排序'] { display: none; }
 .mobile-layout .details { margin: 7px 0 10px; }

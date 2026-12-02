@@ -609,6 +609,10 @@ export function upsertDailySummary(
     nextDayFocus: patch.nextDayFocus ?? previous?.nextDayFocus ?? '', updatedAt: stamp,
     ...(patch.markReviewed && { reviewedAt: stamp }),
   }
+  if (patch.note !== undefined) {
+    if (patch.note.trim()) summary.note = patch.note
+    else delete summary.note
+  }
   if (patch.mood === null) delete summary.mood
   else if (patch.mood !== undefined) summary.mood = patch.mood
   return { ...data, summaries: { ...data.summaries, [dateKey]: summary } }

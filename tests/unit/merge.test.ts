@@ -25,6 +25,16 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it.each([[undefined, 'B', 'B'], ['A', undefined, 'A'], ['A', 'B', 'B']] as const)(
+    'preserves the available or newer scratchpad in either merge direction', (olderNote, newerNote, expected) => {
+      const older = { ...createEmptyAppData(), summaries: { [date]: summary({ note: olderNote }) } }
+      const newer = { ...createEmptyAppData(), summaries: { [date]: summary({ note: newerNote, updatedAt: recent }) } }
+      for (const [local, incoming] of [[older, newer], [newer, older]]) {
+        const { data } = mergeAppData(local, incoming)
+        expect(data.summaries[date].note).toBe(expected)
+        expect(mergeAppData(data, incoming).data).toBe(data)
+      }
+    })
   it('takes the latest estimate, including a clear, independently of recorded focus time', () => {
     const older = { ...createEmptyAppData(), todos: [todo('id', { estimateMinutes: 15, focusSeconds: 30 })] }
     for (const patch of [{ estimateMinutes: 45 }, {}]) {

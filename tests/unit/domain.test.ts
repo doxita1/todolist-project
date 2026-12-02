@@ -646,6 +646,19 @@ describe('drop, restore and daily templates', () => {
 })
 
 describe('summaries and settings', () => {
+  it('saves a scratchpad independently of review state and other summary fields', () => {
+    const first = reduceCommand(createEmptyAppData(), { type: 'summary-upsert', date: day, note: '取件码 4816' }, new Map())
+    const indicator = (data: AppData) => getMonthCalendarIndicators(data, 2026, 12)[day]
+    expect(first.summaries[day]).not.toHaveProperty('reviewedAt')
+    expect(indicator(first)).toMatchObject({ hasSummary: true, reviewed: false })
+    const cleared = upsertDailySummary(first, day, { note: '  ', markReviewed: true }, now)
+    expect(cleared.summaries[day]).not.toHaveProperty('note')
+    expect(indicator(cleared)).toMatchObject({ hasSummary: false, reviewed: true })
+    const reviewed = upsertDailySummary(first, day, { reflection: '初稿', nextDayFocus: '修订', mood: 'calm', markReviewed: true }, now)
+    expect(reviewed.summaries[day].note).toBe('取件码 4816')
+    expect(upsertDailySummary(frozen(reviewed), day, { note: '换到三楼' }, later).summaries[day])
+      .toEqual({ ...reviewed.summaries[day], note: '换到三楼', updatedAt: later.toISOString() })
+  })
   it('sets, changes and explicitly clears the mood while preserving notes and review time', () => {
     const initial = upsertDailySummary(createEmptyAppData(), day, { mood: 'smooth', reflection: '完成初稿', markReviewed: true }, now)
     expect(initial.summaries[day]?.mood).toBe('smooth')

@@ -4,6 +4,13 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it.each([undefined, null, false, 123, '', '  \n', '  会议室 06\n参考资料  '])('round-trips v1 scratchpads (%j)', note => {
+    const date = '2026-12-03';
+    const data = validateAndNormalizeAppData({ version: 1, summaries: { [date]: { note } } });
+    if (typeof note === 'string' && note.trim()) expect(data.summaries[date].note).toBe(note);
+    else expect(data.summaries[date]).not.toHaveProperty('note');
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it('rounds in-range estimates, omits invalid values and round-trips older and newer todos together', () => {
     const values = [1, 29.5, 480, 0.9, 480.1, undefined, null, '45', -1, 0, Infinity, NaN];
     const data = validateAndNormalizeAppData({ version: 1, todos: values.map(estimateMinutes => ({ title: '读书', estimateMinutes })) });

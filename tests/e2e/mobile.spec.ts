@@ -44,6 +44,66 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 33 Android scratchpad and expanded actions fit at 390px in all themes', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const note = '取件码 4816 · 北门自提柜\nhttps://example.com/spec'
+  await id('quick-add-input').fill('取回会议资料')
+  await id('quick-add-submit').tap()
+  await id('day-note-toggle').tap()
+  await id('day-note-input').fill(note)
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await expect(id('day-note-card').getByRole('button', { name: 'example.com/spec' })).toBeVisible()
+  await id('day-note-close').tap()
+  await expect(id('day-note-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(id('day-note-toggle')).toHaveAttribute('data-has-note', 'true')
+  await page.reload()
+  await id('day-note-toggle').tap()
+  await expect(id('day-note-input')).toHaveValue(note)
+  await id('todo-expand-btn').tap()
+  const actions = id('todo-row').locator('.actions')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.metrics'), page.locator('.day-tools'), id('day-note-card'), actions]) {
+      await expectFitsPhone(region)
+    }
+    const boxes = await actions.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const { y, height } = button.getBoundingClientRect()
+      return { y, height }
+    }))
+    expect(boxes.every(box => box.height === 36)).toBe(true)
+    expect([...new Set(boxes.map(box => box.y))].map(y => boxes.filter(box => box.y === y).length)).toEqual([5, 4])
+  }
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter33-android-day-note-actions.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+})
+
+test('Iteration 33 retains the scratchpad after a failed save on collapse and retries the same date', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('day-note-toggle').tap()
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'dayclear:v1:data') {
+        Storage.prototype.setItem = original
+        throw new DOMException('Storage is full', 'QuotaExceededError')
+      }
+      original.call(this, key, value)
+    }
+  })
+  await id('day-note-input').fill('会议移到 306')
+  await id('day-note-close').tap()
+  await id('day-note-toggle').tap()
+  await expect(id('day-note-input')).toHaveValue('会议移到 306')
+  await id('day-note-card').getByRole('button', { name: '保存失败，重试' }).tap()
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await page.reload()
+  await id('day-note-toggle').tap()
+  await expect(id('day-note-input')).toHaveValue('会议移到 306')
+})
+
 test('Iteration 32 Android estimates, Focus and Upcoming fit at 390px in all themes', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)
@@ -1003,7 +1063,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(17)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(18)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

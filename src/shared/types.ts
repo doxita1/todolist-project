@@ -73,6 +73,7 @@ export type DailyMood = typeof DAILY_MOODS[number];
 
 export interface DailySummary {
   date: DateKey;
+  note?: string;
   reflection: string;
   nextDayFocus: string;
   mood?: DailyMood;
@@ -81,6 +82,7 @@ export interface DailySummary {
 }
 
 export interface DailySummaryPatch {
+  note?: string;
   reflection?: string;
   nextDayFocus?: string;
   mood?: DailyMood | null;
@@ -213,6 +215,7 @@ export interface MonthlySummaryReport extends SummaryReport {
 }
 
 export interface SearchHit {
+  matchedDayNote?: boolean;
   type: 'todo' | 'summary';
   id: string;
   date: DateKey | null;

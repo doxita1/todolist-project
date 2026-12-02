@@ -146,6 +146,7 @@ function normalizeSummaries(value: unknown): AppData['summaries'] {
       updatedAt: timestamp(row.updatedAt) ?? reviewedAt ?? EPOCH,
     };
     if (reviewedAt) summary.reviewedAt = reviewedAt;
+    if (typeof row.note === 'string' && row.note.trim()) summary.note = row.note;
     const mood = DAILY_MOODS.find(mood => mood === row.mood);
     if (mood) summary.mood = mood;
     summaries[date] = summary;

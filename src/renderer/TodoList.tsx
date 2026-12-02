@@ -48,7 +48,9 @@ export function TodoList({
   notify: (message: string) => void
 }) {
   const { change, theme, data: { summaries, settings: { completionSound } } } = useStore(),
-    [completed, setCompleted] = useState(true),
+    [completed, setCompleted] = useState(() => {
+      try { return localStorage.getItem('dayclear:showCompleted') !== 'false' } catch { return true }
+    }),
     [archive, setArchive] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number }>()
@@ -179,7 +181,7 @@ export function TodoList({
   }, [ids, active, focusedTodoId, isMobile, modalOpen, openFocus, selection, busy])
   useEffect(() => {
     if (!highlight) return
-    setCompleted(true)
+    if (items.some(todo => todo.id === highlight.id && todo.status === 'completed')) setCompleted(true)
     setArchive(
       items.some((todo) => todo.id === highlight.id && ['dropped', 'carried_over'].includes(todo.status)),
     )
@@ -259,7 +261,10 @@ export function TodoList({
           className="section-title"
           aria-expanded={completed}
           data-testid="completed-section-toggle"
-          onClick={() => setCompleted(!completed)}
+          onClick={() => {
+            setCompleted(!completed)
+            try { localStorage.setItem('dayclear:showCompleted', String(!completed)) } catch { /* Keep the in-session choice. */ }
+          }}
         >
           <CircleCheck size={14} className="success" />
           已完成 <small>{done.length}</small>

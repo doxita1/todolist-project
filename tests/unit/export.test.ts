@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../../src/shared/export'
+import { buildDailyMarkdownReport } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03'
+it.each([undefined, '', ' \n ', '取件码 4816\nhttps://example.com/spec'])(
+  'includes a daily and archive scratchpad section only for written notes (%j)', note => {
+    const data = validateAndNormalizeAppData({ summaries: { [today]: {} } })
+    data.summaries[today].note = note
+    for (const [heading, markdown] of [
+      ['## 今日便签', buildDailyMarkdownReport(data, today)], ['### 今日便签', buildFullArchiveMarkdown(data, today)],
+    ]) {
+      if (note?.trim()) expect(markdown).toContain(heading + '\n\n' + note)
+      else expect(markdown).not.toContain('今日便签')
+    }
+  })
 const header = '日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟'
 function workspace() {
   return validateAndNormalizeAppData({

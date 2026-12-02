@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, Clock, Sunrise } from 'lucide-react'
+import { BookOpen, CalendarDays, Clock, StickyNote, Sunrise } from 'lucide-react'
 import { formatEstimateDuration } from '../shared/reports'
 import { formatChineseDateLabel } from '../shared/date'
 import type { DayStats } from '../shared/types'
@@ -54,6 +54,9 @@ export function DayHeader({
   important,
   toggleImportant,
   summary,
+  toggleNote,
+  noteOpen,
+  hasNote,
   weekOpen,
   toggleWeek,
 }: {
@@ -64,6 +67,9 @@ export function DayHeader({
   important: boolean
   toggleImportant: () => void
   summary: () => void
+  toggleNote?: () => void
+  noteOpen: boolean
+  hasNote: boolean
   weekOpen: boolean
   toggleWeek?: () => void
 }) {
@@ -112,6 +118,10 @@ export function DayHeader({
           )}
         </div>
         <div className="day-tools">
+          {toggleNote && <button className="day-note-toggle" data-testid="day-note-toggle"
+            aria-expanded={noteOpen} aria-controls="day-note-card" data-has-note={hasNote || undefined} onClick={toggleNote}>
+            <StickyNote size={14} />便签
+          </button>}
           {toggleWeek && <button className="week-toggle" data-testid="week-strip-toggle"
             title="展开/收起本周 7 日排期" aria-expanded={weekOpen} aria-controls="week-strip" onClick={toggleWeek}>
             <CalendarDays size={14} />周览

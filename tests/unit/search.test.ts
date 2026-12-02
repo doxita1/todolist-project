@@ -5,6 +5,13 @@ import { validateAndNormalizeAppData } from '../../src/shared/validation'
 const today = '2026-12-03' // Thursday
 
 describe('global search', () => {
+  it('returns a scratchpad snippet around the matched code or URL', () => {
+    const note = '资料整理\n'.repeat(40) + '取件码 4816 https://example.com/spec'
+    const records = validateAndNormalizeAppData({ summaries: { [today]: { note } } })
+    for (const term of ['4816', 'example.com/spec']) {
+      expect(searchAll(records, term)).toMatchObject([{ id: today, type: 'summary', matchedDayNote: true, snippet: expect.stringContaining(term) }])
+    }
+  })
   const data = validateAndNormalizeAppData({
     todos: [
       { id: 'review', date: today, title: '接口评审', priority: 'high', tags: ['架构'],

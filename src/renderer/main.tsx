@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
 import { Store, useStore } from './store'
@@ -9,6 +9,7 @@ import { TitleBar } from './TitleBar'
 import { Sidebar } from './Sidebar'
 import type { View } from './Sidebar'
 import { DayHeader } from './DayHeader'
+import { DayNoteCard, useDayNoteWrites } from './DayNoteCard'
 import { WeekStrip } from './WeekStrip'
 import { useEventCallback } from './useEventCallback'
 import { densityOptions } from './density'
@@ -58,6 +59,7 @@ function Desktop() {
     [carried, setCarried] = useState(false),
     [priorityFirst, setPriorityFirst] = useState(false),
     [weekOpen, setWeekOpen] = useState(false),
+    [noteOpen, setNoteOpen] = useState(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
     [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
@@ -112,6 +114,7 @@ function Desktop() {
     return () => window.removeEventListener('resize', resize)
   }, [runtime])
   const [today, setToday] = useState(getTodayKey)
+  const { writes, saveNote } = useDayNoteWrites()
   useEffect(() => {
     let active = true
     let syncing = false
@@ -221,7 +224,8 @@ function Desktop() {
       setTag('')
     }
     setHighlight(hit.type === 'todo' ? { id: hit.id } : undefined)
-    void open(hit.type === 'summary' ? 'summary' : '', hit.date ?? date)
+    if (hit.matchedDayNote) setNoteOpen(true)
+    void open(hit.type === 'summary' && !hit.matchedDayNote ? 'summary' : '', hit.date ?? date)
   }
   async function showView(next: View) {
     if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
@@ -230,6 +234,7 @@ function Desktop() {
     setModal('')
   }
   function paletteActions(): CommandAction[] {
+    const todayNoteOpen = !compact && view === 'day' && date === today && noteOpen
     const afterClose = (run: CommandAction['run']) => () => {
       setModal('')
       return run()
@@ -243,6 +248,13 @@ function Desktop() {
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
       { id: 'upcoming', title: '查看近期日程', keywords: 'upcoming agenda 近期 日程 排期', icon: CalendarRange, run: () => showView('upcoming') },
+      { id: 'day-note', title: todayNoteOpen ? '收起今日便签' : '打开今日便签', keywords: 'note scratchpad 今日便签', icon: StickyNote,
+        run: async () => {
+          if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
+          select(getTodayKey())
+          setNoteOpen(!todayNoteOpen)
+          setModal('')
+        } },
       { id: 'trash', title: '打开回收站（最近删除）', keywords: 'trash recycle 回收站 最近删除', icon: Trash2, run: () => open('trash') },
       { id: 'tags', title: '管理标签', keywords: 'tags 标签管理 重命名 合并', icon: Tag, run: () => open('tags') },
       { id: 'miku-dark', title: '切换至 Miku 夜场主题', keywords: 'miku-dark 夜场 miku 深色 二次元 主题', icon: Palette, run: theme('miku-dark') },
@@ -287,6 +299,15 @@ function Desktop() {
         return
       }
       if (modal) return
+      if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
+        const digit = event.code.startsWith('Digit') ? event.code.slice(5) : event.key
+        if (['1', '2', '3', '4'].includes(digit)) {
+          event.preventDefault()
+          if (digit === '1') select(getTodayKey())
+          else void showView(digit === '2' ? 'upcoming' : digit === '3' ? 'inbox' : 'history')
+          return
+        }
+      }
       if (mod && !editing && !event.altKey) {
         const undo = letter === 'z' && !event.shiftKey
         const redo = (letter === 'z' && event.shiftKey) || (letter === 'y' && !event.shiftKey)
@@ -346,10 +367,15 @@ function Desktop() {
                   stats={stats}
                   {...{ priorityTotal, priorityDone, important, toggleImportant }}
                   summary={() => open('summary')}
+                  noteOpen={noteOpen && !compact}
+                  hasNote={Boolean((writes[date]?.note ?? data.summaries[date]?.note)?.trim())}
+                  toggleNote={compact ? undefined : () => setNoteOpen(open => !open)}
                   weekOpen={weekOpen && !compact}
                   toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
                 />
                 {weekOpen && !compact && <WeekStrip date={date} {...{ today, select, reschedule }} />}
+                {noteOpen && !compact && <DayNoteCard key={'note-' + date} {...{ date, today, notify, saveNote }}
+                  write={writes[date]} close={() => setNoteOpen(false)} />}
                 {!compact && <MorningIntentBanner date={date} today={today} notify={notify} />}
                 {date === today && dismissedDay !== today && (
                   <YesterdayBanner

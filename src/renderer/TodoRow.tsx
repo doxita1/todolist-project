@@ -2,7 +2,6 @@ import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from '
 import {
   Check,
   Copy,
-  ExternalLink,
   ArrowUpRight,
   Focus,
   ChevronDown,
@@ -20,7 +19,7 @@ import {
 } from 'lucide-react'
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
-import { extractSafeLinks } from '../shared/links'
+import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput } from '../shared/parser'
 import type { TodoItem } from '../shared/types'
 import { useStore } from './store'
@@ -106,29 +105,16 @@ function DetailNote({ todo, change, notify }: {
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const note = draft ?? todo.note ?? ''
-  const links = useMemo(() => extractSafeLinks(note), [note])
   async function save() {
     if (draft === null) return
     if (draft === (todo.note ?? '') || await change({ type: 'edit', id: todo.id, patch: { note: draft } })) {
       setDraft(current => current === draft ? null : current)
     }
   }
-  async function openLink(url: string) {
-    try {
-      const result = await getPlatformRuntime().openExternalUrl(url)
-      if (!result.ok) notify(result.error ?? '未能打开链接')
-    } catch {
-      notify('未能打开链接')
-    }
-  }
   return <>
     <textarea aria-label="备注" placeholder="写一点备注…" value={note}
       onChange={event => setDraft(event.target.value)} onBlur={save} />
-    {!!links.length && <div className="detail-chips note-links" data-testid="note-links-bar" role="group" aria-label="备注链接">
-      {links.map(link => <button key={link.url} title={link.url} data-testid="note-link-chip" onClick={() => openLink(link.url)}>
-        <ExternalLink size={13} aria-hidden="true" /><span>{link.label}</span>
-      </button>)}
-    </div>}
+    <NoteLinks {...{ note, notify }} />
   </>
 }
 

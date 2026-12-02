@@ -151,7 +151,7 @@ export default function CommandSearchModal({
               <span className="hit-meta">
                 {hit.status ? <span className="hit-status" data-status={hit.status}>
                   {hit.priority === 'high' && <span aria-label="重要">★ </span>}{STATUS_LABELS[hit.status]}
-                </span> : hit.type === 'summary' ? '每日复盘' : '待办'}
+                </span> : hit.matchedDayNote ? '当日便签' : hit.type === 'summary' ? '每日复盘' : '待办'}
                 {hit.date ? <time dateTime={hit.date}>{hit.date}</time> : '待定池'}
               </span>
             </button>

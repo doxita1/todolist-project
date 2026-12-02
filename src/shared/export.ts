@@ -61,6 +61,7 @@ export function buildFullArchiveMarkdown(data: AppData, todayKey: DateKey): stri
     if (items) blocks.push(formatTodoChecklist(items, true))
     if (summary?.reflection) blocks.push('### 今日复盘', summary.reflection)
     if (summary?.nextDayFocus) blocks.push('### 明日重点', summary.nextDayFocus)
+    if (summary?.note?.trim()) blocks.push('### 今日便签', summary.note)
   }
   return blocks.join('\n\n') + '\n'
 }

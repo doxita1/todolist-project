@@ -70,6 +70,75 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 33 scratchpad saves, survives restart and opens from highlighted search results', async ({ desktop }) => {
+  let page = desktop.page
+  const id = (name: string) => page.getByTestId(name)
+  const url = 'https://example.com/spec'
+  const note = '取件码 4816 · 北门自提柜\n会议资料 ' + url
+  await add(page, '核对发布清单 #工作')
+  await expect(id('day-note-card')).toHaveCount(0)
+  await id('day-note-toggle').click()
+  await id('day-note-input').fill(note)
+  const chip = id('day-note-card').getByRole('button', { name: 'example.com/spec' })
+  await expect(chip).toHaveAttribute('title', url)
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await Promise.all([
+    desktop.app.waitForEvent('console', message => message.text() === 'dayclear:open-external-url ' + url),
+    chip.click(),
+  ])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.metrics'), id('day-note-card')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter33-desktop-day-note-miku')
+  await id('day-note-close').click()
+  await expect(id('day-note-toggle')).toHaveAttribute('data-has-note', 'true')
+  page = await desktop.restart()
+  await expect(id('day-note-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(id('day-note-toggle')).toHaveAttribute('data-has-note', 'true')
+  await page.keyboard.press('Control+k')
+  await id('search-input').fill('4816')
+  await expect(id('search-hit').locator('mark')).toHaveText('4816')
+  await id('search-hit').click()
+  await expect(id('day-note-input')).toHaveValue(note)
+  await id('day-note-input').fill(note + '（已确认）')
+  await id('day-note-input').press('Alt+ArrowRight')
+  await expect(id('day-note-card').getByRole('heading')).toHaveText('当日便签')
+  await expect(id('day-note-input')).toHaveValue('')
+  await page.keyboard.press('Alt+1')
+  await expect(id('day-note-input')).toHaveValue(note + '（已确认）')
+  for (const title of ['收起今日便签', '打开今日便签']) {
+    await page.keyboard.press('Control+k')
+    await id('search-input').fill('> ' + title)
+    await id('command-action-hit').click()
+    await expect(id('day-note-toggle')).toHaveAttribute('aria-expanded', String(title.startsWith('打开')))
+  }
+})
+
+test('Iteration 33 desktop view shortcuts and completed-list preference survive navigation', async ({ desktop: { page, restart } }) => {
+  await add(page, '归还借阅卡')
+  await page.getByTestId('todo-checkbox').click()
+  const toggle = page.getByTestId('completed-section-toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(page.locator('.day-head h1')).toHaveText('明天')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  for (const [digit, view] of [['2', 'upcoming'], ['3', 'inbox'], ['4', 'history'], ['1', 'today']]) {
+    await page.keyboard.press('Alt+' + digit)
+    await expect(page.getByTestId('nav-' + view)).toHaveClass(/selected/)
+  }
+  await expect(page.locator('.day-head h1')).toHaveText('今天')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('todo-title')).toHaveCount(0)
+  await page.getByTestId('quick-add-input').press('Alt+2')
+  await expect(page.getByTestId('nav-today')).toHaveClass(/selected/)
+  await expect((await restart()).getByTestId('completed-section-toggle')).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('Iteration 32 shows remaining effort, edits estimates and seeds fresh Focus sessions', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const calendar = page.locator('aside .month')
@@ -831,7 +900,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(21)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(22)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)
