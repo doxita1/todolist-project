@@ -64,11 +64,12 @@ function useFocusTimers(activeTodo?: TodoItem) {
   useLayoutEffect(() => () => { if (activeId) void flush(activeId, Date.now()) }, [activeId, flush])
   useEffect(() => {
     if (!sessions.size) return
-    const pending = new Set(data.todos.filter(todo => todo.status === 'pending').map(todo => todo.id))
+    const pending = new Map(data.todos.filter(todo => todo.status === 'pending').map(todo => [todo.id, todo]))
     let delay = Infinity
     const now = Date.now()
     for (const [id, { timer }] of sessions) {
-      if (!pending.has(id)) {
+      const todo = pending.get(id)
+      if (!todo) {
         void flush(id, now)
         sessions.delete(id)
       } else if (timer.startedAt !== null && timer.preset !== 'stopwatch') {
@@ -77,6 +78,7 @@ function useFocusTimers(activeTodo?: TodoItem) {
           void edit(id, toggleTimer, now)
           if (data.settings.completionSound) chime(theme)
           void getPlatformRuntime().haptic?.('medium')
+          void getPlatformRuntime().notifyFocusComplete?.(todo.title)
         } else delay = Math.min(delay, remaining)
       }
     }

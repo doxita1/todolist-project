@@ -11,11 +11,13 @@ export default function SummaryHistoryView({
   today,
   select,
   review,
+  searchTag,
   notify,
 }: {
   today: string
   select: (date: string) => void
   review: (date: string) => void
+  searchTag: (tag: string) => void
   notify: Notify
 }) {
   const { data } = useStore()
@@ -61,7 +63,7 @@ export default function SummaryHistoryView({
       filter === '全部记录' ||
       (filter === '含未完成项'
         ? stats.total > stats.completed
-        : !!(note?.reflection.trim() || note?.nextDayFocus.trim()))),
+        : !!(note?.reflection.trim() || note?.nextDayFocus.trim() || note?.note?.trim()))),
   )
   const categories = [
     ['已完成', report.completedItems],
@@ -162,7 +164,7 @@ export default function SummaryHistoryView({
           />
         </div>
       </section>
-      <InsightsCard report={insights} select={select} />
+      <InsightsCard report={insights} select={select} searchTag={searchTag} />
       <section>
         <div className="section-head timeline-heading">
           <h2>历史每日复盘</h2>
@@ -212,6 +214,7 @@ export default function SummaryHistoryView({
               )}
             </div>
             {note?.reflection && <p>今日小结　{note.reflection}</p>}
+            {note?.note?.trim() && <p className="history-note" data-testid="history-day-note">便签：{note.note.trim()}</p>}
             {note?.nextDayFocus && <p>明日重点　{note.nextDayFocus}</p>}
             <div className="row-buttons">
               <button onClick={() => select(date)}>查看该日待办</button>

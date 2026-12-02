@@ -44,6 +44,61 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 34 Android template, tag search, scratchpad preview and backup stats fit all themes', async ({ page }) => {
+  const initial = insightsHistory(getTodayKey())
+  initial.todos = initial.todos.filter(todo => todo.tags.some(tag => ['生活', '阅读', '设计'].includes(tag)))
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), initial)
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理阅读手记'
+  const note = '留给明天：把今天的阅读摘录整理进书单。'
+  await id('quick-add-input').fill(title + ' #阅读 !')
+  await id('quick-add-submit').tap()
+  const row = id('todo-row').filter({ hasText: title })
+  await row.getByTestId('todo-expand-btn').tap()
+  await row.getByTestId('todo-save-template-btn').tap()
+  await expect(row.getByTestId('todo-save-template-btn')).toHaveText('已有同名模板')
+  await expect(row.getByTestId('todo-save-template-btn')).toBeDisabled()
+  await id('day-note-toggle').tap()
+  await id('day-note-input').fill(note)
+  await expect(id('day-note-card').getByRole('status')).toHaveText('已自动保存')
+  await id('mobile-nav-history').tap()
+  await page.getByRole('button', { name: '已写复盘' }).tap()
+  const excerpt = id('history-day-note')
+  const tag = id('insights-tag-btn').and(page.getByRole('button', { name: '搜索标签 #阅读' }))
+  await expect(excerpt).toHaveText('便签：' + note)
+  await tag.tap()
+  await expect(id('search-input')).toHaveValue('#阅读')
+  await expect(id('search-hit').filter({ hasText: title })).toBeVisible()
+  const close = page.getByRole('button', { name: '关闭弹窗' })
+  await close.tap()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expectFitsPhone(page.locator('html'))
+    await excerpt.evaluate(el => el.scrollIntoView({ block: 'end' }))
+    await expectFitsPhone(excerpt)
+    await expectFitsPhone(tag)
+    if (theme === 'miku') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      await id('insights-card').evaluate(el => el.scrollIntoView({ block: 'start' }))
+      await expectFitsPhone(excerpt)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter34-android-insights-history.png', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await page.getByRole('button', { name: '数据备份' }).tap()
+    const stats = id('settings-data-stats')
+    await stats.scrollIntoViewIfNeeded()
+    const completed = initial.todos.filter(todo => todo.status === 'completed').length
+    await expect(stats).toContainText('共 ' + (initial.todos.length + 1) + ' 条待办（已完成 ' + completed + '） · 1 篇复盘 · 1 个模板')
+    await expect(stats).toContainText(/\d+\.\d KB/)
+    await expect(id('settings-open-data-dir')).toHaveCount(0)
+    for (const region of [page.locator('html'), id('settings-modal'), stats]) await expectFitsPhone(region)
+    await close.tap()
+  }
+})
+
 test('Iteration 33 Android scratchpad and expanded actions fit at 390px in all themes', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)

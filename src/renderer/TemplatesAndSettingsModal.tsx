@@ -17,6 +17,7 @@ import { formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, TRASH_RE
 import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../shared/export'
+import { getWorkspaceStats } from '../shared/reports'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
@@ -302,6 +303,15 @@ function TrashPanel() {
   </section>
 }
 
+function WorkspaceStats() {
+  const { data } = useStore()
+  const stats = useMemo(() => getWorkspaceStats(data), [data])
+  return <div className="workspace-stats" data-testid="settings-data-stats">
+    <strong>本地数据概览</strong>
+    <span>共 {stats.totalTodos} 条待办（已完成 {stats.completedTodos}） · {stats.summaryCount} 篇复盘 · {stats.templateCount} 个模板 · {(stats.estimatedBytes / 1024).toFixed(1)} KB</span>
+  </div>
+}
+
 export default function TemplatesAndSettingsModal({ initialTab, close, notify }: { initialTab: string; close: () => void; notify: Notify }) {
   const { data, change } = useStore()
   const { settings } = data
@@ -313,6 +323,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
   const [recording, setRecording] = useState(false)
   const [showKeyHint, setShowKeyHint] = useState(false)
   const desktop = getPlatformRuntime().platform === 'desktop'
+  const { openDataDir } = getPlatformRuntime()
   const [info, setInfo] = useState<{ dataDir: string; shortcutRegistered: boolean }>()
   useEffect(() => {
     let mounted = true
@@ -525,7 +536,17 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
             <div className="data-path">
               <FolderOpen size={16} />
               <code>{info?.dataDir}</code>
+              {desktop && openDataDir && <button className="quiet-btn" data-testid="settings-open-data-dir"
+                onClick={async () => {
+                  try {
+                    const result = await openDataDir()
+                    if (!result.ok) notify(result.error || '无法打开数据目录')
+                  } catch {
+                    notify('无法打开数据目录')
+                  }
+                }}>打开目录</button>}
             </div>
+            <WorkspaceStats />
             <button className="primary" data-testid="settings-merge-json-btn"
               aria-describedby="merge-help" onClick={mergeBackup}>
               <GitMerge size={15} />智能合并导入（跨端同步）

@@ -62,6 +62,7 @@
 .mobile-layout .actions button, .mobile-layout .sub-tools button { min-width: 36px; min-height: 36px; background: var(--side); }
 .mobile-layout .actions [title='拖动排序'] { display: none; }
 .mobile-layout .details { margin: 7px 0 10px; }
+.mobile-layout .save-template, .mobile-layout .insights-tags li > button { min-height: 36px; }
 .mobile-layout .subtask-heading button { min-height: 36px; font-size: 12px; }
 .mobile-layout .detail-chips > :is(button, input), .mobile-layout .details .row-date-picker,
 .mobile-layout .density-options button { min-height: 34px; }

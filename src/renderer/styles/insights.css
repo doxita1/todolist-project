@@ -83,20 +83,26 @@
 .insights-tags ul {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
-  gap: 8px 10px;
+  gap: 2px 10px;
   padding: 0;
   margin: 0;
   list-style: none;
 }
-.insights-tags li {
+.insights-tags li, .insights-tags li > button {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
+}
+.insights-tags li > button {
   align-items: center;
   color: var(--soft);
   font-size: 12px;
+  padding: 4px 6px;
+  text-align: left;
 }
-.insights-tags li > :last-child { text-align: right; }
+.insights-tags button:is(:hover, :focus-visible) { background: var(--tint); color: var(--ink); }
+.insights-tags button:focus-visible { outline: 2px solid var(--blue); }
+.insights-tags button > :last-child { text-align: right; }
 .insights-tag-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .insights-tag-bar { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .insights-tag-bar i { display: block; height: 100%; background: var(--miku-deep, var(--green)); border-radius: inherit; }

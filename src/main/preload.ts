@@ -22,6 +22,8 @@ const api: TodoApi = {
   mergeSyncCode: (rawCode) => ipcRenderer.invoke(channels.mergeSyncCode, rawCode),
   generateSyncCode: () => ipcRenderer.invoke(channels.generateSyncCode),
   getDataInfo: () => ipcRenderer.invoke(channels.getDataInfo),
+  openDataDir: () => ipcRenderer.invoke(channels.openDataDir),
+  notifyFocusComplete: title => ipcRenderer.invoke(channels.notifyFocusComplete, title),
   onUpdate(listener) {
     const receive = (_event: Electron.IpcRendererEvent, snapshot: Snapshot) => listener(snapshot)
     ipcRenderer.on(channels.updated, receive)

@@ -7,6 +7,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
   screen,
   shell,
   Tray,
@@ -286,6 +287,20 @@ async function exportFile(
 }
 
 function handleUtilities() {
+  ipcMain.handle(channels.openDataDir, async event => {
+    trusted(event)
+    if (process.env.DAYCLEAR_E2E === '1') {
+      console.info(channels.openDataDir, dataDir)
+      return { ok: true }
+    }
+    const error = await shell.openPath(dataDir)
+    return error ? { ok: false, error } : { ok: true }
+  })
+  ipcMain.handle(channels.notifyFocusComplete, (event, title: string) => {
+    trusted(event)
+    if (process.env.DAYCLEAR_E2E === '1') console.info(channels.notifyFocusComplete, title)
+    else if (Notification.isSupported()) new Notification({ title: '本轮专注已完成', body: title }).show()
+  })
   ipcMain.handle(channels.openExternalUrl, async (event, url: string) => {
     trusted(event)
     if (!isSafeExternalUrl(url)) return { ok: false, error: '仅支持 HTTP 和 HTTPS 链接' }

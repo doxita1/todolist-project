@@ -3,7 +3,7 @@ import { buildMonthlySummaryReport, formatEstimateDuration, formatFocusDuration,
 import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
-  carryOverAllPending, carryOverTodoToDate, createId, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
+  carryOverAllPending, carryOverTodoToDate, createId, createTemplateFromTodo, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
@@ -56,6 +56,39 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('saving a task as a daily template', () => {
+  it('copies literal task fields and links the original without materializing a second task', () => {
+    const { item, data } = addDay()
+    const title = 'Release #42 ! ~15m'
+    const original = frozen(updateTodo(data, item.id, { title, tags: ['工作', '发布'], priority: 'high' }))
+    const next = createTemplateFromTodo(original, item.id, now)
+    const [template] = next.templates
+    expect(template).toMatchObject({ title, tags: ['工作', '发布'], priority: 'high', enabled: true, schedule: { kind: 'daily' } })
+    expect(template.tags).not.toBe(original.todos[0].tags)
+    expect(next.todos).toHaveLength(1)
+    expect(next.todos[0]).toMatchObject({ id: item.id, templateId: template.id })
+    expect(materializeTemplatesForDate(next, day)).toBe(next)
+    const renamed = updateDailyTemplate(next, template.id, { title: title.toUpperCase() })
+    const padded = { ...renamed, todos: [{ ...next.todos[0], title: ' ' + title + ' ' }] }
+    expect(createTemplateFromTodo(padded, item.id)).toBe(padded)
+    expect(createTemplateFromTodo(original, 'absent')).toBe(original)
+  })
+
+  it('undoes and redoes both the template and link in one history entry', async () => {
+    const { item, data } = addDay()
+    const history = new CommandHistory()
+    const save = async (next: AppData) => next
+    const command = { type: 'template-from-todo', id: item.id } as const
+    const saved = await history.commit(data, command, save)
+    expect(history.getState().undoLabel).toBe('存为每日模板')
+    expect(await history.commit(saved, command, save)).toBe(saved)
+    const undone = await history.commit(saved, { type: 'history-undo' }, save)
+    expect(undone).toEqual(data)
+    expect(history.getState().canUndo).toBe(false)
+    expect(await history.commit(undone, { type: 'history-redo' }, save)).toEqual(saved)
+  })
+})
 
 describe('effort estimates', () => {
   it('preserves literal estimate text in recurring template titles', () => {

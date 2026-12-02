@@ -4,7 +4,9 @@ import { formatFocusDuration } from '../shared/reports'
 import type { DateKey, InsightsReport } from '../shared/types'
 import './styles/insights.css'
 
-export function InsightsCard({ report, select }: { report: InsightsReport; select: (date: DateKey) => void }) {
+export function InsightsCard({ report, select, searchTag }: {
+  report: InsightsReport; select: (date: DateKey) => void; searchTag?: (tag: string) => void
+}) {
   const { anchorDate, heatmap, topTags } = report
   return (
     <section className="insights" data-testid="insights-card" aria-labelledby="insights-title">
@@ -54,9 +56,12 @@ export function InsightsCard({ report, select }: { report: InsightsReport; selec
             <ul>
               {topTags.map(({ tag, completed, total, ratio }) => (
                 <li key={tag}>
-                  <span className="insights-tag-name" title={'#' + tag}>#{tag}</span>
-                  <span className="insights-tag-bar" aria-hidden="true"><i style={{ width: (100 * ratio) + '%' }} /></span>
-                  <span>{completed}/{total}</span>
+                  <button type="button" data-testid="insights-tag-btn" aria-label={'搜索标签 #' + tag}
+                    disabled={!searchTag} onClick={() => searchTag?.(tag)}>
+                    <span className="insights-tag-name" title={'#' + tag}>#{tag}</span>
+                    <span className="insights-tag-bar" aria-hidden="true"><i style={{ width: (100 * ratio) + '%' }} /></span>
+                    <span>{completed}/{total}</span>
+                  </button>
                 </li>
               ))}
             </ul>

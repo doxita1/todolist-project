@@ -359,7 +359,8 @@ function Desktop() {
               <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd }}
                 goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
-              <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }} /></Suspense>
+              <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }}
+                searchTag={tag => open('search', date, '#' + tag)} /></Suspense>
             ) : (
               <>
                 <DayHeader

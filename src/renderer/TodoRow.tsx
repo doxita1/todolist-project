@@ -10,6 +10,7 @@ import {
   Timer,
   Star,
   Pencil,
+  Repeat,
   Trash2,
   ArrowUp,
   ArrowDown,
@@ -18,6 +19,7 @@ import {
   GripVertical,
 } from 'lucide-react'
 import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
+import { hasTemplateTitle } from '../shared/domain'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
 import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput } from '../shared/parser'
@@ -96,6 +98,17 @@ function DetailReschedule({ todo, today, reschedule }: { todo: TodoItem; today: 
         onChange={event => { if (event.target.value) move(event.target.value) }} />
     </label>
   </div>
+}
+
+function SaveTemplateButton({ todo, notify }: { todo: TodoItem; notify: (message: string) => void }) {
+  const { data, change } = useStore()
+  const exists = hasTemplateTitle(data, todo.title)
+  return <button className="quiet-btn save-template" data-testid="todo-save-template-btn"
+    disabled={exists} aria-disabled={exists} onClick={async () => {
+      if (await change({ type: 'template-from-todo', id: todo.id })) notify('已存为每日模板，可在设置中调整周期')
+    }}>
+    {exists ? '已有同名模板' : <><Repeat size={13} />存为模板</>}
+  </button>
 }
 
 function DetailNote({ todo, change, notify }: {
@@ -537,6 +550,7 @@ export const TodoRow = memo(function TodoRow({
             />
           </form>
           <DetailNote {...{ todo, change, notify }} />
+          <SaveTemplateButton todo={todo} notify={notify} />
         </div>
       )}
     </article>

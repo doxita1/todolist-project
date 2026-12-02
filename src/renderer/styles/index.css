@@ -727,6 +727,7 @@
 .history-day .row-buttons {
   justify-content: flex-end;
 }
+.history-note { color: var(--soft); }
 .search-modal,
 .settings-modal {
   width: min(600px, calc(100vw - 32px));
@@ -967,6 +968,8 @@ mark {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 16%, transparent);
 }
 .details { grid-template-columns: minmax(0, 1fr); }
+.save-template { justify-self: start; color: var(--soft); }
+.save-template:disabled { cursor: default; }
 .detail-tags { display: grid; gap: 6px; min-width: 0; }
 .detail-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .detail-tag, .detail-chips > button, .detail-chips > input, .details .row-date-picker {
@@ -1055,8 +1058,23 @@ mark {
   overflow-wrap: anywhere;
   border-radius: 6px;
   padding: 12px;
-  margin: 14px 0 22px;
+  margin: 14px 0 8px;
 }
+.data-path code { flex: 1; min-width: 0; }
+.data-path :is(svg, button) { flex: none; }
+.workspace-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin-bottom: 18px;
+  padding: 6px 0;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-stats strong { color: var(--ink); font-weight: 600; }
 
 .theme-switcher {
   display: grid;

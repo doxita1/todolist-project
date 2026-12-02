@@ -70,6 +70,62 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 34 saves and undoes a linked template, opens its data folder and searches history tags', async ({ desktop: { page, app, dir } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey()
+  const yesterday = addDays(today, -1)
+  const title = '整理会议纪要'
+  const note = '周五前确认 #工作 交接安排'
+  await change(page, { type: 'settings', patch: { theme: 'miku-dark' } })
+  await change(page, { type: 'summary-upsert', date: yesterday, note })
+  await change(page, { type: 'add', text: '联系供应商 #工作', date: null, important: false })
+  const old = await change(page, { type: 'add', text: '确认合同 #工作', date: yesterday, important: false })
+  await change(page, { type: 'complete', id: old.data.todos.find(todo => todo.date === yesterday)!.id })
+  await add(page, title + ' #工作 !')
+  await id('todo-expand-btn').click()
+  const save = id('todo-save-template-btn')
+  await expect(save).toHaveText('存为模板')
+  await save.click()
+  await expect(page.getByText('已存为每日模板，可在设置中调整周期')).toBeVisible()
+  await expect(save).toHaveText('已有同名模板')
+  await expect(save).toBeDisabled()
+  await expect(save).toHaveAttribute('aria-disabled', 'true')
+  await id('btn-settings-open').click()
+  const row = page.locator('.template-row').filter({ hasText: title })
+  await expect(row.locator('.tag')).toHaveText('#工作')
+  await expect(row.getByTitle('重要模板')).toHaveAttribute('aria-pressed', 'true')
+  await expect(row.locator('.schedule-badge')).toHaveText('每天')
+  await page.getByRole('button', { name: '数据备份' }).click()
+  const { data } = await snapshot(page)
+  const kb = (Buffer.byteLength(JSON.stringify(data)) / 1024).toFixed(1)
+  await expect(id('settings-data-stats')).toContainText('共 3 条待办（已完成 1） · 1 篇复盘 · 1 个模板 · ' + kb + ' KB')
+  await Promise.all([
+    app.waitForEvent('console', message => message.text() === 'dayclear:open-data-dir ' + dir),
+    id('settings-open-data-dir').click(),
+  ])
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('settings-modal'), id('settings-data-stats')])
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await shot(page, 'iter34-desktop-backup-stats-miku-dark')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+z')
+  await expect(save).toBeEnabled()
+  const undone = (await snapshot(page)).data
+  expect(undone.templates).toHaveLength(0)
+  expect(undone.todos.find(todo => todo.title === title)?.templateId).toBeUndefined()
+  await id('nav-history').click()
+  await page.getByRole('button', { name: '已写复盘' }).click()
+  await expect(id('history-day')).toHaveCount(1)
+  await expect(id('history-day-note')).toHaveText('便签：' + note)
+  await id('insights-tag-btn').click()
+  await expect(id('search-input')).toHaveValue('#工作')
+  for (const match of [title, '确认合同', '联系供应商', note])
+    await expect(id('search-hit').filter({ hasText: match })).toBeVisible()
+})
+
 test('Iteration 33 scratchpad saves, survives restart and opens from highlighted search results', async ({ desktop }) => {
   let page = desktop.page
   const id = (name: string) => page.getByTestId(name)
@@ -1444,7 +1500,11 @@ test('focus seconds survive restart and appear in daily, digest and insight repo
   await expect(id('digest-focus-pill')).toHaveText('专注 45秒')
 })
 
-test('focus spotlight keeps checklist and clock across Escape and continues to the next task', async ({ desktop: { page } }) => {
+test('focus spotlight keeps checklist and clock across Escape and continues to the next task', async ({ desktop: { page, app } }) => {
+  const notifications: string[] = []
+  app.on('console', message => {
+    if (message.text().startsWith('dayclear:focus-complete ')) notifications.push(message.text())
+  })
   const title = '整理春日田野录音'
   const second = '剪出第一段试听'
   await add(page, title + ' #声音 !')
@@ -1496,6 +1556,7 @@ test('focus spotlight keeps checklist and clock across Escape and continues to t
   await page.keyboard.press('f')
   await expect(display).toHaveText('00:00')
   await expect(modal.getByRole('status')).toHaveText('本轮专注已完成')
+  await expect.poll(() => notifications).toEqual(['dayclear:focus-complete ' + title])
   await expect.poll(async () => (await snapshot(page)).data.todos.find(todo => todo.id === id)?.focusSeconds).toBe(900)
   await modal.getByTestId('focus-timer-reset').click()
   await expect(display).toHaveText('15:00')
@@ -1510,6 +1571,7 @@ test('focus spotlight keeps checklist and clock across Escape and continues to t
   await modal.getByRole('button', { name: '返回清单' }).click()
   await expect(rows(page, title).getByTestId('todo-checkbox')).toBeChecked()
   await expect(rows(page, title).getByTestId('todo-focus-btn')).toHaveCount(0)
+  expect(notifications).toEqual(['dayclear:focus-complete ' + title])
 })
 
 test('Miku History shows the 28-day insights and opens the selected day', async ({ desktop: { page, dir } }) => {

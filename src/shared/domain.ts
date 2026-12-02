@@ -552,6 +552,26 @@ export function formatTemplateSchedule(schedule: TemplateSchedule): string {
 type TemplateInput = { title: string; tags?: string[]; priority?: TodoPriority; schedule?: TemplateSchedule }
 type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
 
+export function hasTemplateTitle(data: AppData, title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return data.templates.some(template => template.title.trim().toLowerCase() === key)
+}
+
+export function createTemplateFromTodo(data: AppData, todoId: string, now = new Date()): AppData {
+  const todo = data.todos.find(item => item.id === todoId)
+  if (!todo || hasTemplateTitle(data, todo.title)) return data
+  const template: DailyTemplate = {
+    id: createId('template'), title: todo.title, tags: [...todo.tags], priority: todo.priority,
+    schedule: { kind: 'daily' }, enabled: true, createdAt: now.toISOString(),
+  }
+  return {
+    ...data,
+    templates: [...data.templates, template],
+    todos: data.todos.map(item => item.id === todoId
+      ? { ...item, templateId: template.id, updatedAt: template.createdAt } : item),
+  }
+}
+
 export function addDailyTemplate(data: AppData, input: TemplateInput, now = new Date()): AppData {
   const template: DailyTemplate = {
     id: createId('template'), title: requireTitle(input.title), tags: cleanTags(input.tags ?? []),

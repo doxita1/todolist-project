@@ -30,6 +30,7 @@ export type Command =
   | { type: 'drop'; id: string; reason?: string }
   | ({ type: 'summary-upsert'; date: DateKey } & DailySummaryPatch)
   | { type: 'template-add'; rawTitle: string; priority?: TodoPriority; schedule?: DailyTemplate['schedule'] }
+  | { type: 'template-from-todo'; id: string }
   | {
       type: 'template-update'
       id: string
@@ -74,6 +75,8 @@ export interface TodoApi {
   mergeSyncCode(rawCode: string): Promise<MergeImportResult>
   generateSyncCode(): Promise<GenerateSyncCodeResult>
   getDataInfo(): Promise<{ dataDir: string; shortcutRegistered: boolean }>
+  openDataDir?(): Promise<{ ok: boolean; error?: string }>
+  notifyFocusComplete?(title: string): Promise<void>
   onUpdate(listener: (snapshot: Snapshot) => void): () => void
 }
 export const channels = {
@@ -92,5 +95,7 @@ export const channels = {
   mergeSyncCode: 'dayclear:merge-sync-code',
   generateSyncCode: 'dayclear:generate-sync-code',
   getDataInfo: 'dayclear:data-info',
+  openDataDir: 'dayclear:open-data-dir',
+  notifyFocusComplete: 'dayclear:focus-complete',
   updated: 'dayclear:data-updated',
 } as const

@@ -7,6 +7,17 @@ import type {
 
 export { parseSearchDateJump } from './parser';
 
+export function getWorkspaceStats(data: AppData) {
+  return {
+    totalTodos: data.todos.length,
+    completedTodos: data.todos.filter(todo => todo.status === 'completed').length,
+    summaryCount: Object.keys(data.summaries).length,
+    templateCount: data.templates.length,
+    trashCount: data.trash?.length ?? 0,
+    estimatedBytes: new TextEncoder().encode(JSON.stringify(data)).length,
+  };
+}
+
 export const STATUS_LABELS: Record<TodoStatus, string> = {
   pending: '待完成', completed: '已完成', carried_over: '已顺延', dropped: '已放弃',
 };

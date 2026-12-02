@@ -14,6 +14,7 @@ const commandLabels = {
   'sub-promote': '子任务变更', 'subtask-reorder': '子任务变更', 'subtask-clear-completed': '子任务变更',
   'tag-rename': '重命名标签', 'tag-delete': '移除标签', 'batch-tag': '批量打标签',
   'template-add': '模板变更', 'template-update': '模板变更', 'template-delete': '模板变更', 'materialize-templates': '模板变更',
+  'template-from-todo': '存为每日模板',
   'trash-restore': '恢复回收站', 'trash-delete': '彻底删除待办', 'trash-empty': '清空回收站', 'summary-upsert': '更新每日复盘',
   settings: null, 'compact-pin': null, 'materialize-today': null, 'log-focus': null,
   undo: null, 'undo-batch': null, 'history-undo': null, 'history-redo': null,
@@ -237,6 +238,8 @@ function applyEdit(data: AppData, command: Command): AppData {
       return domain.dropTodo(data, command.id, command.reason)
     case 'summary-upsert':
       return domain.upsertDailySummary(data, command.date, command)
+    case 'template-from-todo':
+      return domain.createTemplateFromTodo(data, command.id)
     case 'template-add': {
       const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true, ignoreEstimateParse: true })
       return todayTemplates(

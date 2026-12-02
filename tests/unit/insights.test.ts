@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, mondayOffset } from '../../src/shared/date'
 import { buildTemplateHabitReport } from '../../src/shared/insights'
-import { getUpcomingAgenda, getYearMonthActivity } from '../../src/shared/reports'
-import { addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
+import { getUpcomingAgenda, getWorkspaceStats, getYearMonthActivity } from '../../src/shared/reports'
+import { addDailyTemplate, addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
 import type { AppData, DailyTemplate, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
 
@@ -10,6 +10,25 @@ function task(data: AppData, date: string | null, status: TodoStatus, ...tags: s
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+it('counts workspace records and measures their serialized UTF-8 size', () => {
+  let data = createEmptyAppData()
+  delete data.trash
+  expect(getWorkspaceStats(data)).toEqual({
+    totalTodos: 0, completedTodos: 0, summaryCount: 0, templateCount: 0, trashCount: 0,
+    estimatedBytes: Buffer.byteLength(JSON.stringify(data)),
+  })
+  task(data, null, 'pending', '工作')
+  task(data, '2026-12-03', 'completed')
+  task(data, '2026-12-03', 'dropped')
+  data = upsertDailySummary(data, '2026-12-03', { note: '会议纪要 📒' })
+  data = addDailyTemplate(data, { title: '写日记' })
+  data.trash = [{ item: addTodo(data, { bucket: 'inbox', rawTitle: '草稿' }).item, deletedAt: new Date().toISOString() }]
+  expect(getWorkspaceStats(data)).toEqual({
+    totalTodos: 3, completedTodos: 1, summaryCount: 1, templateCount: 1, trashCount: 1,
+    estimatedBytes: Buffer.byteLength(JSON.stringify(data)),
+  })
+})
 
 it('groups only pending scheduled tasks after today, counting the seventh day inclusively', () => {
   const data = createEmptyAppData()
