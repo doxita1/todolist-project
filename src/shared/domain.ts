@@ -341,6 +341,30 @@ export function addSubtask(data: AppData, todoId: string, title: string, now = n
   })
 }
 
+export function reorderSubtasks(data: AppData, todoId: string, orderedSubtaskIds: string[], now = new Date().toISOString()): AppData {
+  return changeTodo(data, todoId, todo => {
+    const remaining = new Map(todo.subtasks.map(task => [task.id, task]))
+    const subtasks: SubTask[] = []
+    for (const id of orderedSubtaskIds) {
+      const task = remaining.get(id)
+      if (task) {
+        subtasks.push(task)
+        remaining.delete(id)
+      }
+    }
+    for (const task of remaining.values()) subtasks.push(task)
+    if (subtasks.every((task, index) => task === todo.subtasks[index])) return todo
+    return { ...todo, subtasks, updatedAt: now }
+  })
+}
+
+export function clearCompletedSubtasks(data: AppData, todoId: string, now = new Date().toISOString()): AppData {
+  return changeTodo(data, todoId, todo => {
+    const subtasks = todo.subtasks.filter(task => !task.completed)
+    return subtasks.length === todo.subtasks.length ? todo : { ...todo, subtasks, updatedAt: now }
+  })
+}
+
 function changeSubtask(
   data: AppData, todoId: string, subtaskId: string, now: Date, change: (subtask: SubTask) => SubTask,
 ): AppData {

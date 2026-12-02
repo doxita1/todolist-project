@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen } from 'lucide-react'
+import { ArrowRight, BookOpen, Sparkles } from 'lucide-react'
 import type { DayStats } from '../shared/types'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
@@ -36,13 +36,28 @@ function Illustration({ miku, cleared = false }: { miku: boolean; cleared?: bool
   )
 }
 
-export function EmptyState({ day, isToday, goToInbox }: { day: boolean; isToday: boolean; goToInbox?: () => void }) {
-  const { data, theme } = useStore()
+export function EmptyState({ day, isToday, today, goToInbox, notify }: {
+  day: boolean; isToday: boolean; today: string; goToInbox?: () => void; notify?: (message: string) => void
+}) {
+  const { data, theme, change, saving } = useStore()
+  const isFreshWorkspace = day && isToday && data.todos.length === 0 && Object.keys(data.summaries).length === 0 &&
+    data.templates.length === 0 && !data.trash?.length
+  async function loadSamples() {
+    const target = { bucket: 'day' as const, date: today }
+    if (await change({ type: 'batch-add', items: [
+      { ...target, title: '写下今天最想完成的一件事', tags: ['入门'], priority: 'high' },
+      { ...target, title: '花五分钟整理桌面', tags: ['入门'], priority: 'normal' },
+      { ...target, title: '睡前记下一件今天做得好的事', tags: ['日清'], priority: 'normal' },
+    ] })) notify?.('已载入 3 条体验示例，勾选试试吧')
+  }
   const pending = day ? data.todos.filter(todo => todo.bucket === 'inbox' && todo.status === 'pending').length : 0
   return <div className="editorial-card blank-card" data-testid="empty-state-card">
     <Illustration miku={isMikuTheme(theme)} />
     <div>
       <p>{day ? (isToday ? '今天' : '这天') + '还是空白的一页，从一件小事开始。' : '待定池清清爽爽，随时收下灵光一闪的想法。'}</p>
+      {isFreshWorkspace && <button className="inbox-link" data-testid="load-sample-tasks-btn" disabled={saving} onClick={loadSamples}>
+        <Sparkles size={13} />载入 3 条新手体验示例
+      </button>}
       {pending > 0 && goToInbox && <button className="inbox-link" data-testid="empty-goto-inbox-btn" onClick={goToInbox}>
         去待定池挑一项 ({pending}) <ArrowRight size={13} />
       </button>}

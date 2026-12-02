@@ -19,6 +19,8 @@ export type Command =
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }
   | { type: 'sub-add'; id: string; title: string }
+  | { type: 'subtask-reorder'; id: string; orderedIds: string[] }
+  | { type: 'subtask-clear-completed'; id: string }
   | { type: 'sub-toggle' | 'sub-delete' | 'sub-promote'; id: string; subId: string }
   | { type: 'move' | 'carry'; id: string; date: string }
   | { type: 'sub-edit'; id: string; subId: string; title: string }

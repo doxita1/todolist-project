@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, mondayOffset } from '../../src/shared/date'
 import { buildTemplateHabitReport } from '../../src/shared/insights'
+import { getYearMonthActivity } from '../../src/shared/reports'
 import { addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
 import type { AppData, DailyTemplate, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
@@ -9,6 +10,22 @@ function task(data: AppData, date: string | null, status: TodoStatus, ...tags: s
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+it('reports all twelve months, including summary-only months and excluding other years and Inbox', () => {
+  let data = createEmptyAppData()
+  task(data, '2024-01-01', 'completed')
+  task(data, '2024-01-31', 'pending')
+  task(data, '2024-12-31', 'dropped')
+  task(data, '2025-01-01', 'pending')
+  task(data, null, 'pending')
+  data = upsertDailySummary(data, '2024-02-29', { reflection: '先写草稿' })
+  data = upsertDailySummary(data, '2023-12-31', { markReviewed: true })
+  const activity = getYearMonthActivity(data, 2024)
+  expect(Object.keys(activity)).toHaveLength(12)
+  for (let m = 1; m <= 12; m++) {
+    expect(activity[m]).toEqual({ total: m === 1 ? 2 : m === 12 ? 1 : 0, reviewed: m === 2 })
+  }
+})
 
 describe('template habit history', () => {
   const template: DailyTemplate = {

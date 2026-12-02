@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useMemo, useState, type Ref } from 'react'
+import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import {
   Check,
   Copy,
@@ -29,6 +29,8 @@ import type { Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
 import { useRowSwipe } from './useRowSwipe'
+
+const subtaskDragType = 'application/dayclear-subtask'
 
 function DetailTagsEditor({ todo }: { todo: TodoItem }) {
   const { data, change } = useStore()
@@ -169,6 +171,22 @@ export const TodoRow = memo(function TodoRow({
     active = todo.status === 'pending',
     inbox = todo.bucket === 'inbox',
     important = todo.priority === 'high'
+  const completedSubs = todo.subtasks.filter(task => task.completed).length
+  const canReorderSubs = !editingSub && todo.subtasks.length >= 2
+  const draggedSub = useRef<string | null>(null)
+  function moveSubtask(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= todo.subtasks.length || from === to) return
+    const orderedIds = todo.subtasks.map(task => task.id)
+    const [moved] = orderedIds.splice(from, 1)
+    orderedIds.splice(to, 0, moved)
+    void change({ type: 'subtask-reorder', id, orderedIds })
+  }
+  async function clearCompleted() {
+    if (await change({ type: 'subtask-clear-completed', id })) {
+      if (todo.subtasks.some(task => task.id === editingSub && task.completed)) setEditingSub('')
+      notify('已清理已完成子任务')
+    }
+  }
   function edit() {
     setTitle(todo.title)
     setEditing(true)
@@ -303,7 +321,7 @@ export const TodoRow = memo(function TodoRow({
             {!!todo.subtasks.length && (
               <span className="subbadge">
                 <ListChecks size={12} />
-                {todo.subtasks.filter((item) => item.completed).length}/{todo.subtasks.length}
+                {completedSubs}/{todo.subtasks.length}
               </span>
             )}
             {!!todo.focusSeconds && <span className="subbadge" data-testid="todo-focus-pill" aria-label={'专注 ' + formatFocusDuration(todo.focusSeconds)}>
@@ -401,9 +419,36 @@ export const TodoRow = memo(function TodoRow({
         <div className="details">
           <DetailTagsEditor todo={todo} />
           {active && <DetailReschedule {...{ todo, today, reschedule }} />}
-          <div className="eyebrow">子任务</div>
-          {todo.subtasks.map((task) => (
-            <div className="sub-line" key={task.id}>
+          <div className="subtask-heading">
+            <div className="eyebrow">子任务 {todo.subtasks.length > 0 && `${completedSubs}/${todo.subtasks.length}`}</div>
+            {completedSubs > 0 && todo.subtasks.length >= 2 && (
+              <button data-testid="subtask-clear-done-btn" onClick={clearCompleted}>清理已完成</button>
+            )}
+          </div>
+          {todo.subtasks.map((task, index) => (
+            <div className="sub-line" key={task.id} draggable={canReorderSubs && !isMobile}
+              onDragStart={event => {
+                event.stopPropagation()
+                if (!canReorderSubs || isMobile) { event.preventDefault(); return }
+                draggedSub.current = task.id
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData(subtaskDragType, task.id)
+              }}
+              onDragEnd={() => { draggedSub.current = null }}
+              onDragOver={event => {
+                if (!event.dataTransfer.types.includes(subtaskDragType)) return
+                event.stopPropagation()
+                if (canReorderSubs && draggedSub.current !== null) event.preventDefault()
+              }}
+              onDrop={event => {
+                if (!event.dataTransfer.types.includes(subtaskDragType)) return
+                event.stopPropagation()
+                event.preventDefault()
+                const from = event.dataTransfer.getData(subtaskDragType)
+                if (canReorderSubs && from === draggedSub.current) {
+                  moveSubtask(todo.subtasks.findIndex(sub => sub.id === from), index)
+                }
+              }}>
               {editingSub === task.id ? (
                 <form
                   onSubmit={async (event) => {
@@ -441,6 +486,12 @@ export const TodoRow = memo(function TodoRow({
                     {task.title}
                   </label>
                   <div className="sub-tools">
+                    {canReorderSubs && <>
+                      <button aria-label="上移子任务" title="上移子任务" data-testid="subtask-move-up"
+                        disabled={index === 0} onClick={() => moveSubtask(index, index - 1)}><ArrowUp size={13} /></button>
+                      <button aria-label="下移子任务" title="下移子任务" data-testid="subtask-move-down"
+                        disabled={index === todo.subtasks.length - 1} onClick={() => moveSubtask(index, index + 1)}><ArrowDown size={13} /></button>
+                    </>}
                     <button
                       title="编辑子任务"
                       onClick={() => {

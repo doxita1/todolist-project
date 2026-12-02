@@ -148,7 +148,7 @@ export function TodoList({
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
       if ((key === 'enter' || key === ' ') && event.target instanceof Element &&
-        event.target.closest('.detail-chips button, .editorial-card button, .actions button, .sub-tools button')) return
+        event.target.closest('.detail-chips button, .editorial-card button, .actions button, .sub-tools button, .subtask-heading button, .calendar button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return
@@ -242,7 +242,7 @@ export function TodoList({
           <span>当前筛选无匹配 · <button onClick={clearFilters}>清除筛选</button></span>
         </div>
       ) : !items.length ? (
-        <EmptyState day={date !== null} isToday={date === today} goToInbox={daily?.goToInbox} />
+        <EmptyState day={date !== null} isToday={date === today} today={today} goToInbox={daily?.goToInbox} notify={notify} />
       ) : daily && date && !tag && !important && !carried && daily.stats.total > 0 && daily.stats.pending === 0 ? (
         <AllCleared stats={daily.stats} isToday={date === today} reviewed={!!summaries[date]?.reviewedAt}
           review={daily.review} />

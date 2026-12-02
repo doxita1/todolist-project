@@ -7,7 +7,7 @@ import {
   getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
-  updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask,
+  updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask, reorderSubtasks, clearCompletedSubtasks,
   carryOverRecentOverdueToDate, getRecentOverduePending, restoreFromTrash, emptyTrash, permanentlyDeleteFromTrash, pruneExpiredTrash,
 } from '../../src/shared/domain'
 import type { AppData, BatchAddItem, TemplateSchedule } from '../../src/shared/types'
@@ -56,6 +56,34 @@ function frozen<T extends object>(object: T): T {
 function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
+
+describe('subtask list changes', () => {
+  const { data, item } = addDay()
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(id => ({ id, title: id, completed: id === 'b' || id === 'd' }))
+  const original = frozen({ ...data, todos: [{ ...item, subtasks: [a, b, c, d] }] })
+  const stamp = later.toISOString()
+
+  it('reorders whole subtask records and preserves identity on repeat', () => {
+    const order = ['c', 'a', 'd', 'b']
+    const result = reorderSubtasks(original, item.id, order, stamp)
+    expect(result.todos[0]).toEqual({ ...original.todos[0], subtasks: [c, a, d, b], updatedAt: stamp })
+    expect(reorderSubtasks(result, item.id, order)).toBe(result)
+  })
+
+  it('ignores duplicate and unknown IDs and appends omitted steps in order', () => {
+    const result = reorderSubtasks(original, item.id, ['?', 'c', 'c'])
+    expect(result.todos[0].subtasks).toEqual([c, a, b, d])
+    expect(reorderSubtasks(original, item.id, ['?'])).toBe(original)
+    expect(reorderSubtasks(original, 'missing', ['d'])).toBe(original)
+  })
+
+  it('removes only completed steps, touching the parent only on a change', () => {
+    const result = clearCompletedSubtasks(original, item.id, stamp)
+    expect(result.todos[0]).toEqual({ ...original.todos[0], subtasks: [a, c], updatedAt: stamp })
+    expect(clearCompletedSubtasks(result, item.id)).toBe(result)
+    expect(clearCompletedSubtasks(original, 'missing')).toBe(original)
+  })
+})
 
 describe('duplicate and promote', () => {
   it.each([day, null])('duplicates a completed checklist at the next order in %s', date => {

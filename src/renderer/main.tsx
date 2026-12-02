@@ -379,7 +379,7 @@ function Desktop() {
       {deletion && <Toast deletion={deletion} clear={clear} />}
       {destination && <DateToast destination={destination} jump={jump} clear={clearDestination} />}
       <Suspense fallback={null}>
-        {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
+        {modal === 'calendar' && <MobileCalendarSheet date={date} selected={view === 'day'} close={() => open('')}
           select={value => { select(value); void open('') }} />}
         {modal === 'summary' && (
           <DailySummaryModal

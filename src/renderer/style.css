@@ -270,9 +270,34 @@ nav .selected small {
   align-items: center;
   margin: 16px 0 8px;
 }
-.month strong {
-  flex: 1;
+.month .month-toggle {
+  width: auto;
+  margin-right: auto;
+  padding-inline: 4px;
+  color: var(--ink);
   font-size: 12px;
+  font-weight: 650;
+}
+.month-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.month .jump-today { color: var(--blue); font-size: 12px; }
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.month-grid button {
+  position: relative;
+  min-height: 31px;
+  font-size: 12px;
+}
+.month-grid button[aria-current='date'] { box-shadow: inset 0 0 0 1px var(--line); }
+.month-dot {
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--blue);
 }
 .month button {
   height: 23px;

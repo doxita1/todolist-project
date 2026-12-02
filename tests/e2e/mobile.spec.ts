@@ -42,6 +42,75 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 27 Android month sheet browses, jumps to Today and fits four themes', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('load-sample-tasks-btn').tap()
+  await expect(id('todo-row')).toHaveCount(3)
+  const today = getTodayKey(), current = Number(today.slice(5, 7)), other = current % 12 + 1
+  const sheet = id('mobile-calendar-sheet'), grid = id('calendar-month-grid')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    if (theme === 'dark') {
+      await page.getByRole('button', { name: today.endsWith('-01') ? '后一天' : '前一天' }).tap()
+      await expect(id('todo-row')).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: '打开月历' }).tap()
+    await id('calendar-month-picker-toggle').tap()
+    await expect(grid.getByRole('button')).toHaveCount(12)
+    await expect(id('calendar-month-' + current)).toHaveAttribute('aria-current', 'date')
+    await expect(id('calendar-month-' + current).locator('.month-dot')).toBeVisible()
+    for (const region of [page.locator('html'), sheet, grid]) await expectFitsPhone(region)
+    if (theme === 'miku') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const image = await page.screenshot({ path: '.tmp/screenshots/iter27-android-calendar-month-picker.png', animations: 'disabled' })
+      expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+    await id('calendar-month-' + other).tap()
+    await expect(grid).toHaveCount(0)
+    await expect(sheet.getByLabel(today.slice(0, 5) + String(other).padStart(2, '0') + '-01')).toBeVisible()
+    await id('calendar-jump-today').tap()
+    await expect(sheet).toHaveCount(0)
+    await expect(id('todo-row')).toHaveCount(3)
+  }
+})
+
+test('Iteration 27 Android persists tap reordering and cleanup without horizontal overflow', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  await id('quick-add-input').fill('整理旅行照片')
+  await id('quick-add-submit').tap()
+  await id('todo-expand-btn').tap()
+  const steps = ['挑出想冲印的照片', '给照片写几句说明，记下当时的地点和心情', '备份原片']
+  for (const step of steps) {
+    await id('subtask-input').fill(step)
+    await id('subtask-input').press('Enter')
+    await expect(id('subtask-input')).toHaveValue('')
+  }
+  const lines = page.locator('.sub-line'), labels = lines.locator('label')
+  await expect(lines.first()).toHaveAttribute('draggable', 'false')
+  await lines.last().getByTestId('subtask-move-up').tap()
+  await expect(labels).toHaveText([steps[0], steps[2], steps[1]])
+  await lines.first().getByTestId('subtask-move-down').tap()
+  await expect(labels).toHaveText([steps[2], steps[0], steps[1]])
+  await lines.nth(1).getByTestId('subtask-checkbox').tap()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.details'), lines.last(), lines.last().locator('.sub-tools')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true)
+    }
+  }
+  await id('subtask-clear-done-btn').tap()
+  await expect(page.locator('.notice')).toHaveText('已清理已完成子任务')
+  await expect(labels).toHaveText([steps[2], steps[1]])
+  await page.reload()
+  await id('todo-expand-btn').tap()
+  await expect(labels).toHaveText([steps[2], steps[1]])
+  await expect(id('subtask-clear-done-btn')).toHaveCount(0)
+})
+
 test('Iteration 26 Android offers quick add past the entry and hides it during bulk triage and dialogs', async ({ page }) => {
   await page.addInitScript(date => {
     const titles = ['确认手册开本', '挑选封面纸样', '核对印刷报价', '收集展览资料', '整理采访提纲', '预约打样时间',

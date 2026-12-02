@@ -136,6 +136,19 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
   };
 }
 
+export function getYearMonthActivity(data: AppData, year: number): Record<number, { total: number; reviewed: boolean }> {
+  const activity: Record<number, { total: number; reviewed: boolean }> = {};
+  for (let month = 1; month <= 12; month++) activity[month] = { total: 0, reviewed: false };
+  const prefix = String(year).padStart(4, '0') + '-';
+  for (const todo of data.todos) {
+    if (todo.bucket === 'day' && todo.date?.startsWith(prefix)) activity[Number(todo.date.slice(5, 7))].total++;
+  }
+  for (const date of Object.keys(data.summaries)) {
+    if (date.startsWith(prefix)) activity[Number(date.slice(5, 7))].reviewed = true;
+  }
+  return activity;
+}
+
 export function getMonthCalendarIndicators(
   data: AppData, year: number, month: number,
 ): Record<DateKey, CalendarDayIndicator> {

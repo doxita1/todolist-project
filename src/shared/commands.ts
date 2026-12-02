@@ -137,6 +137,10 @@ function applyEdit(data: AppData, command: Command): AppData {
       return domain.restoreTodo(data, command.id)
     case 'sub-add':
       return domain.addSubtask(data, command.id, command.title)
+    case 'subtask-reorder':
+      return domain.reorderSubtasks(data, command.id, command.orderedIds)
+    case 'subtask-clear-completed':
+      return domain.clearCompletedSubtasks(data, command.id)
     case 'sub-toggle':
       return domain.toggleSubtask(data, command.id, command.subId)
     case 'order':

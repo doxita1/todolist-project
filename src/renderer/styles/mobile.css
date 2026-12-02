@@ -50,6 +50,7 @@
 .mobile-layout .actions button, .mobile-layout .sub-tools button { min-width: 36px; min-height: 36px; background: var(--side); }
 .mobile-layout .actions [title='拖动排序'] { display: none; }
 .mobile-layout .details { margin: 7px 0 10px; }
+.mobile-layout .subtask-heading button { min-height: 36px; font-size: 12px; }
 .mobile-layout .detail-chips > :is(button, input), .mobile-layout .details .row-date-picker,
 .mobile-layout .density-options button { min-height: 34px; }
 .mobile-layout .detail-tag button { width: 28px; min-height: 28px; }
@@ -65,7 +66,9 @@
 .mobile-layout .sheet-foot button, .mobile-layout .row-buttons button, .mobile-layout .settings-tabs button { min-height: 36px; }
 .mobile-layout .calendar { border: 0; margin: 0; padding: 12px 0; }
 .mobile-layout .calendar .grid button { height: 42px; font-size: 14px; }
-.mobile-layout .month button { width: 40px; height: 40px; }
+.mobile-layout .month button { height: 40px; }
+.mobile-layout .month button:not(.month-toggle) { width: 40px; }
+.mobile-layout .month-grid button { min-height: 44px; font-size: 14px; }
 .mobile-layout .yesterday, .mobile-layout .digest .section-head, .mobile-layout .section-head, .mobile-layout .history-day .row-buttons { flex-wrap: wrap; }
 .mobile-layout .week-stats { grid-template-columns: minmax(max-content, 1fr) repeat(4, minmax(0, 1fr)); }
 .mobile-layout .week-stats > div { padding-inline: 5px; }
