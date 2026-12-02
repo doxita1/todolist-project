@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { MonthCalendar } from './MonthCalendar'
 import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, Check, CircleHelp } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
-import { getDayStats, getInboxTodos } from '../shared/reports'
+import type { Reschedule } from './useDateDrop'
 import { useStore } from './store'
 export type View = 'day' | 'inbox' | 'history'
 export function Sidebar({
@@ -12,6 +12,7 @@ export function Sidebar({
   navigate,
   settings,
   shortcuts,
+  reschedule,
 }: {
   view: View
   date: string
@@ -19,11 +20,12 @@ export function Sidebar({
   navigate: (view: View) => void
   settings: () => void
   shortcuts: () => void
+  reschedule: Reschedule
 }) {
-  const { data, theme, change, saving, error } = useStore(),
+  const { data, dayStats, theme, change, saving, error } = useStore(),
     today = getTodayKey(),
-    stats = useMemo(() => getDayStats(data, today), [data, today]),
-    inboxCount = useMemo(() => getInboxTodos(data).length, [data])
+    stats = dayStats.get(today),
+    inboxCount = useMemo(() => data.todos.filter(todo => todo.bucket === 'inbox').length, [data.todos])
 
   const alternateTheme = theme === 'dark' ? 'light' : 'dark'
 
@@ -45,7 +47,7 @@ export function Sidebar({
               test: 'today',
               name: '今天',
               icon: Sun,
-              count: `${stats.completed}/${stats.total}`,
+              count: `${stats?.completed ?? 0}/${stats?.total ?? 0}`,
             },
             {
               id: 'inbox',
@@ -69,7 +71,7 @@ export function Sidebar({
           </button>
         ))}
       </nav>
-      <MonthCalendar date={date} selected={view === 'day'} select={select} />
+      <MonthCalendar data={data} date={date} selected={view === 'day'} select={select} reschedule={reschedule} />
       <footer>
         <div className="theme-switcher" role="group" aria-label="主题外观">
           {([

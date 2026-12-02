@@ -6,7 +6,7 @@ import { TodoList } from './TodoList'
 import { useStore } from './store'
 export function InboxView({
   removed,
-  jump,
+  afterAdd,
   highlight,
   isMobile,
   modalOpen,
@@ -14,7 +14,7 @@ export function InboxView({
   notify,
 }: {
   removed: (id: string, count?: number) => void
-  jump: (date: string) => void
+  afterAdd: (destination?: string) => void
   highlight?: { id: string }
   isMobile: boolean
   modalOpen: boolean
@@ -38,7 +38,7 @@ export function InboxView({
           <Inbox strokeWidth={1} />
         </div>
       </div>
-      <QuickAddBar date={null} jump={jump} />
+      <QuickAddBar date={null} afterAdd={afterAdd} />
       <TodoList date={null} {...{ items, highlight, removed, isMobile, modalOpen, notify, openFocus }} />
     </>
   )

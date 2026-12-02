@@ -3,19 +3,20 @@ import { formatChineseDateLabel } from '../shared/date'
 import type { DateKey } from '../shared/types'
 import { useStore } from './store'
 
-export function DateToast({ destination, jump, clear }: {
+export function DateToast({ destination, moved, jump, clear }: {
   destination: { date: DateKey }
+  moved?: boolean
   jump: (date: DateKey) => void
   clear: () => void
 }) {
-  const { short, relative } = formatChineseDateLabel(destination.date)
+  const { short, relative, weekday } = formatChineseDateLabel(destination.date)
   useEffect(() => {
     const timer = setTimeout(clear, 6000)
     return () => clearTimeout(timer)
   }, [destination, clear])
   return (
     <div className="toast date-toast" role="status">
-      已添加到 {short}{relative && '（' + relative + '）'}
+      {moved ? `已调整至 ${short}（周${weekday.slice(-1)}）` : `已添加到 ${short}${relative ? '（' + relative + '）' : ''}`}
       <button type="button" data-testid="toast-jump-date-btn" onClick={() => { jump(destination.date); clear() }}>
         前往查看
       </button>

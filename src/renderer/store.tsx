@@ -5,15 +5,18 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   useRef,
   type ReactNode,
 } from 'react'
 import type { Command, Snapshot } from '../shared/ipc'
 import type { AppData, AppSettings } from '../shared/types'
+import { getDayStatsByDate } from '../shared/reports'
 
 const Context = createContext<null | {
   data: AppData
+  dayStats: ReturnType<typeof getDayStatsByDate>
   compactPinned: boolean
   theme: Exclude<AppSettings['theme'], 'system'>
   saving: boolean
@@ -23,14 +26,32 @@ const Context = createContext<null | {
 export function useStore() {
   return useContext(Context)!
 }
+
+// IPC clones a complete snapshot, including unchanged rows. Imports can replace
+// content without changing timestamps, so compare the full persisted record.
+function shareTodoRecords(previous: AppData, next: AppData): AppData {
+  if (previous.todos === next.todos) return next
+  const byId = new Map(previous.todos.map(todo => [todo.id, todo]))
+  const todos = next.todos.map(todo => {
+    const old = byId.get(todo.id)
+    if (!old || old === todo || old.updatedAt !== todo.updatedAt || old.order !== todo.order) return todo
+    return JSON.stringify(old) === JSON.stringify(todo) ? old : todo
+  })
+  const sameList = todos.length === previous.todos.length && todos.every((todo, i) => todo === previous.todos[i])
+  return { ...next, todos: sameList ? previous.todos : todos }
+}
+
 export function Store({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Snapshot>(),
     [pending, setPending] = useState(0),
     [error, setError] = useState('')
   const query = useRef(matchMedia('(prefers-color-scheme: dark)')),
     [system, setSystem] = useState(query.current.matches)
-  const receive = (next: Snapshot) =>
-    setState((last) => (!last || next.revision >= last.revision ? next : last))
+  const receive = (next: Snapshot) => setState(last => {
+    if (!last) return next
+    if (next.revision <= last.revision) return last
+    return { ...next, data: shareTodoRecords(last.data, next.data) }
+  })
   useEffect(() => {
     const off = getPlatformRuntime().onUpdate(receive)
     getPlatformRuntime()
@@ -66,11 +87,14 @@ export function Store({ children }: { children: ReactNode }) {
       setPending((count) => count - 1)
     }
   }, [])
+  const todos = state?.data.todos
+  const dayStats = useMemo(() => getDayStatsByDate(todos ?? []), [todos])
   if (!state || !theme) return error ? <p role="alert">{error}</p> : null
   return (
     <Context.Provider
       value={{
         data: state.data,
+        dayStats,
         compactPinned: state.compactPinned ?? true,
         change,
         theme,

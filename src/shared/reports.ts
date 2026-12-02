@@ -40,6 +40,20 @@ function statsFor(todos: TodoItem[]): DayStats {
   return stats;
 }
 
+export function getDayStatsByDate(todos: TodoItem[]) {
+  const days = new Map<DateKey, DayStats>();
+  for (const todo of todos) {
+    if (todo.bucket !== 'day' || !todo.date) continue;
+    let stats = days.get(todo.date);
+    if (!stats) {
+      stats = emptyStats();
+      days.set(todo.date, stats);
+    }
+    countItem(stats, todo);
+  }
+  return days;
+}
+
 export function getDayStats(data: AppData, dateKey: DateKey): DayStats {
   return statsFor(getDayTodos(data, dateKey));
 }

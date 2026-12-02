@@ -3,7 +3,7 @@ import { test as base, expect, _electron, type ElectronApplication, type Page } 
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
@@ -171,6 +171,81 @@ async function saveDialog(app: ElectronApplication, path: string) {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath })
   }, path)
 }
+
+test('week workload, cross-day drops and priority triage share the manual daily list', async ({ desktop: { page } }) => {
+  const today = getTodayKey()
+  const { dates } = getWeekRange(today)
+  const target = dates[dates.indexOf(today) === 6 ? 5 : dates.indexOf(today) + 1]
+  const cleared = dates.find(date => date !== target && date !== today)!
+  const cell = (date: string) => page.locator(`[data-testid="week-strip-day"][data-date="${date}"]`)
+  const titles = page.getByTestId('todo-title')
+  const sort = page.getByTestId('sort-priority-toggle')
+  const important = page.getByTestId('filter-important-btn')
+  const carried = page.getByTestId('filter-carried-btn')
+  await expect(page.getByTestId('week-strip')).toHaveCount(0)
+  await expect(sort).toHaveCount(0)
+  await expect(important).toHaveCount(0)
+  await expect(carried).toHaveCount(0)
+  await page.getByTestId('btn-theme-miku').click()
+  const manual = ['记录试听感受', '确认演出曲目', '整理采样素材', '校对最终音轨']
+  for (const text of [manual[0] + ' #笔记', manual[1] + ' #排练 !', manual[2], manual[3] + ' #制作 !']) await add(page, text)
+  const earlier = addDays(today, -8)
+  const draft = await change(page, { type: 'add', date: earlier, text: '复听合奏录音', important: false })
+  await change(page, { type: 'carry', date: today, id: draft.data.todos.find(todo => todo.date === earlier)!.id })
+  const finished = await change(page, { type: 'add', date: cleared, text: '完成舞台走位', important: false })
+  await change(page, { type: 'complete', id: finished.data.todos.find(todo => todo.date === cleared)!.id })
+
+  await page.getByTestId('week-strip-toggle').click()
+  await expect(page.locator('.week-label')).toHaveText([...'一二三四五六日'])
+  expect(await page.getByTestId('week-strip-day').evaluateAll(cells => cells.map(el => el.getAttribute('data-date')))).toEqual(dates)
+  await expect(cell(today)).toHaveAttribute('aria-current', 'date')
+  await expect(cell(today)).toContainText('待 5')
+  await expect(cell(cleared)).toHaveAccessibleName(/日清/)
+  await expect(cell(target)).toHaveAccessibleName(/无排期/)
+  await expect(titles).toHaveText([...manual, '复听合奏录音'])
+  await sort.click()
+  await expect(titles).toHaveText([manual[1], manual[3], manual[0], manual[2], '复听合奏录音'])
+  await expect(rows(page, manual[0]).getByLabel('上移')).toBeDisabled()
+  await important.click()
+  await expect(titles).toHaveText([manual[1], manual[3]])
+  await page.getByRole('button', { name: '#制作', exact: true }).click()
+  await expect(titles).toHaveText([manual[3]])
+  await carried.click()
+  await expect(page.getByText('当前筛选无匹配', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await carried.click()
+  await expect(titles).toHaveText(['复听合奏录音'])
+  await carried.click()
+  await sort.click()
+  await expect(titles).toHaveText([...manual, '复听合奏录音'])
+  await expect(rows(page, manual[1]).getByLabel('上移')).toBeEnabled()
+  await sort.click()
+
+  // Keep the pointer down long enough to check the native dragover state before drop.
+  const source = (await rows(page, manual[1]).getByTestId('todo-title').boundingBox())!
+  const dest = (await cell(target).boundingBox())!
+  await page.mouse.move(source.x + 4, source.y + source.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(dest.x + dest.width / 2, dest.y + dest.height / 2, { steps: 15 })
+  await page.mouse.move(dest.x + dest.width / 2 + 2, dest.y + dest.height / 2)
+  await expect(cell(target)).toHaveAttribute('data-drop-active', 'true')
+  await page.mouse.up()
+  await expect(cell(target)).toContainText('待 1')
+  await expect(cell(today)).toContainText('待 4')
+  const label = formatChineseDateLabel(target)
+  await expect(page.getByRole('status')).toContainText(`已调整至 ${label.short}（周${label.weekday.slice(-1)}）`)
+  await page.getByTestId('toast-jump-date-btn').click()
+  await expect(cell(target)).toHaveAttribute('aria-pressed', 'true')
+  await expect(titles).toHaveText([manual[1]])
+  await cell(today).click()
+  await expect(sort).toHaveAttribute('aria-pressed', 'true')
+  await shot(page, 'iter11-desktop-weekstrip-miku')
+  await rows(page, manual[0]).dragTo(page.locator('.calendar').getByRole('button', { name: target, exact: true }))
+  await expect(cell(target)).toContainText('待 2')
+  await page.getByTestId('btn-compact-toggle').click()
+  await expect(page.getByTestId('week-strip-toggle')).toHaveCount(0)
+  await expect(page.getByTestId('week-strip')).toHaveCount(0)
+})
 
 test('bulk triage range-selects in Miku, carries in order and undoes a whole deletion', async ({ desktop: { page } }) => {
   const titles = ['翻开采样笔记', '整理海边录音', '剪出潮汐片段', '写下试听感想']

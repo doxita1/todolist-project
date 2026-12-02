@@ -1,35 +1,29 @@
-import { useCallback, useState, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { Plus, Star, CornerDownLeft, CalendarDays, X } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
 import type { DateKey } from '../shared/types'
 import { parseQuickInput } from '../shared/parser'
 import { useStore } from './store'
-import { DateToast } from './Toast'
 
 export function QuickAddBar({
   date,
-  jump,
   afterAdd,
   focus = false,
 }: {
   date: DateKey | null
-  jump: (date: DateKey) => void
-  afterAdd?: () => void
+  afterAdd: (destination?: DateKey) => void
   focus?: boolean
 }) {
   const { change } = useStore(),
     [text, setText] = useState(''),
     [important, setImportant] = useState(false),
     [ignoreDateParse, setIgnoreDateParse] = useState(false),
-    [destination, setDestination] = useState<{ date: DateKey }>(),
     busy = useRef(false),
     input = useRef<HTMLInputElement>(null)
   const referenceDate = getTodayKey(),
     parsed = parseQuickInput(text, referenceDate, { ignoreDateParse }),
     high = important || parsed.priority === 'high'
-  const clearToast = useCallback(() => setDestination(undefined), [])
   return (
-    <>
       <form
         className="quick"
         onSubmit={async (event) => {
@@ -41,11 +35,7 @@ export function QuickAddBar({
             setImportant(false)
             setIgnoreDateParse(false)
             input.current?.focus()
-            if (parsed.date && parsed.date !== date) setDestination({ date: parsed.date })
-            else {
-              clearToast()
-              afterAdd?.()
-            }
+            afterAdd(parsed.date && parsed.date !== date ? parsed.date : undefined)
           }
           busy.current = false
         }}
@@ -99,7 +89,5 @@ export function QuickAddBar({
           </div>
         )}
       </form>
-      {destination && <DateToast destination={destination} jump={jump} clear={clearToast} />}
-    </>
   )
 }

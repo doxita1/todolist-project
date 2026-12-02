@@ -7,11 +7,13 @@ import { Store, useStore } from './store'
 import { TitleBar } from './TitleBar'
 import { Sidebar, type View } from './Sidebar'
 import { DayHeader } from './DayHeader'
+import { WeekStrip } from './WeekStrip'
+import { useEventCallback } from './useEventCallback'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
 import { QuickCaptureWindow } from './QuickCaptureWindow'
 import { TodoList } from './TodoList'
-import { Toast, type DeletionNotice } from './Toast'
+import { DateToast, Toast, type DeletionNotice } from './Toast'
 import { DailySummaryModal } from './DailySummaryModal'
 import { SummaryHistoryView } from './SummaryHistoryView'
 import { YesterdayBanner } from './YesterdayBanner'
@@ -27,16 +29,22 @@ import './styles/index.css'
 import './styles/focus.css'
 import './styles/mobile.css'
 import './styles/bulk.css'
+import './styles/week.css'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { MobileCalendarSheet } from './MobileCalendarSheet'
 import { getPlatformRuntime } from './platform/runtime'
 
 function Desktop() {
-  const { data, change } = useStore(),
+  const { data, change, dayStats } = useStore(),
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
+    [important, setImportant] = useState(false),
+    [carried, setCarried] = useState(false),
+    [priorityFirst, setPriorityFirst] = useState(false),
+    [weekOpen, setWeekOpen] = useState(false),
+    [destination, setDestination] = useState<{ date: string; moved?: boolean }>(),
     [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
@@ -46,17 +54,24 @@ function Desktop() {
     toast = useRef<HTMLDivElement>(null),
     beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
     [deletion, setDeletion] = useState<DeletionNotice>()
-  const removed = (id: string, count?: number) => {
+  const removed = useCallback((id: string, count?: number) => {
     setNotice(undefined)
+    setDestination(undefined)
     setDeletion({ id, count })
-  }
+  }, [])
+  const clearFilters = useCallback(() => {
+    setTag('')
+    setImportant(false)
+    setCarried(false)
+  }, [])
   const clear = useCallback(() => setDeletion(undefined), []),
     select = useCallback((value: string) => {
       setDate(value)
+      setDestination(undefined)
       setHighlight(undefined)
-      setTag('')
+      clearFilters()
       navigate('day')
-    }, []),
+    }, [clearFilters]),
     runtime = getPlatformRuntime(),
     compact = runtime.platform === 'desktop' && data.settings.compactMode
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
@@ -108,10 +123,32 @@ function Desktop() {
   }, [today, change])
   const shownDate = compact ? today : date,
     items = useMemo(() => getDayTodos(data, shownDate), [data, shownDate]),
-    stats = useMemo(() => getDayStats(data, shownDate), [data, shownDate]),
+    stats = useMemo(() => dayStats.get(shownDate) ?? getDayStats(data, shownDate), [dayStats, data, shownDate]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
     filter = tags.includes(tag) && !compact ? tag : ''
-  const notify = (message: string) => setNotice({ message })
+  const { hasImportant, hasCarried, canSort } = useMemo(() => ({
+    hasImportant: items.some(todo => todo.priority === 'high'),
+    hasCarried: items.some(todo => todo.status === 'pending' && todo.carryOverCount > 0),
+    canSort: stats.pending >= 2 && items.some(todo => todo.status === 'pending' && todo.priority === 'high'),
+  }), [items, stats.pending])
+  const notify = useCallback((message: string) => setNotice({ message }), [])
+  const clearDestination = useCallback(() => setDestination(undefined), [])
+  const afterAdd = useCallback((date?: string) => {
+    setDestination(date ? { date } : undefined)
+    if (date) {
+      setDeletion(undefined)
+      setNotice(undefined)
+    }
+  }, [])
+  const reschedule = useEventCallback(async (id: string, date: string) => {
+    const todo = data.todos.find(item => item.id === id)
+    if (todo?.status !== 'pending' || todo.date === date) return
+    if (await change({ type: 'move', id, date })) {
+      setDeletion(undefined)
+      setNotice(undefined)
+      setDestination({ date, moved: true })
+    }
+  })
   useEffect(() => {
     if (!notice) return
     toast.current?.showPopover()
@@ -230,13 +267,13 @@ function Desktop() {
         <TitleBar date={shownDate} select={select} search={() => open('search')} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
+          <Sidebar {...{ view, date, select, navigate, reschedule }} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
         <div className="main-canvas" id="main-canvas">
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView highlight={highlight} removed={removed} jump={jump}
+              <InboxView highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'history' && !compact ? (
               <SummaryHistoryView {...{ today, select, review, notify }} />
@@ -246,7 +283,10 @@ function Desktop() {
                   date={shownDate}
                   stats={stats}
                   summary={() => open('summary')}
+                  weekOpen={weekOpen && !compact}
+                  toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
                 />
+                {weekOpen && !compact && <WeekStrip date={shownDate} {...{ today, select, reschedule }} />}
                 {shownDate === today && dismissedDay !== today && (
                   <YesterdayBanner
                     {...{ today, review, notify }}
@@ -256,14 +296,21 @@ function Desktop() {
                     }}
                   />
                 )}
-                <QuickAddBar date={shownDate} jump={jump} />
-                {!!tags.length && !compact && (
+                <QuickAddBar date={shownDate} afterAdd={afterAdd} />
+                {(tags.length > 0 || hasImportant || hasCarried) && !compact && (
                   <div className="filters">
-                    {['', ...tags].map((value) => (
+                    <button aria-pressed={!filter && !important && !carried} onClick={clearFilters}>全部</button>
+                    {tags.map((value) => (
                       <button key={value} aria-pressed={value === filter} onClick={() => setTag(value)}>
-                        {value ? '#' + value : '全部'}
+                        #{value}
                       </button>
                     ))}
+                    {hasImportant && <button data-testid="filter-important-btn" aria-pressed={important}
+                      onClick={() => setImportant(value => !value)}>★ 重要</button>}
+                    {hasCarried && <button data-testid="filter-carried-btn" aria-pressed={carried}
+                      onClick={() => setCarried(value => !value)}>已顺延</button>}
+                    {canSort && <button className="sort-priority" data-testid="sort-priority-toggle"
+                      aria-pressed={priorityFirst} onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
                   </div>
                 )}
                 <TodoList
@@ -272,6 +319,11 @@ function Desktop() {
                   items={items}
                   highlight={highlight}
                   tag={filter}
+                  important={!compact && important}
+                  carried={!compact && carried}
+                  priorityFirst={!compact && canSort && priorityFirst}
+                  clearFilters={clearFilters}
+                  reschedule={reschedule}
                   removed={removed}
                   isMobile={mobile}
                   modalOpen={!!modal}
@@ -294,6 +346,7 @@ function Desktop() {
       {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
         select={value => { select(value); void open('') }} />}
       {deletion && <Toast deletion={deletion} clear={clear} />}
+      {destination && <DateToast destination={destination} moved={destination.moved} jump={jump} clear={clearDestination} />}
       {modal === 'summary' && (
         <DailySummaryModal
           key={summaryDate}

@@ -1,4 +1,4 @@
-import { BookOpen, Sunrise } from 'lucide-react'
+import { BookOpen, CalendarDays, Sunrise } from 'lucide-react'
 import { formatChineseDateLabel } from '../shared/date'
 import type { DayStats } from '../shared/types'
 import { useStore } from './store'
@@ -48,10 +48,14 @@ export function DayHeader({
   date,
   stats,
   summary,
+  weekOpen,
+  toggleWeek,
 }: {
   date: string
   stats: DayStats
   summary: () => void
+  weekOpen: boolean
+  toggleWeek?: () => void
 }) {
   const label = formatChineseDateLabel(date)
   const { theme } = useStore()
@@ -85,10 +89,16 @@ export function DayHeader({
           </div>
           <small>{stats.completionRate}%</small>
         </div>
-        <button data-testid="btn-daily-summary" onClick={summary}>
-          <BookOpen size={14} />
-          每日总结
-        </button>
+        <div className="day-tools">
+          {toggleWeek && <button className="week-toggle" data-testid="week-strip-toggle"
+            title="展开/收起本周 7 日排期" aria-expanded={weekOpen} aria-controls="week-strip" onClick={toggleWeek}>
+            <CalendarDays size={14} />周览
+          </button>}
+          <button data-testid="btn-daily-summary" onClick={summary}>
+            <BookOpen size={14} />
+            每日总结
+          </button>
+        </div>
       </div>
     </div>
   )

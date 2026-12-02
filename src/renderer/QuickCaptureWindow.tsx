@@ -1,10 +1,13 @@
 import { getPlatformRuntime } from './platform/runtime'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Sun, X } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
 import { QuickAddBar } from './QuickAddBar'
+import { DateToast } from './Toast'
 export function QuickCaptureWindow() {
   const [inbox, setInbox] = useState(false),
+    [destination, setDestination] = useState<{ date: string }>(),
+    clear = useCallback(() => setDestination(undefined), []),
     hide = () => {
       void getPlatformRuntime().window('hide-capture')
     }
@@ -41,8 +44,12 @@ export function QuickCaptureWindow() {
             待定池
           </button>
         </div>
-        <QuickAddBar focus date={inbox ? null : getTodayKey()} afterAdd={hide}
-          jump={date => void getPlatformRuntime().window('show-date', date)} />
+        <QuickAddBar focus date={inbox ? null : getTodayKey()} afterAdd={date => {
+          setDestination(date ? { date } : undefined)
+          if (!date) hide()
+        }} />
+        {destination && <DateToast destination={destination} clear={clear}
+          jump={date => void getPlatformRuntime().window('show-date', date)} />}
         <small>Enter 保存　·　Esc 收起</small>
       </section>
     </main>

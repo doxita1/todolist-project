@@ -1,4 +1,4 @@
-import { useImperativeHandle, useState, type Ref } from 'react'
+import { memo, useImperativeHandle, useState, type Ref } from 'react'
 import {
   Check,
   Focus,
@@ -16,13 +16,14 @@ import {
 } from 'lucide-react'
 import { addDays, formatTimeShort, getTodayKey } from '../shared/date'
 import type { TodoItem } from '../shared/types'
-import { useStore } from './store'
+import type { useStore } from './store'
+import type { Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
 import { useRowSwipe } from './useRowSwipe'
 
 export type RowShortcuts = { handle(key: string): boolean }
-export function TodoRow({
+export const TodoRow = memo(function TodoRow({
   todo,
   reorder,
   removed,
@@ -37,6 +38,11 @@ export function TodoRow({
   bulk,
   selected,
   toggleSelection,
+  change,
+  theme,
+  completionSound,
+  priorityFirst,
+  reschedule,
 }: {
   todo: TodoItem
   reorder: (from: string, to: string | number) => void
@@ -52,9 +58,13 @@ export function TodoRow({
   bulk: boolean
   selected: boolean
   toggleSelection: (id: string, shift: boolean) => void
+  change: ReturnType<typeof useStore>['change']
+  theme: ReturnType<typeof useStore>['theme']
+  completionSound: boolean
+  priorityFirst: boolean
+  reschedule?: Reschedule
 }) {
-  const { data, theme, change } = useStore(),
-    [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(false),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(''),
     [editingSub, setEditingSub] = useState(''),
@@ -78,7 +88,7 @@ export function TodoRow({
     const check = active && theme === 'miku' ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
     if (await change({ type: 'toggle', id })) {
       if (check) showRipple(check)
-      if (active && data.settings.completionSound) chime(theme)
+      if (active && completionSound) chime(theme)
     }
   }
   function star() {
@@ -130,13 +140,20 @@ export function TodoRow({
       id={'todo-' + id}
       tabIndex={-1}
       data-testid="todo-row"
+      draggable={active && !bulk && !isMobile && !editing && !editingSub}
+      onDragStart={(event) => {
+        if (!active || bulk || isMobile) return
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('application/dayclear', id)
+        event.dataTransfer.setData('text/plain', id)
+      }}
       onDragOver={(event) => {
-        if (!bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
+        if (!priorityFirst && !bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
       }}
       onDrop={(event) => {
         event.preventDefault()
         const from = event.dataTransfer.getData('application/dayclear')
-        if (!bulk && active && from) reorder(from, id)
+        if (!priorityFirst && !bulk && active && from) reorder(from, id)
       }}
     >
       {canSwipe && <div className="swipe-underlay" aria-hidden="true">
@@ -256,19 +273,23 @@ export function TodoRow({
           ))}
         {active && (
           <>
-            <button
-              title="拖动排序"
-              draggable
-              onDragStart={(event) => event.dataTransfer.setData('application/dayclear', id)}
+            {!isMobile && <button
+              title={priorityFirst ? '关闭重要置顶后可手动排序' : '拖动排序'}
+              draggable={!priorityFirst}
+              disabled={priorityFirst}
             >
               <GripVertical />
-            </button>
-            <button title="上移" disabled={first} onClick={() => reorder(id, -1)}>
+            </button>}
+            <button title={priorityFirst ? '关闭重要置顶后可手动排序' : '上移'} aria-label="上移" disabled={priorityFirst || first} onClick={() => reorder(id, -1)}>
               <ArrowUp />
             </button>
-            <button title="下移" disabled={last} onClick={() => reorder(id, 1)}>
+            <button title={priorityFirst ? '关闭重要置顶后可手动排序' : '下移'} aria-label="下移" disabled={priorityFirst || last} onClick={() => reorder(id, 1)}>
               <ArrowDown />
             </button>
+            {isMobile && reschedule && <label className="row-date-picker">调整日期
+              <input type="date" aria-label="调整日期" value={todo.date ?? ''}
+                onChange={event => { if (event.target.value) reschedule(id, event.target.value) }} />
+            </label>}
           </>
         )}
         <button
@@ -368,4 +389,4 @@ export function TodoRow({
       )}
     </article>
   )
-}
+})

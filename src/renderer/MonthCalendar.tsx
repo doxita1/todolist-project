@@ -1,11 +1,15 @@
-import { useState, useEffect, useMemo } from 'react'
+import { memo, useState, useEffect, useMemo } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getMonthCalendarGrid, getTodayKey, parseLocalDate, formatLocalDate } from '../shared/date'
 import { getMonthCalendarIndicators } from '../shared/reports'
-import { useStore } from './store'
+import type { AppData } from '../shared/types'
+import { useDateDrop, type Reschedule } from './useDateDrop'
 
-export function MonthCalendar({ date, selected, select }: { date: string; selected: boolean; select: (date: string) => void }) {
-  const { data } = useStore(), today = getTodayKey()
+export const MonthCalendar = memo(function MonthCalendar({ data, date, selected, select, reschedule }: {
+  data: AppData; date: string; selected: boolean; select: (date: string) => void; reschedule?: Reschedule
+}) {
+  const today = getTodayKey()
+  const drop = useDateDrop(selected ? date : null, reschedule)
   const [month, setMonth] = useState(date.slice(0, 7))
   useEffect(() => setMonth(date.slice(0, 7)), [date])
   const [year, number] = month.split('-').map(Number),
@@ -45,6 +49,7 @@ export function MonthCalendar({ date, selected, select }: { date: string; select
             aria-current={cell.dateKey === today ? 'date' : undefined}
             className={`${cell.dateKey === date && selected ? 'picked' : ''} ${cell.inCurrentMonth ? '' : 'outside'}`}
             onClick={() => select(cell.dateKey)}
+            {...drop(cell.dateKey)}
           >
             {cell.dayOfMonth}
             <span className="dots">
@@ -61,4 +66,4 @@ export function MonthCalendar({ date, selected, select }: { date: string; select
     </div>
   </section>
   )
-}
+})

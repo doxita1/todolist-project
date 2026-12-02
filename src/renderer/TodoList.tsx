@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
 import type { TodoItem } from '../shared/types'
 import type { Command } from '../shared/ipc'
@@ -6,11 +6,18 @@ import { BulkActionBar } from './BulkActionBar'
 import { TodoRow, type RowShortcuts } from './TodoRow'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
+import type { Reschedule } from './useDateDrop'
+import { useEventCallback } from './useEventCallback'
 export function TodoList({
   items,
   date,
   removed,
   tag = '',
+  important = false,
+  carried = false,
+  priorityFirst = false,
+  clearFilters,
+  reschedule,
   highlight,
   isMobile,
   modalOpen,
@@ -22,18 +29,23 @@ export function TodoList({
   removed: (id: string, count?: number) => void
   highlight?: { id: string }
   tag?: string
+  important?: boolean
+  carried?: boolean
+  priorityFirst?: boolean
+  clearFilters?: () => void
+  reschedule?: Reschedule
   isMobile: boolean
   modalOpen: boolean
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
-  const { change } = useStore(),
+  const { change, theme, data: { settings: { completionSound } } } = useStore(),
     [completed, setCompleted] = useState(true),
     [archive, setArchive] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number }>()
   // The row moves to another section on completion. Keep the ring at the original checkbox.
-  function showRipple(check: DOMRect) {
+  const showRipple = useCallback((check: DOMRect) => {
     const bounds = list.current?.getBoundingClientRect()
     if (!bounds || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     setRipple({
@@ -41,15 +53,19 @@ export function TodoList({
       y: check.y + check.height / 2 - bounds.y,
       key: performance.now(),
     })
-  }
+  }, [])
   const { active, done, old } = useMemo(() => {
-    const visible = tag ? items.filter(todo => todo.tags.includes(tag)) : items
+    const visible = items.filter(todo => (!tag || todo.tags.includes(tag)) &&
+      (!important || todo.priority === 'high') &&
+      (!carried || (todo.status === 'pending' && todo.carryOverCount > 0)))
+    const pending = visible.filter(todo => todo.status === 'pending')
     return {
-      active: visible.filter(todo => todo.status === 'pending'),
+      active: priorityFirst ? pending.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high')) : pending,
       done: visible.filter(todo => todo.status === 'completed'),
       old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
     }
-  }, [items, tag])
+  }, [items, tag, important, carried, priorityFirst])
+  const noMatches = (tag || important || carried) && !active.length && !done.length && !old.length
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [closingIds, setClosingIds] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,7 +77,7 @@ export function TodoList({
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setClosingIds(selectedIds)
     setSelection(null)
   }
-  function toggleSelection(id: string, shift: boolean) {
+  const toggleSelection = useEventCallback((id: string, shift: boolean) => {
     if (!selection || busy) return
     const next = new Set(selection)
     const start = shift && !isMobile ? active.findIndex(todo => todo.id === anchor.current) : -1
@@ -72,7 +88,7 @@ export function TodoList({
     else next.add(id)
     anchor.current = id
     setSelection(next)
-  }
+  })
 
   async function submit(command: Command, message: string) {
     if (busy || !selectedIds.length) return
@@ -159,7 +175,8 @@ export function TodoList({
     })
     return () => cancelAnimationFrame(frame)
   }, [highlight])
-  function reorder(from: string, target: string | number) {
+  const reorder = useEventCallback((from: string, target: string | number) => {
+    if (priorityFirst) return
     const ids = active.map((todo) => todo.id),
       index = ids.indexOf(from),
       dest = typeof target === 'number' ? index + target : ids.indexOf(target)
@@ -173,12 +190,13 @@ export function TodoList({
       date,
       ids: items.map((todo) => (slots.has(todo.id) ? ids[slot++] : todo.id)),
     })
-  }
+  })
   const rows = (list: TodoItem[]) =>
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
-        {...{ todo, reorder, removed, showRipple, isMobile, notify, openFocus }}
+        {...{ todo, reorder, removed, showRipple, isMobile, notify, openFocus,
+          change, theme, completionSound, priorityFirst, reschedule }}
         bulk={bulk}
         selected={selection?.has(todo.id) ?? false}
         toggleSelection={toggleSelection}
@@ -189,7 +207,7 @@ export function TodoList({
       />
     ))
   return (
-    <div className="lists" ref={list}>
+    <div className="lists" data-long-list={ids.length >= 60 || undefined} ref={list}>
       {ripple && (
         <i aria-hidden="true" className="check-ripple" key={ripple.key}
           style={{ left: ripple.x, top: ripple.y }} onAnimationEnd={() => setRipple(undefined)} />
@@ -214,13 +232,13 @@ export function TodoList({
       {!active.length && (
         <div className="empty">
           <ListTodo size={20} />
-          <span>
+          {noMatches ? <span>当前筛选无匹配 · <button onClick={clearFilters}>清除筛选</button></span> : <span>
             {tag
               ? '这个标签下暂无待办'
               : done.length
                 ? '待办已清，给自己一点留白。'
                 : '清单留白，从一件小事开始。'}
-          </span>
+          </span>}
         </div>
       )}
       {(date !== null || done.length > 0) && (

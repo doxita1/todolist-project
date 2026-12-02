@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { addDays, formatChineseDateLabel, getTodayKey } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { checkInsights, insightsHistory } from './insights-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 
@@ -26,6 +26,59 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('Android week strip fits seven touch targets and keeps daily triage in sync', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const today = getTodayKey()
+  const dates = getWeekRange(today).dates
+  const target = dates.find(date => date !== today)!
+  const cell = (date: string) => page.locator(`[data-testid="week-strip-day"][data-date="${date}"]`)
+  const titles = page.getByTestId('todo-title')
+  const sort = page.getByTestId('sort-priority-toggle')
+  const toggle = page.getByTestId('week-strip-toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const input = page.getByTestId('quick-add-input')
+  for (const text of ['摘录阅读笔记 #阅读', '校对周报初稿 #工作 !', '整理书架']) {
+    await input.fill(text)
+    await page.getByTestId('quick-add-submit').tap()
+    await expect(input).toHaveValue('')
+  }
+  await toggle.tap()
+  await expect(page.getByTestId('week-strip-day')).toHaveCount(7)
+  await expect(cell(today)).toContainText('待 3')
+  await sort.tap()
+  await expect(titles).toHaveText(['校对周报初稿', '摘录阅读笔记', '整理书架'])
+  await page.getByTestId('filter-important-btn').tap()
+  await expect(titles).toHaveText(['校对周报初稿'])
+  await cell(target).tap()
+  await expect(cell(target)).toHaveAttribute('aria-pressed', 'true')
+  await expect(titles).toHaveCount(0)
+  await page.getByTestId('week-strip').getByRole('button', { name: '下周' }).tap()
+  await expect(cell(addDays(target, 7))).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('week-strip').getByRole('button', { name: '上周' }).tap()
+  await cell(today).tap()
+  await expect(titles).toHaveCount(3)
+  const row = page.getByTestId('todo-row').filter({ hasText: '整理书架' })
+  await row.getByTestId('todo-expand-btn').tap()
+  await row.getByLabel('调整日期').fill(target)
+  await page.getByTestId('toast-jump-date-btn').tap()
+  await expect(titles).toHaveText(['整理书架'])
+  await cell(today).tap()
+  await expect(cell(target)).toContainText('待 1')
+  await expect(cell(today)).toContainText('待 2')
+  for (const region of [page.locator('html'), page.locator('main.scroll'), page.getByTestId('week-strip')]) {
+    expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const bounds = await page.getByTestId('week-strip-day').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().toJSON()))
+  expect(bounds.every(b => b.x >= 0 && b.right <= 390 && b.top === bounds[0].top && Math.abs(b.width - bounds[0].width) < 1)).toBe(true)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter11-android-weekstrip.png', scale: 'css', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+  await page.getByRole('button', { name: '切换主题' }).tap()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(cell(today)).toHaveCSS('background-color', 'rgb(30, 42, 65)')
+  await toggle.tap()
+  await expect(page.getByTestId('week-strip')).toHaveCount(0)
+})
 
 test('Android smart merge reconciles downloaded backups through the file picker', async ({ page }, testInfo) => {
   await page.goto(origin + '/?platform=android')
