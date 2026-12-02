@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { addDays, formatChineseDateLabel } from '../shared/date'
-import { buildInsightsReport, buildWeeklySummaryReport, getDayStats, MOOD_LABELS } from '../shared/reports'
-import type { TodoItem } from '../shared/types'
+import { addDays, formatChineseDateLabel, shiftMonth } from '../shared/date'
+import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, getDayStats, MOOD_LABELS } from '../shared/reports'
+import { DAILY_MOODS, type DailyMood, type TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
 import { InsightsCard } from './InsightsCard'
@@ -19,9 +19,20 @@ export function SummaryHistoryView({
   notify: Notify
 }) {
   const { data } = useStore()
+  const [mode, setMode] = useState<'week' | 'month'>('week')
   const [anchor, setAnchor] = useState(today)
+  const currentMonth = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }
+  const [month, setMonth] = useState(currentMonth)
   const [filter, setFilter] = useState('全部记录')
-  const week = useMemo(() => buildWeeklySummaryReport(data, anchor), [data, anchor])
+  const [moodFilter, setMoodFilter] = useState<DailyMood | null>(null)
+  const report = useMemo(() => mode === 'week'
+    ? buildWeeklySummaryReport(data, anchor)
+    : buildMonthlySummaryReport(data, month.year, month.month), [data, anchor, month, mode])
+  const monthly = 'label' in report ? report : null
+  function navigate(delta: number) {
+    if (monthly) setMonth(prev => shiftMonth(prev.year, prev.month, delta))
+    else setAnchor(prev => addDays(prev, 7 * delta))
+  }
   const insights = useMemo(() => buildInsightsReport(data, today), [data, today])
   const days = useMemo(() => {
     const groups = new Map<string, TodoItem[]>(Object.keys(data.summaries).map((date) => [date, []]))
@@ -40,18 +51,23 @@ export function SummaryHistoryView({
         note: data.summaries[date],
       }))
   }, [data])
+  const moods = useMemo(() => {
+    const recorded = new Set(days.map(day => day.note?.mood))
+    return DAILY_MOODS.filter(mood => recorded.has(mood))
+  }, [days])
+  const activeMood = moodFilter && moods.includes(moodFilter) ? moodFilter : null
   const visible = days.filter(
-    ({ stats, note }) =>
+    ({ stats, note }) => (!activeMood || note?.mood === activeMood) && (
       filter === '全部记录' ||
       (filter === '含未完成项'
         ? stats.total > stats.completed
-        : !!(note?.reflection.trim() || note?.nextDayFocus.trim())),
+        : !!(note?.reflection.trim() || note?.nextDayFocus.trim()))),
   )
   const categories = [
-    ['已完成', week.completedItems],
-    ['待处理', week.pendingItems],
-    ['已顺延', week.carriedOverItems],
-    ['已放弃', week.droppedItems],
+    ['已完成', report.completedItems],
+    ['待处理', report.pendingItems],
+    ['已顺延', report.carriedOverItems],
+    ['已放弃', report.droppedItems],
   ] as const
   return (
     <div className="history">
@@ -62,23 +78,29 @@ export function SummaryHistoryView({
       <h1>历史总结</h1>
       <section className="digest">
         <div className="section-head">
-          <h2>本周智能摘要</h2>
-          <button onClick={() => setAnchor(today)}>本周</button>
+          <h2>{monthly ? '月度智能摘要' : '本周智能摘要'}</h2>
+          <div className="digest-tabs" role="group" aria-label="摘要周期">
+            <button data-testid="digest-tab-week" aria-pressed={mode === 'week'} onClick={() => setMode('week')}>本周摘要</button>
+            <button data-testid="digest-tab-month" aria-pressed={mode === 'month'} onClick={() => setMode('month')}>月度摘要</button>
+          </div>
         </div>
         <div className="week-switch">
-          <button aria-label="上一周" onClick={() => setAnchor(addDays(anchor, -7))}>
+          <button aria-label={monthly ? '上个月' : '上一周'} onClick={() => navigate(-1)}>
             <ChevronLeft size={14} />
           </button>
           <span>
-            {week.start} 至 {week.end}
+            {monthly ? monthly.label : `${report.start} 至 ${report.end}`}
           </span>
-          <button aria-label="下一周" onClick={() => setAnchor(addDays(anchor, 7))}>
+          <button aria-label={monthly ? '下个月' : '下一周'} onClick={() => navigate(1)}>
             <ChevronRight size={14} />
+          </button>
+          <button className="digest-jump" onClick={() => monthly ? setMonth(currentMonth) : setAnchor(today)}>
+            {monthly ? '本月' : '本周'}
           </button>
         </div>
         <div className="week-stats">
           <div>
-            <strong>{week.stats.completionRate}%</strong>
+            <strong>{report.stats.completionRate}%</strong>
             <span>完成率</span>
           </div>
           {categories.map(([name, items]) => (
@@ -89,8 +111,23 @@ export function SummaryHistoryView({
           ))}
         </div>
         <div className="track">
-          <i style={{ width: week.stats.completionRate + '%' }} />
+          <i style={{ width: report.stats.completionRate + '%' }} />
         </div>
+        {monthly && (
+          <div className="month-breakdown">
+            <div><span className="pill">活跃 {monthly.activeDays} 天 · 日清 {monthly.clearedDays} 天</span></div>
+            {DAILY_MOODS.some(mood => monthly.moodCounts[mood] > 0) && <div>
+              <span>本月状态分布</span>
+              {DAILY_MOODS.filter(mood => monthly.moodCounts[mood] > 0).map(mood => (
+                <span className="pill" key={mood}>{MOOD_LABELS[mood]} {monthly.moodCounts[mood]} 天</span>
+              ))}
+            </div>}
+            {monthly.topTags.length > 0 && <div>
+              <span>本月高频标签</span>
+              {monthly.topTags.map(({ tag, total }) => <span className="tag" key={tag}>#{tag} {total} 项</span>)}
+            </div>}
+          </div>
+        )}
         <details className="week-preview">
           <summary>查看分类清单</summary>
           {categories.map(([name, items]) => (
@@ -115,9 +152,9 @@ export function SummaryHistoryView({
         </details>
         <div className="report-actions">
           <ReportActions
-            weekly
-            markdown={() => week.markdown}
-            filename={week.start + '-日清周报.md'}
+            period={monthly ? 'monthly' : 'weekly'}
+            markdown={() => report.markdown}
+            filename={monthly ? monthly.start.slice(0, 7) + '-日清月报.md' : report.start + '-日清周报.md'}
             notify={notify}
           />
         </div>
@@ -134,6 +171,17 @@ export function SummaryHistoryView({
             ))}
           </div>
         </div>
+        {moods.length > 0 && (
+          <div className="filters history-moods" role="group" aria-label="按状态筛选">
+            <span>状态</span>
+            {moods.map(mood => (
+              <button key={mood} data-testid={`history-mood-filter-${mood}`} aria-pressed={activeMood === mood}
+                onClick={() => setMoodFilter(activeMood === mood ? null : mood)}>
+                {MOOD_LABELS[mood]}
+              </button>
+            ))}
+          </div>
+        )}
         {!visible.length && <p className="empty">暂无符合条件的记录</p>}
         {visible.map(({ date, stats, note }) => (
           <article className="history-day" key={date} data-testid="history-day" data-date={date}>

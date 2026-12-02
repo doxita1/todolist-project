@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addDays, diffDays, formatChineseDateLabel, formatLocalDate, formatTimeShort,
-  getMonthCalendarGrid, getNextMonday, getTodayKey, getWeekRange, isFridayOrWeekend, isValidDateKey, parseLocalDate,
+  getMonthCalendarGrid, getMonthRange, getNextMonday, getTodayKey, getWeekRange, isFridayOrWeekend, isValidDateKey, parseLocalDate, shiftMonth,
 } from '../../src/shared/date';
 
 afterEach(() => {
@@ -64,6 +64,24 @@ describe('local date keys', () => {
 });
 
 describe('calendar and date labels', () => {
+  it.each([[2024, 2, 29], [2026, 2, 28], [2026, 4, 30], [2026, 12, 31]])(
+    'enumerates every date of %i-%i', (year, month, days) => {
+      const prefix = `${year}-${String(month).padStart(2, '0')}`;
+      expect(getMonthRange(year, month)).toEqual({
+        year, month, label: `${year}年${month}月`, start: prefix + '-01', end: prefix + '-' + days,
+        dates: Array.from({ length: days }, (_, i) => prefix + '-' + String(i + 1).padStart(2, '0')),
+      });
+    },
+  );
+
+  it('shifts full calendar months in either direction across years', () => {
+    expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
+    expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
+    expect(shiftMonth(99, 12, 14)).toEqual({ year: 101, month: 2 });
+    expect(() => getMonthRange(2026, 0)).toThrow(RangeError);
+    expect(() => shiftMonth(2026, 1, 0.5)).toThrow(RangeError);
+  });
+
   it.each([
     ['2026-12-07', '2026-12-14', false],
     ['2026-12-01', '2026-12-07', false],

@@ -7,6 +7,7 @@ import { addDays, formatChineseDateLabel, formatTimeShort, getTodayKey, getWeekR
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkMonthlyCard, monthlyHistory } from './monthly-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
@@ -1113,6 +1114,54 @@ test('keyboard search navigates to task, inbox and exact review', async ({ deskt
   await page.keyboard.press('Control+e')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect((await snapshot(page)).data.summaries[date].reflection).toBe('保留这段新笔记')
+})
+
+test('Miku Night monthly digest exports Markdown and combines timeline filters', async ({ desktop: { page, app, dir } }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T12:00:00'))
+  await page.reload()
+  const data = monthlyHistory()
+  data.settings.theme = 'miku-dark'
+  const source = join(dir, 'monthly-history.json')
+  await writeFile(source, JSON.stringify(data))
+  expect(await page.evaluate(file => window.todoApi.importJson(file), source)).toMatchObject({ ok: true })
+  await page.getByTestId('nav-history').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku-dark')
+  await expect(page.getByTestId('digest-tab-week')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('digest-tab-month').click()
+  await checkMonthlyCard(page)
+  const preview = page.locator('.week-preview')
+  await preview.locator('summary').click()
+  await expect(preview.getByText('修订随笔', { exact: false })).toBeVisible()
+  await preview.locator('summary').click()
+  await page.getByTestId('monthly-copy-md-btn').click()
+  await expect.poll(() => clipboard(page)).toContain('# 2026年12月 日清月报')
+  const copied = await clipboard(page)
+  expect(copied).toContain('本月状态分布：顺畅 1 天 · 充实 2 天')
+  expect(copied).toContain('2026-12-07 · 归档照片（已顺延至 2026-12-18）')
+  const output = join(dir, 'monthly.md')
+  await saveDialog(app, output)
+  await page.getByTestId('monthly-export-md-btn').click()
+  await expect.poll(() => readFile(output, 'utf8').catch(() => '')).toBe(copied)
+
+  const mood = page.getByTestId('history-mood-filter-fulfilled')
+  const days = page.getByTestId('history-day')
+  await expect(page.getByTestId('history-mood-filter-tired')).toHaveCount(0)
+  await mood.click()
+  await expect(days).toHaveCount(2)
+  await expect(days.first()).toHaveAttribute('data-date', '2026-12-14')
+  await expect(days.last()).toHaveAttribute('data-date', '2026-12-01')
+  await page.getByRole('button', { name: '含未完成项' }).click()
+  await expect(days).toHaveCount(0)
+  await expect(page.getByText('暂无符合条件的记录')).toBeVisible()
+  await page.getByRole('button', { name: '已写复盘' }).click()
+  await expect(days).toHaveCount(1)
+  await expect(days.first()).toHaveAttribute('data-date', '2026-12-01')
+  await mood.click()
+  await expect(days).toHaveCount(2)
+  await page.getByRole('button', { name: '全部记录' }).click()
+  await mood.click()
+  await page.locator('main.scroll').evaluate(el => el.scrollTop = 0)
+  await shot(page, 'iter19-desktop-monthly-miku-night')
 })
 
 test('weekly digest, Markdown export and chronological history filters', async ({

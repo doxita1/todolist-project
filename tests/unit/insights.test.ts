@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../src/shared/date'
-import { addTodo, buildInsightsReport, upsertDailySummary } from '../../src/shared/domain'
+import { addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
 import type { AppData, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
 
@@ -8,6 +8,64 @@ function task(data: AppData, date: string | null, status: TodoStatus, ...tags: s
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+describe('monthly digest', () => {
+  it('aggregates the inclusive calendar month and orders tasks and reflections', () => {
+    let data = createEmptyAppData()
+    task(data, '2024-03-01', 'completed', 'outside')
+    task(data, '2024-01-31', 'pending', 'outside')
+    task(data, null, 'pending', 'inbox')
+    task(data, '2024-02-29', 'pending', 'a')
+    task(data, '2024-02-29', 'completed', 'b')
+    task(data, '2024-02-01', 'completed', 'a', 'c')
+    task(data, '2024-02-01', 'completed', 'a', 'b')
+    task(data, '2024-02-01', 'carried_over', 'd', 'e')
+    task(data, '2024-02-01', 'dropped', 'f')
+    task(data, '2024-02-10', 'pending')
+    data.todos.reverse()
+    data = upsertDailySummary(data, '2024-02-29', { mood: 'fulfilled', markReviewed: true })
+    data = upsertDailySummary(data, '2024-02-15', { mood: 'smooth', markReviewed: true })
+    data = upsertDailySummary(data, '2024-02-02', { mood: 'fulfilled', reflection: '读完序言' })
+    data = upsertDailySummary(data, '2024-01-31', { mood: 'calm', reflection: '上月记录' })
+    const before = structuredClone(data)
+    const report = buildMonthlySummaryReport(data, 2024, 2)
+    expect(report).toMatchObject({
+      year: 2024, month: 2, label: '2024年2月', start: '2024-02-01', end: '2024-02-29',
+      stats: { total: 7, completed: 3, pending: 2, carriedOver: 1, dropped: 1, completionRate: 43 },
+      activeDays: 4, clearedDays: 3, moodCounts: { fulfilled: 2, smooth: 1, tired: 0, calm: 0 },
+    })
+    expect(report.completedItems.map(t => [t.date, t.order])).toEqual([
+      ['2024-02-01', 0], ['2024-02-01', 1], ['2024-02-29', 1],
+    ])
+    expect(report.pendingItems.map(t => t.date)).toEqual(['2024-02-10', '2024-02-29'])
+    expect(report.reflections.map(s => s.date)).toEqual(['2024-02-02', '2024-02-15', '2024-02-29'])
+    expect(report.topTags).toEqual([
+      { tag: 'a', total: 3, completed: 2, ratio: 2 / 3 },
+      { tag: 'b', total: 2, completed: 2, ratio: 1 },
+      { tag: 'c', total: 1, completed: 1, ratio: 1 },
+      { tag: 'd', total: 1, completed: 0, ratio: 0 },
+      { tag: 'e', total: 1, completed: 0, ratio: 0 },
+    ])
+    for (const line of ['# 2024年2月 日清月报', '完成率 43%（3/7）', '活跃 4 天 · 日清 3 天',
+      '本月状态分布：顺畅 1 天 · 充实 2 天', '本月高频标签：#a 3 项', '## 已完成', '## 待完成',
+      '## 已顺延', '## 已放弃', '## 每日复盘', '今日复盘：读完序言']) {
+      expect(report.markdown).toContain(line)
+    }
+    expect(report.markdown).not.toMatch(/inbox|outside|上月记录|2024-03|平稳/)
+    expect(data).toEqual(before)
+  })
+
+  it('keeps empty monthly sections copyable and omits unrecorded moods and tags', () => {
+    const report = buildMonthlySummaryReport(createEmptyAppData(), 2026, 12)
+    expect(report).toMatchObject({
+      stats: { total: 0, completionRate: 0 }, activeDays: 0, clearedDays: 0, reflections: [], topTags: [],
+      moodCounts: { fulfilled: 0, smooth: 0, tired: 0, calm: 0 },
+    })
+    expect(report.markdown).toContain('## 已完成\n\n无')
+    expect(report.markdown).toContain('## 每日复盘\n\n未填写')
+    expect(report.markdown).not.toMatch(/本月状态分布|本月高频标签/)
+  })
+})
 
 describe('28-day insights', () => {
   it('returns four consecutive empty weeks, oldest first, across a leap day', () => {

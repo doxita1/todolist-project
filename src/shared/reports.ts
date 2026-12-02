@@ -1,7 +1,8 @@
-import { addDays, diffDays, getMonthCalendarGrid, getWeekRange } from './date';
+import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange } from './date';
+import { DAILY_MOODS } from './types';
 import type {
-  AppData, CalendarDayIndicator, DailyMood, DailyReport, DateKey, DayStats, SearchHit,
-  HeatmapDay, HeatmapLevel, InsightsReport, TagInsight, TodoItem, WeeklySummaryReport,
+  AppData, CalendarDayIndicator, DailyMood, DailyReport, DailySummary, DateKey, DayStats, SearchHit,
+  HeatmapDay, HeatmapLevel, InsightsReport, MonthlySummaryReport, TagInsight, TodoItem, WeeklySummaryReport,
 } from './types';
 
 export const MOOD_LABELS: Record<DailyMood, string> = {
@@ -68,6 +69,22 @@ function heatmapLevel(stats: DayStats, reviewed: boolean): HeatmapLevel {
   return stats.completionRate < 50 ? 1 : 2;
 }
 
+function countTags(tags: Map<string, TagInsight>, todo: TodoItem) {
+  for (const tag of todo.tags) {
+    const insight = tags.get(tag) ?? { tag, total: 0, completed: 0, ratio: 0 };
+    insight.total++;
+    if (todo.status === 'completed') insight.completed++;
+    tags.set(tag, insight);
+  }
+}
+
+function rankTags(tags: Map<string, TagInsight>): TagInsight[] {
+  return [...tags.values()]
+    .sort((a, b) => b.total - a.total || b.completed - a.completed || a.tag.localeCompare(b.tag, 'zh-CN'))
+    .slice(0, 5)
+    .map(tag => ({ ...tag, ratio: tag.completed / tag.total }));
+}
+
 export function buildInsightsReport(data: AppData, anchorDate: DateKey): InsightsReport {
   const start = addDays(anchorDate, -27);
   const byDate = new Map<DateKey, DayStats>();
@@ -77,13 +94,7 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
     const stats = byDate.get(todo.date) ?? emptyStats();
     countItem(stats, todo);
     byDate.set(todo.date, stats);
-    if (todo.date < start) continue;
-    for (const tag of todo.tags) {
-      const insight = tags.get(tag) ?? { tag, total: 0, completed: 0, ratio: 0 };
-      insight.total++;
-      if (todo.status === 'completed') insight.completed++;
-      tags.set(tag, insight);
-    }
+    if (todo.date >= start) countTags(tags, todo);
   }
 
   const cleared = new Set<DateKey>();
@@ -112,12 +123,8 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
     return { date, total, completed, pending, completionRate, reviewed,
       cleared: cleared.has(date), level: heatmapLevel(stats, reviewed) };
   });
-  const topTags = [...tags.values()]
-    .sort((a, b) => b.total - a.total || b.completed - a.completed || a.tag.localeCompare(b.tag, 'zh-CN'))
-    .slice(0, 5)
-    .map(tag => ({ ...tag, ratio: tag.completed / tag.total }));
   return {
-    anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags,
+    anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags: rankTags(tags),
     completedLast28: heatmap.reduce((sum, day) => sum + day.completed, 0),
     activeDaysLast28: heatmap.filter(day => day.total > 0 || day.reviewed).length,
   };
@@ -208,14 +215,14 @@ export function buildDailyMarkdownReport(data: AppData, dateKey: DateKey): strin
   ].join('\n\n');
 }
 
-export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey): WeeklySummaryReport {
-  const range = getWeekRange(anchorDateKey);
+function periodTodos(data: AppData, start: DateKey, end: DateKey) {
   const todos = data.todos.filter(todo =>
-    todo.bucket === 'day' && todo.date !== null && todo.date >= range.start && todo.date <= range.end,
+    todo.bucket === 'day' && todo.date !== null && todo.date >= start && todo.date <= end,
   );
-  todos.sort((a, b) => a.date!.localeCompare(b.date!) || byOrder(a, b));
-  const items = reportItems(todos);
-  const reflections = range.dates.flatMap(date => data.summaries[date] ?? []);
+  return todos.sort((a, b) => a.date!.localeCompare(b.date!) || byOrder(a, b));
+}
+
+function periodSections(items: ReturnType<typeof reportItems>, reflections: DailySummary[]) {
   const datedList = (rows: TodoItem[]) => list(rows.map(todo => `${todo.date} · ${describeTodo(todo)}`));
   const notes = reflections.map(summary => [
     '### ' + summary.date,
@@ -223,15 +230,54 @@ export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey):
     '今日复盘：' + (summary.reflection.trim() || '未填写'),
     '明日重点：' + (summary.nextDayFocus.trim() || '未填写'),
   ].join('\n\n'));
-  const markdown = [
-    `# 日清周报（${range.start} 至 ${range.end}）`, completionLine(items.stats),
+  return [
     '## 已完成', datedList(items.completedItems),
     '## 待完成', datedList(items.pendingItems),
     '## 已顺延', datedList(items.carriedOverItems),
     '## 已放弃', datedList(items.droppedItems),
     '## 每日复盘', notes.join('\n\n') || '未填写',
+  ];
+}
+
+export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey): WeeklySummaryReport {
+  const range = getWeekRange(anchorDateKey);
+  const items = reportItems(periodTodos(data, range.start, range.end));
+  const reflections = range.dates.flatMap(date => data.summaries[date] ?? []);
+  const markdown = [
+    `# 日清周报（${range.start} 至 ${range.end}）`, completionLine(items.stats), ...periodSections(items, reflections),
   ].join('\n\n');
   return { ...range, ...items, reflections, markdown };
+}
+
+export function buildMonthlySummaryReport(data: AppData, year: number, month: number): MonthlySummaryReport {
+  const { start, end, dates, label } = getMonthRange(year, month);
+  const todos = periodTodos(data, start, end);
+  const items = reportItems(todos);
+  const days = getDayStatsByDate(todos);
+  const reflections = dates.flatMap(date => data.summaries[date] ?? []);
+  const moodCounts: Record<DailyMood, number> = { smooth: 0, fulfilled: 0, calm: 0, tired: 0 };
+  for (const summary of reflections) {
+    if (summary.mood) moodCounts[summary.mood]++;
+  }
+  let activeDays = 0;
+  let clearedDays = 0;
+  for (const date of dates) {
+    const stats = days.get(date);
+    const reviewed = data.summaries[date]?.reviewedAt;
+    if (stats || reviewed) activeDays++;
+    if (reviewed || (stats && stats.completed > 0 && stats.pending === 0)) clearedDays++;
+  }
+  const tags = new Map<string, TagInsight>();
+  for (const todo of todos) countTags(tags, todo);
+  const topTags = rankTags(tags);
+  const moods = DAILY_MOODS.filter(mood => moodCounts[mood]).map(mood => `${MOOD_LABELS[mood]} ${moodCounts[mood]} 天`);
+  const markdown = [
+    `# ${label} 日清月报`, completionLine(items.stats), `活跃 ${activeDays} 天 · 日清 ${clearedDays} 天`,
+    ...(moods.length ? ['本月状态分布：' + moods.join(' · ')] : []),
+    ...(topTags.length ? ['本月高频标签：' + topTags.map(t => `#${inlineText(t.tag)} ${t.total} 项`).join(' · ')] : []),
+    ...periodSections(items, reflections),
+  ].join('\n\n');
+  return { year, month, label, start, end, ...items, activeDays, clearedDays, reflections, moodCounts, topTags, markdown };
 }
 
 // Keep a match in a long note or reflection visible in the result preview.

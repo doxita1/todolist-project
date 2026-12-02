@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkMonthlyCard, monthlyHistory } from './monthly-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
@@ -437,6 +438,37 @@ test('Android expanded Inbox row opens a fitted focus sheet and saves completion
   await row.getByTestId('todo-expand-btn').tap()
   await expect(row.getByRole('checkbox', { name: '挑出喜欢的段落' })).toBeChecked()
   await expect(focus).toHaveCount(0)
+})
+
+test('Android monthly digest navigates by touch and filters historical moods at 390px', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T12:00:00'))
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), monthlyHistory())
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-history').tap()
+  await page.getByTestId('digest-tab-month').tap()
+  const card = page.locator('.digest')
+  await checkMonthlyCard(page)
+  await card.getByRole('button', { name: '上个月' }).tap()
+  await expect(card.locator('.week-switch')).toContainText('2026年11月')
+  await expect(card).toContainText('平稳 1 天')
+  await expect(card).not.toContainText('本月高频标签')
+  await card.getByRole('button', { name: '本月', exact: true }).tap()
+  await checkMonthlyCard(page)
+  await page.getByTestId('history-mood-filter-fulfilled').tap()
+  await expect(page.getByTestId('history-day')).toHaveCount(2)
+  await expect(page.getByTestId('history-mood-badge')).toHaveText(['充实', '充实'])
+  await page.locator('main.scroll').evaluate(el => el.scrollTop = 0)
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('main.scroll'), card, page.locator('.history-moods')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    if (theme === 'light') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter19-android-monthly.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+  }
 })
 
 test('Android History fits the insights card and opens a tapped date', async ({ page }) => {

@@ -70,9 +70,31 @@ export function getWeekRange(dateKey: DateKey): { start: DateKey; end: DateKey; 
   return { start, end: addDays(start, 6), dates };
 }
 
-export function getMonthCalendarGrid(year: number, month: number): CalendarCell[] {
+function monthStart(year: number, month: number): DateKey {
   if (!Number.isInteger(month) || month < 1 || month > 12) throw new RangeError('月份必须为 1 至 12');
-  const first = dateKeyFromParts(year, month, 1);
+  return dateKeyFromParts(year, month, 1);
+}
+
+export function getMonthRange(year: number, month: number) {
+  const start = monthStart(year, month);
+  const last = calendarDate(start);
+  last.setUTCMonth(month, 0);
+  const days = last.getUTCDate();
+  const dates = Array.from({ length: days }, (_, i) => dateKeyFromParts(year, month, i + 1));
+  return { year, month, start, end: dates[days - 1]!, dates, label: `${year}年${month}月` };
+}
+
+export function shiftMonth(year: number, month: number, delta: number) {
+  if (!Number.isInteger(delta)) throw new RangeError('月数必须为整数');
+  const date = calendarDate(monthStart(year, month));
+  date.setUTCMonth(date.getUTCMonth() + delta);
+  const nextYear = date.getUTCFullYear();
+  if (!(nextYear >= 0 && nextYear <= 9999)) throw new RangeError('日期年份超出范围');
+  return { year: nextYear, month: date.getUTCMonth() + 1 };
+}
+
+export function getMonthCalendarGrid(year: number, month: number): CalendarCell[] {
+  const first = monthStart(year, month);
   const start = addDays(first, -mondayOffset(first));
   const last = calendarDate(first);
   last.setUTCMonth(month, 0);

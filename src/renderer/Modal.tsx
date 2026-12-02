@@ -58,25 +58,31 @@ export function Modal({
   )
 }
 
+const reportLabels = {
+  summary: { copy: '复制 Markdown 日报', copied: '已复制今日 Markdown 日报', save: '导出 .md' },
+  weekly: { copy: '复制本周 Markdown 摘要', copied: '已复制本周 Markdown 摘要', save: '导出周报 .md' },
+  monthly: { copy: '复制本月 Markdown 月报', copied: '已复制本月 Markdown 月报', save: '导出月报 .md' },
+}
+
 export function ReportActions({
-  weekly = false,
+  period = 'summary',
   filename,
   markdown,
   notify,
 }: {
-  weekly?: boolean
+  period?: keyof typeof reportLabels
   filename: string
   markdown: () => Promise<string | undefined> | string
   notify: Notify
 }) {
-  const prefix = weekly ? 'weekly' : 'summary'
+  const labels = reportLabels[period]
   async function run(copy: boolean) {
     try {
       const content = await markdown()
       if (content === undefined) return
       if (copy) {
         await getPlatformRuntime().copyText(content)
-        notify(weekly ? '已复制本周 Markdown 摘要' : '已复制今日 Markdown 日报')
+        notify(labels.copied)
       } else {
         const result = await getPlatformRuntime().exportMarkdown(filename, content)
         if (result.ok) notify('已导出 ' + filename)
@@ -88,13 +94,13 @@ export function ReportActions({
   }
   return (
     <>
-      <button className="quiet-btn" data-testid={prefix + '-copy-md-btn'} onClick={() => run(true)}>
+      <button className="quiet-btn" data-testid={period + '-copy-md-btn'} onClick={() => run(true)}>
         <Copy size={14} />
-        {weekly ? '复制本周 Markdown 摘要' : '复制 Markdown 日报'}
+        {labels.copy}
       </button>
-      <button className="quiet-btn" data-testid={prefix + '-export-md-btn'} onClick={() => run(false)}>
+      <button className="quiet-btn" data-testid={period + '-export-md-btn'} onClick={() => run(false)}>
         <Download size={14} />
-        {weekly ? '导出周报 .md' : '导出 .md'}
+        {labels.save}
       </button>
     </>
   )

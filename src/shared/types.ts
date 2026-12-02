@@ -161,10 +161,9 @@ export interface DailyReport {
   summary: DailySummary | null;
 }
 
-export interface WeeklySummaryReport {
+interface SummaryReport {
   start: DateKey;
   end: DateKey;
-  dates: DateKey[];
   stats: DayStats;
   completedItems: TodoItem[];
   pendingItems: TodoItem[];
@@ -172,6 +171,20 @@ export interface WeeklySummaryReport {
   droppedItems: TodoItem[];
   reflections: DailySummary[];
   markdown: string;
+}
+
+export interface WeeklySummaryReport extends SummaryReport {
+  dates: DateKey[];
+}
+
+export interface MonthlySummaryReport extends SummaryReport {
+  year: number;
+  month: number;
+  label: string;
+  activeDays: number;
+  clearedDays: number;
+  moodCounts: Record<DailyMood, number>;
+  topTags: TagInsight[];
 }
 
 export interface SearchHit {
