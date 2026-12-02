@@ -1,12 +1,33 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  addDays, diffDays, formatChineseDateLabel, formatLocalDate, formatTimeShort,
+  addDays, diffDays, formatChineseDateLabel, formatLocalDate, formatTimeShort, getNextRecurrenceDate,
   getMonthCalendarGrid, getMonthRange, getNextMonday, getTodayKey, getWeekRange, isFridayOrWeekend, isValidDateKey, parseLocalDate, shiftMonth,
 } from '../../src/shared/date';
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+describe('calendar recurrence', () => {
+  it.each([
+    ['daily', '2026-03-08', '2026-03-09'],
+    ['weekdays', '2026-12-03', '2026-12-04'],
+    ['weekdays', '2026-12-04', '2026-12-07'],
+    ['weekdays', '2026-12-05', '2026-12-07'],
+    ['weekdays', '2026-12-06', '2026-12-07'],
+    ['weekly', '2026-10-30', '2026-11-06'],
+    ['monthly', '2026-01-31', '2026-02-28'],
+    ['monthly', '2024-01-31', '2024-02-29'],
+    ['monthly', '2026-03-31', '2026-04-30'],
+    ['monthly', '2026-12-15', '2027-01-15'],
+    ['monthly', '0099-12-31', '0100-01-31'],
+  ] as const)('%s from %s is %s across time zones', (rule, from, expected) => {
+    for (const zone of ['Asia/Shanghai', 'America/Los_Angeles']) {
+      vi.stubEnv('TZ', zone);
+      expect(getNextRecurrenceDate(from, rule)).toBe(expected);
+    }
+  });
 });
 
 describe('local date keys', () => {

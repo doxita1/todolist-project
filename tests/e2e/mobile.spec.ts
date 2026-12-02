@@ -44,6 +44,54 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 37 Android weekly recurrence fits every theme and schedules from Today, Upcoming and Focus', async ({ page }) => {
+  const today = '2026-12-03'
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理本周排练笔记'
+  await id('quick-add-input').fill(title + ' 每周')
+  await expect(id('parsed-recurrence-pill')).toHaveText('每周')
+  await id('quick-add-submit').tap()
+  await id('todo-expand-btn').tap()
+  const weekly = id('detail-recurrence-weekly'), selector = id('detail-recurrence-row')
+  await expect(weekly).toHaveAttribute('aria-pressed', 'true')
+  await weekly.tap()
+  await expect(id('todo-recurrence-badge')).toHaveCount(0)
+  await id('detail-recurrence-daily').tap()
+  await expect(id('todo-recurrence-badge')).toHaveText('每天')
+  await weekly.tap()
+  await expect(id('todo-recurrence-badge')).toHaveText('每周')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(selector.getByRole('button')).toHaveText(['每天', '工作日', '每周', '每月'])
+    await expectFitsPhone(page.locator('html'))
+    await expectFitsPhone(selector)
+    expect(await selector.getByRole('button').evaluateAll(nodes => nodes.every(el =>
+      el.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top))).toBe(true)
+  }
+  await expect(id('todo-recurrence-badge')).toBeInViewport()
+  await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+  const png = await page.screenshot({ path: '.tmp/screenshots/iter37-android-recurrence-miku-dark.png', animations: 'disabled' })
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+  const notice = (days: number) => `已完成，已自动安排下次（${addDays(today, days)}）`
+  await id('todo-checkbox').tap()
+  await expect(page.locator('.notice')).toHaveText(notice(7))
+  await id('mobile-nav-upcoming').tap()
+  const group = id('upcoming-day-group')
+  await expect(group).toHaveAttribute('data-date', addDays(today, 7))
+  await expect(group.getByTestId('todo-recurrence-badge')).toHaveText('每周')
+  await group.getByRole('checkbox', { name: '完成 ' + title }).tap()
+  await expect(page.locator('.notice')).toHaveText(notice(14))
+  await expect(group).toHaveAttribute('data-date', addDays(today, 14))
+  await group.getByRole('button', { name: title }).tap()
+  await id('todo-expand-btn').tap()
+  await id('todo-focus-btn').tap()
+  await id('focus-complete-btn').tap()
+  await expect(page.locator('.notice')).toHaveText(notice(21))
+})
+
 test('Iteration 35 Android long-press sheet fits every theme and selects the held task', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)

@@ -187,6 +187,7 @@ function applyEdit(data: AppData, command: Command): AppData {
         date: command.date,
         referenceDate: command.referenceDate,
         ignoreDateParse: command.ignoreDateParse,
+        ignoreRecurrenceParse: command.ignoreRecurrenceParse,
         preserveTitle: command.preserveTitle,
         priority: command.important ? 'high' : 'normal',
       }).data
@@ -241,7 +242,7 @@ function applyEdit(data: AppData, command: Command): AppData {
     case 'template-from-todo':
       return domain.createTemplateFromTodo(data, command.id)
     case 'template-add': {
-      const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true, ignoreEstimateParse: true })
+      const parsed = parseQuickInput(command.rawTitle, undefined, { ignoreDateParse: true, ignoreEstimateParse: true, ignoreRecurrenceParse: true })
       return todayTemplates(
         domain.addDailyTemplate(data, {
           ...parsed,

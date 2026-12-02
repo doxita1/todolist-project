@@ -1,6 +1,6 @@
 import { isValidDateKey } from './date';
 import { DEFAULT_QUICK_ADD_SHORTCUT } from './shortcut';
-import { DAILY_MOODS } from './types';
+import { DAILY_MOODS, TASK_RECURRENCES } from './types';
 import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, TrashedTodo, WeekdayNumber } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
@@ -90,6 +90,8 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
       && row.carryOverCount >= 0 ? row.carryOverCount : 0,
   };
   if (typeof row.note === 'string') todo.note = row.note;
+  const recurrence = TASK_RECURRENCES.find(kind => kind === row.recurrence);
+  if (recurrence) todo.recurrence = recurrence;
   const estimate = normalizeEstimateMinutes(row.estimateMinutes);
   if (estimate !== undefined) todo.estimateMinutes = estimate;
   if (typeof row.focusSeconds === 'number' && Number.isSafeInteger(row.focusSeconds) && row.focusSeconds > 0) {
@@ -100,7 +102,7 @@ function normalizeTodo(row: Fields, id: string, title: string, index: number): T
     if (completedAt) todo.completedAt = completedAt;
   }
   if (status === 'dropped' && typeof row.dropReason === 'string') todo.dropReason = row.dropReason;
-  for (const key of ['carriedFromId', 'carriedToId', 'templateId'] as const) {
+  for (const key of ['carriedFromId', 'carriedToId', 'templateId', 'nextSpawnedId'] as const) {
     const link = text(row[key]).trim();
     if (link) todo[key] = link;
   }

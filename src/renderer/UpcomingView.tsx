@@ -4,16 +4,18 @@ import { addDays, formatChineseDateLabel } from '../shared/date'
 import { formatEstimateDuration } from '../shared/reports'
 import type { DateKey, TodoItem, UpcomingAgenda } from '../shared/types'
 import { QuickAddBar } from './QuickAddBar'
+import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { useStore } from './store'
 import { chime } from './utils/sound'
 import './styles/upcoming.css'
 
-export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox }: {
+export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify }: {
   agenda: UpcomingAgenda
   today: DateKey
   select: (date: DateKey, taskId?: string) => void
   afterAdd: (destination?: DateKey, message?: string) => void
   goToInbox: () => void
+  notify: (message: string) => void
 }) {
   const { data, change, theme } = useStore()
   const tomorrow = addDays(today, 1)
@@ -36,7 +38,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
   const inboxPending = agenda.totalPending ? 0 : data.todos.filter(todo => todo.bucket === 'inbox' && todo.status === 'pending').length
 
   async function complete(todo: TodoItem) {
-    if (await change({ type: 'toggle', id: todo.id }) && data.settings.completionSound) chime(theme)
+    if (await change({ type: 'complete', id: todo.id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme)
   }
   async function move(id: string, date: DateKey) {
     if (await change({ type: 'move', id, date })) afterAdd(undefined, date === today ? '已移入今天' : '已延后一天')
@@ -88,6 +90,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
               {todo.priority === 'high' && <span className="gold" aria-label="重要">★</span>}
               {todo.tags.map(value => <span className="tag" key={value}>#{value}</span>)}
               {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
+              {todo.recurrence && <RecurrenceBadge kind={todo.recurrence} />}
               {todo.subtasks.length > 0 && <span className="subbadge"><ListChecks size={12} />
                 {todo.subtasks.filter(sub => sub.completed).length}/{todo.subtasks.length}</span>}
             </div>

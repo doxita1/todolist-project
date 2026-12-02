@@ -76,6 +76,9 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
       const winner = newer ? todo : previous
       const focusSeconds = Math.max(previous.focusSeconds ?? 0, todo.focusSeconds ?? 0)
       merged = focusSeconds > (winner.focusSeconds ?? 0) ? { ...winner, focusSeconds } : winner
+      // Older clients can edit the parent without knowing its successor link.
+      const nextSpawnedId = previous.nextSpawnedId ?? todo.nextSpawnedId
+      if (!merged.nextSpawnedId && nextSpawnedId) merged = { ...merged, nextSpawnedId }
       if (merged === previous) continue
       stats.updatedTodos++
       if (newer) {

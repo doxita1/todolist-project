@@ -18,12 +18,13 @@ import {
   Undo2,
   GripVertical,
 } from 'lucide-react'
-import { addDays, formatTimeShort, getNextMonday, getTodayKey } from '../shared/date'
+import { addDays, formatTimeShort, getNextMonday, getTodayKey, RECURRENCE_LABELS } from '../shared/date'
 import { hasTemplateTitle } from '../shared/domain'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
 import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput } from '../shared/parser'
-import type { TodoItem } from '../shared/types'
+import { TASK_RECURRENCES, type TodoItem } from '../shared/types'
+import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
 import type { Reschedule } from './useDateDrop'
@@ -218,7 +219,7 @@ export const TodoRow = memo(function TodoRow({
   async function toggle() {
     if (!active && !done) return
     const check = active && isMikuTheme(theme) ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
-    if (await change({ type: 'toggle', id })) {
+    if (await change({ type: 'toggle', id }, recurrenceNotice(todo, notify))) {
       if (check) showRipple(check)
       if (active && completionSound) chime(theme)
     }
@@ -362,6 +363,7 @@ export const TodoRow = memo(function TodoRow({
               </span>
             )}
             {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
+            {todo.recurrence && <RecurrenceBadge kind={todo.recurrence} />}
             {!!todo.focusSeconds && <span className="subbadge" data-testid="todo-focus-pill" aria-label={'专注 ' + formatFocusDuration(todo.focusSeconds)}>
               <Timer size={12} aria-hidden="true" />{formatFocusDuration(todo.focusSeconds)}
             </span>}
@@ -456,6 +458,14 @@ export const TodoRow = memo(function TodoRow({
           <DetailTagsEditor todo={todo} />
           {active && <DetailReschedule {...{ todo, today, reschedule }} />}
           <DetailEstimate minutes={todo.estimateMinutes} set={estimateMinutes => void change({ type: 'edit', id, patch: { estimateMinutes } })} />
+          {!inbox && <div className="detail-chips detail-recurrence" role="group" aria-label="重复" data-testid="detail-recurrence-row">
+            <span className="eyebrow">重复</span>
+            {TASK_RECURRENCES.map(kind => <button key={kind} data-testid={'detail-recurrence-' + kind}
+              aria-pressed={todo.recurrence === kind}
+              onClick={() => change({ type: 'edit', id, patch: { recurrence: todo.recurrence === kind ? null : kind } })}>
+              {RECURRENCE_LABELS[kind]}
+            </button>)}
+          </div>}
           <div className="subtask-heading">
             <div className="eyebrow">子任务 {todo.subtasks.length > 0 && `${completedSubs}/${todo.subtasks.length}`}</div>
             {completedSubs > 0 && todo.subtasks.length >= 2 && (

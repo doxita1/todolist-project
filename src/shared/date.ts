@@ -1,4 +1,8 @@
-import type { CalendarCell, DateKey } from './types';
+import type { CalendarCell, DateKey, TaskRecurrence } from './types';
+
+export const RECURRENCE_LABELS: Record<TaskRecurrence, string> = {
+  daily: '每天', weekdays: '工作日', weekly: '每周', monthly: '每月',
+};
 
 export const DAY_MS = 86_400_000;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const;
@@ -50,6 +54,23 @@ export function addDays(dateKey: DateKey, delta: number): DateKey {
 
 export function diffDays(from: DateKey, to: DateKey): number {
   return (calendarDate(to).getTime() - calendarDate(from).getTime()) / DAY_MS;
+}
+
+export function getNextRecurrenceDate(fromDate: DateKey, recurrence: TaskRecurrence): DateKey {
+  switch (recurrence) {
+    case 'daily': return addDays(fromDate, 1);
+    case 'weekdays': {
+      const weekday = mondayOffset(fromDate);
+      return addDays(fromDate, weekday >= 4 ? 7 - weekday : 1);
+    }
+    case 'weekly': return addDays(fromDate, 7);
+    case 'monthly': {
+      const calendar = calendarDate(fromDate);
+      const day = calendar.getUTCDate();
+      calendar.setUTCMonth(calendar.getUTCMonth() + 2, 0); // Last day of the next month.
+      return dateKeyFromParts(calendar.getUTCFullYear(), calendar.getUTCMonth() + 1, Math.min(day, calendar.getUTCDate()));
+    }
+  }
 }
 
 export function mondayOffset(dateKey: DateKey): number {

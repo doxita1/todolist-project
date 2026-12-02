@@ -5,6 +5,7 @@ import { getTodayKey } from '../shared/date'
 import { formatFocusDuration, getDayTodos, getInboxTodos } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
+import { recurrenceNotice } from './TaskRecurrence'
 import { isTextEntry } from './keyboard'
 import { getPlatformRuntime } from './platform/runtime'
 import { useStore } from './store'
@@ -234,7 +235,9 @@ function Checklist({ todo }: { todo: TodoItem }) {
   </section>
 }
 
-export default function FocusModal({ id, next, close }: { id: string; next: (id: string) => void; close: () => void }) {
+export default function FocusModal({ id, next, close, notify }: {
+  id: string; next: (id: string) => void; close: () => void; notify: (message: string) => void
+}) {
   const { data, theme, change, saving, error } = useStore()
   const todo = id ? data.todos.find(item => item.id === id) : undefined
   const { session, running, edit } = useFocusTimers(todo)
@@ -246,7 +249,7 @@ export default function FocusModal({ id, next, close }: { id: string; next: (id:
   const complete = async () => {
     if (saving) return
     if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
-    if (await change({ type: 'complete', id }) && data.settings.completionSound) chime(theme)
+    if (await change({ type: 'complete', id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme)
   }
   const kicker = <div className="focus-kicker"><Focus size={15} />
     {isMikuTheme(theme) ? '01 · FOCUS STAGE' : '专注模式 · FOCUS'}

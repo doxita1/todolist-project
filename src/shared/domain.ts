@@ -1,9 +1,9 @@
-import { DAY_MS, getTodayKey, isValidDateKey, mondayOffset } from './date'
+import { DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
 import { normalizeEstimateMinutes, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
-  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
+  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TaskRecurrence, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
@@ -147,6 +147,8 @@ interface AddTodoInput {
   rawTitle: string
   referenceDate?: DateKey
   ignoreDateParse?: boolean
+  ignoreRecurrenceParse?: boolean
+  recurrence?: TaskRecurrence
   preserveTitle?: boolean
   estimateMinutes?: number
   bucket: TodoBucket
@@ -161,14 +163,17 @@ export function addTodo(data: AppData, input: AddTodoInput): { data: AppData; it
   const now = input.now ?? new Date()
   const parsed = parseQuickInput(requireTitle(input.rawTitle), input.referenceDate ?? getTodayKey(now), {
     ignoreDateParse: input.ignoreDateParse,
+    ignoreRecurrenceParse: input.ignoreRecurrenceParse,
+    preserveTitle: input.preserveTitle,
   })
   const bucket = parsed.date ? 'day' : input.bucket
   const date = parsed.date ?? (bucket === 'day' ? input.date ?? null : null)
   const item = createTodo({
-    bucket, date, title: input.preserveTitle ? input.rawTitle : parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
+    bucket, date, title: parsed.title, tags: [...parsed.tags, ...(input.tags ?? [])],
     priority: parsed.priority === 'high' || input.priority === 'high' ? 'high' : 'normal',
     note: input.note,
     estimateMinutes: input.estimateMinutes ?? parsed.estimateMinutes,
+    recurrence: input.recurrence ?? parsed.recurrence,
   }, nextOrder(data, bucket, date), now.toISOString())
   return { data: { ...data, todos: [...data.todos, item] }, item }
 }
@@ -184,6 +189,7 @@ function createTodo(input: BatchAddItem & { note?: string }, order: number, stam
     title: requireTitle(input.title),
     ...(input.note !== undefined && { note: input.note }),
     ...(estimateMinutes !== undefined && { estimateMinutes }),
+    ...(input.recurrence && { recurrence: input.recurrence }),
     tags: cleanTags(input.tags),
     priority: input.priority,
     subtasks: [],
@@ -196,31 +202,43 @@ function createTodo(input: BatchAddItem & { note?: string }, order: number, stam
   }
 }
 
-export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Date()): {
-  data: AppData; addedItems: TodoItem[]
-} {
-  if (!items.length) return { data, addedItems: [] }
-  const stamp = now.toISOString()
+function allocateOrders(data: AppData) {
   // Each day has its own manual order. The null key is the Inbox.
   const orders = new Map<DateKey | null, number>()
   for (const todo of data.todos) {
     orders.set(todo.date, Math.max(orders.get(todo.date) ?? 0, todo.order + 1))
   }
-  const addedItems = items.map(input => {
-    const date = input.bucket === 'inbox' ? null : input.date
+  return (date: DateKey | null) => {
     const order = orders.get(date) ?? 0
     orders.set(date, order + 1)
-    return createTodo({ ...input, date }, order, stamp)
+    return order
+  }
+}
+
+export function batchAddTodos(data: AppData, items: BatchAddItem[], now = new Date()): {
+  data: AppData; addedItems: TodoItem[]
+} {
+  if (!items.length) return { data, addedItems: [] }
+  const stamp = now.toISOString()
+  const allocate = allocateOrders(data)
+  const addedItems = items.map(input => {
+    const date = input.bucket === 'inbox' ? null : input.date
+    return createTodo({ ...input, date }, allocate(date), stamp)
   })
   return { data: { ...data, todos: [...data.todos, ...addedItems] }, addedItems }
+}
+
+function freshCopy(source: TodoItem, date: DateKey | null, order: number, stamp: string): TodoItem {
+  const { bucket, title, note, tags, priority, estimateMinutes, recurrence } = source
+  const item = createTodo({ bucket, date, title, note, tags, priority, estimateMinutes, recurrence }, order, stamp)
+  item.subtasks = source.subtasks.map(sub => ({ id: createId('sub'), title: sub.title, completed: false }))
+  return item
 }
 
 export function duplicateTodo(data: AppData, id: string, now = new Date()): { data: AppData; item: TodoItem | null } {
   const source = data.todos.find(todo => todo.id === id)
   if (!source) return { data, item: null }
-  const { bucket, date, title, note, tags, priority, estimateMinutes } = source
-  const item = createTodo({ bucket, date, title, note, tags, priority, estimateMinutes }, nextOrder(data, bucket, date), now.toISOString())
-  item.subtasks = source.subtasks.map(sub => ({ id: createId('sub'), title: sub.title, completed: false }))
+  const item = freshCopy(source, source.date, nextOrder(data, source.bucket, source.date), now.toISOString())
   return { data: { ...data, todos: [...data.todos, item] }, item }
 }
 
@@ -237,9 +255,9 @@ export function promoteSubtask(data: AppData, todoId: string, subtaskId: string,
 }
 
 export function toggleTodoComplete(data: AppData, id: string, now = new Date()): AppData {
+  if (data.todos.find(todo => todo.id === id)?.status === 'pending') return batchCompleteTodos(data, [id], now)
   return changeTodo(data, id, todo => {
     const updatedAt = now.toISOString()
-    if (todo.status === 'pending') return { ...todo, status: 'completed', completedAt: updatedAt, updatedAt }
     if (todo.status !== 'completed') return todo
     const { completedAt: _, ...rest } = todo
     return { ...rest, status: 'pending', updatedAt }
@@ -262,6 +280,8 @@ export function updateTodo(data: AppData, id: string, patch: TodoPatch, now = ne
     if (patch.note !== undefined) updated.note = patch.note
     if (patch.priority !== undefined) updated.priority = patch.priority
     if (patch.tags !== undefined) updated.tags = cleanTags(patch.tags)
+    if (patch.recurrence === null) delete updated.recurrence
+    else if (patch.recurrence !== undefined) updated.recurrence = patch.recurrence
     if ('estimateMinutes' in patch) {
       const estimate = normalizeEstimateMinutes(patch.estimateMinutes)
       if (estimate === undefined) delete updated.estimateMinutes
@@ -316,13 +336,26 @@ export function pruneExpiredTrash(data: AppData, now = new Date(), retentionDays
 export function batchCompleteTodos(data: AppData, ids: string[], now = new Date()): AppData {
   const selected = new Set(ids)
   const stamp = now.toISOString()
-  let changed = false
-  const todos = data.todos.map(todo => {
-    if (todo.status !== 'pending' || !selected.has(todo.id)) return todo
-    changed = true
-    return { ...todo, status: 'completed' as const, completedAt: stamp, updatedAt: stamp }
+  const spawned: TodoItem[] = []
+  let liveIds: Set<string> | undefined
+  let allocate: ReturnType<typeof allocateOrders> | undefined
+  const todos = mapChanged(data.todos, todo => {
+    if (!selected.has(todo.id) || todo.status !== 'pending') return todo
+    const completed: TodoItem = { ...todo, status: 'completed', completedAt: stamp, updatedAt: stamp }
+    if (todo.bucket !== 'day' || !todo.date || !todo.recurrence) return completed
+    if (todo.nextSpawnedId) {
+      liveIds ??= new Set(data.todos.filter(item => item.status !== 'dropped').map(item => item.id))
+      if (liveIds.has(todo.nextSpawnedId)) return completed
+    }
+    const date = getNextRecurrenceDate(todo.date, todo.recurrence)
+    allocate ??= allocateOrders(data)
+    const next = freshCopy(todo, date, allocate(date), stamp)
+    next.originDate = date
+    completed.nextSpawnedId = next.id
+    spawned.push(next)
+    return completed
   })
-  return changed ? { ...data, todos } : data
+  return todos === data.todos ? data : { ...data, todos: todos.concat(spawned) }
 }
 
 type TodoScope = { bucket: 'day'; date: DateKey } | { bucket: 'inbox' }
@@ -451,6 +484,7 @@ function makeCarryPair(source: TodoItem, targetDate: DateKey, order: number, sta
     id: createId('todo'), bucket: 'day', date: targetDate, title: source.title,
     ...(source.note !== undefined && { note: source.note }),
     ...(source.estimateMinutes !== undefined && { estimateMinutes: source.estimateMinutes }),
+    ...(source.recurrence && { recurrence: source.recurrence }),
     tags: [...source.tags],
     subtasks: source.subtasks.map(subtask => ({ ...subtask, id: createId('sub') })),
     priority: source.priority, status: 'pending', order, createdAt: stamp, updatedAt: stamp,

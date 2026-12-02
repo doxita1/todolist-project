@@ -57,6 +57,66 @@ function addDay(data = createEmptyAppData(), title = '写日报', date = day) {
   return addTodo(data, { rawTitle: title, bucket: 'day', date, now })
 }
 
+describe('per-task recurrence', () => {
+  const base = validateAndNormalizeAppData({ todos: [
+    { id: 'parent', date: day, title: '核对账单', recurrence: 'daily', note: '查收明细', tags: ['财务'], priority: 'high',
+      estimateMinutes: 15, focusSeconds: 120, carryOverCount: 3, originDate: '2026-11-29', templateId: 'template',
+      subtasks: [{ id: 'a', title: '核对', completed: true }, { id: 'b', title: '归档' }] },
+    { id: 'existing', date: tomorrow, title: '已排期', order: 7 },
+  ] })
+  it('schedules from the task date, preserving content and resetting occurrence history', () => {
+    const next = toggleTodoComplete(frozen(base), 'parent', later)
+    const parent = findTodo(next, 'parent'), child = findTodo(next, must(parent.nextSpawnedId))
+    expect(parent).toMatchObject({ status: 'completed', focusSeconds: 120, completedAt: later.toISOString() })
+    expect(child).toMatchObject({ date: tomorrow, bucket: 'day', originDate: tomorrow, status: 'pending', order: 8,
+      carryOverCount: 0, title: parent.title, note: parent.note, priority: parent.priority, estimateMinutes: 15,
+      recurrence: 'daily', tags: parent.tags, createdAt: later.toISOString(), updatedAt: later.toISOString() })
+    expect(child.subtasks.map(sub => [sub.title, sub.completed])).toEqual([['核对', false], ['归档', false]])
+    expect(new Set([...child.subtasks, ...parent.subtasks].map(sub => sub.id)).size).toBe(4)
+    for (const key of ['focusSeconds', 'completedAt', 'nextSpawnedId', 'templateId']) expect(child).not.toHaveProperty(key)
+    const unchecked = toggleTodoComplete(next, 'parent')
+    expect(findTodo(unchecked, 'parent')).toMatchObject({ status: 'pending', nextSpawnedId: child.id })
+    const checked = toggleTodoComplete(unchecked, 'parent')
+    expect(checked.todos).toHaveLength(next.todos.length)
+    expect(findTodo(checked, child.id)).toBe(child)
+    for (const removed of [dropTodo(unchecked, child.id), deleteTodo(unchecked, child.id)]) {
+      const replacement = toggleTodoComplete(removed, 'parent')
+      const newId = must(findTodo(replacement, 'parent').nextSpawnedId)
+      expect(newId).not.toBe(child.id)
+      expect(findTodo(replacement, newId)).toMatchObject({ date: tomorrow, status: 'pending' })
+    }
+    for (const copy of [duplicateTodo(unchecked, 'parent').item, carryOverTodoToDate(unchecked, 'parent', tomorrow).carriedItem]) {
+      expect(copy?.recurrence).toBe('daily')
+      expect(copy).not.toHaveProperty('nextSpawnedId')
+    }
+  })
+  it('undoes and redoes the entire completion as one snapshot', async () => {
+    const history = new CommandHistory()
+    const save = async (value: AppData) => validateAndNormalizeAppData(value)
+    const after = await history.commit(base, { type: 'toggle', id: 'parent' }, save)
+    expect(after.todos).toHaveLength(3)
+    const before = await history.commit(after, { type: 'history-undo' }, save)
+    expect(before).toEqual(base)
+    expect(await history.commit(before, { type: 'history-redo' }, save)).toEqual(after)
+  })
+  it('sets and clears a rule, skips undated tasks and allocates distinct batch successor orders', () => {
+    const { data, addedItems: [second, inbox] } = batchAddTodos(base, [
+      { title: '晨练', bucket: 'day', date: day, priority: 'normal', tags: [], recurrence: 'daily' },
+      { title: '阅读', bucket: 'inbox', date: null, priority: 'normal', tags: [], recurrence: 'weekly' },
+    ])
+    const changed = updateTodo(data, second.id, { recurrence: 'monthly' })
+    expect(findTodo(changed, second.id).recurrence).toBe('monthly')
+    const cleared = updateTodo(changed, second.id, { recurrence: null })
+    expect(findTodo(cleared, second.id)).not.toHaveProperty('recurrence')
+    expect(toggleTodoComplete(cleared, second.id).todos).toHaveLength(data.todos.length)
+    const ids = ['parent', second.id, second.id, inbox.id]
+    const done = batchCompleteTodos(data, ids, later)
+    expect(done.todos.slice(data.todos.length).map(todo => [todo.date, todo.order])).toEqual([[tomorrow, 8], [tomorrow, 9]])
+    expect(findTodo(done, inbox.id)).not.toHaveProperty('nextSpawnedId')
+    expect(batchCompleteTodos(done, ids)).toBe(done)
+  })
+})
+
 describe('saving a task as a daily template', () => {
   it('copies literal task fields and links the original without materializing a second task', () => {
     const { item, data } = addDay()

@@ -4,6 +4,20 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('round-trips recurrence and successor IDs alongside unchanged legacy v1 tasks', () => {
+    const data = validateAndNormalizeAppData({ version: 1, todos: [
+      ...['daily', 'weekdays', 'weekly', 'monthly'].map(recurrence => ({ title: '排练', recurrence, nextSpawnedId: ' next ' })),
+      { title: '旧待办' }, { title: '无效', recurrence: '每周', nextSpawnedId: '  ' },
+      { title: '无效类型', recurrence: 1, nextSpawnedId: 1 },
+    ] });
+    expect(data.todos.slice(0, 4).map(todo => todo.recurrence)).toEqual(['daily', 'weekdays', 'weekly', 'monthly']);
+    expect(data.todos.slice(0, 4).every(todo => todo.nextSpawnedId === 'next')).toBe(true);
+    for (const todo of data.todos.slice(4)) {
+      expect(todo).not.toHaveProperty('recurrence');
+      expect(todo).not.toHaveProperty('nextSpawnedId');
+    }
+    expect(parseImportedBackup(JSON.stringify(data))).toEqual({ ok: true, data });
+  });
   it.each([undefined, null, false, 123, '', '  \n', '  会议室 06\n参考资料  '])('round-trips v1 scratchpads (%j)', note => {
     const date = '2026-12-03';
     const data = validateAndNormalizeAppData({ version: 1, summaries: { [date]: { note } } });

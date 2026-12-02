@@ -15,11 +15,11 @@ it.each([undefined, '', ' \n ', '取件码 4816\nhttps://example.com/spec'])(
       else expect(markdown).not.toContain('今日便签')
     }
   })
-const header = '日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟'
+const header = '日期,分类,标题,状态,优先级,标签,专注分钟,顺延次数,完成时间,子任务进度,备注,预计分钟,重复'
 function workspace() {
   return validateAndNormalizeAppData({
     todos: [
-      { title: '稍后再读', order: 2, tags: ['书单'], focusSeconds: 600, note: '留到周末', estimateMinutes: 90 },
+      { title: '稍后再读', order: 2, tags: ['书单'], focusSeconds: 600, note: '留到周末', estimateMinutes: 90, recurrence: 'weekly' },
       { title: '移到明天', date: today, status: 'carried_over', carriedToDate: '2026-12-04', carryOverCount: 1 },
       { title: '草稿', date: '2026-12-01', order: 1, status: 'dropped', dropReason: '已有新版' },
       { title: '读完,"序章"', date: '2026-12-01', order: 0, status: 'completed', tags: ['阅读', '笔记'],
@@ -40,11 +40,11 @@ describe('todo CSV', () => {
     const original = structuredClone(data)
     expect(buildTodosCsv(data)).toBe('\uFEFF' + [
       header,
-      '2026-12-01,日程,"读完,""序章""",已完成,重要,阅读 笔记,1.5,0,2026-12-01T08:30:00.000Z,1/2,"第一行\n第二行",',
-      '2026-12-01,日程,草稿,已放弃,普通,,,0,,,,',
-      '2026-12-03,日程,移到明天,已顺延,普通,,,1,,,,',
-      ',待定池,先取书,待完成,重要,,,0,,0/1,,',
-      ',待定池,稍后再读,待完成,普通,书单,10,0,,,留到周末,90',
+      '2026-12-01,日程,"读完,""序章""",已完成,重要,阅读 笔记,1.5,0,2026-12-01T08:30:00.000Z,1/2,"第一行\n第二行",,',
+      '2026-12-01,日程,草稿,已放弃,普通,,,0,,,,,',
+      '2026-12-03,日程,移到明天,已顺延,普通,,,1,,,,,',
+      ',待定池,先取书,待完成,重要,,,0,,0/1,,,',
+      ',待定池,稍后再读,待完成,普通,书单,10,0,,,留到周末,90,每周',
       '',
     ].join('\r\n'))
     expect(data).toEqual(original)
@@ -57,7 +57,7 @@ describe('todo CSV', () => {
   ])('neutralizes a leading formula marker before escaping the cell', (text, encoded) => {
     const data = validateAndNormalizeAppData({ todos: [{ title: '例' }] })
     Object.assign(data.todos[0], { title: text, note: text, tags: [text] })
-    expect(buildTodosCsv(data)).toContain(`,待定池,${encoded},待完成,普通,${encoded},,0,,,${encoded},\r\n`)
+    expect(buildTodosCsv(data)).toContain(`,待定池,${encoded},待完成,普通,${encoded},,0,,,${encoded},,\r\n`)
   })
 })
 
@@ -71,7 +71,7 @@ describe('full workspace Markdown archive', () => {
     ])
     for (const part of [
       '# 日清 · 全量复盘与待办归档', '导出日期 2026-12-03 · 待办 5 项 · 已完成 1 项 · 已复盘 1 天 · 总专注 11分钟',
-      '- [ ] ★ 先取书\n  - [ ] 带上借阅证\n- [ ] 稍后再读 #书单 ~90分\n  > 留到周末',
+      '- [ ] ★ 先取书\n  - [ ] 带上借阅证\n- [ ] 稍后再读 #书单 ~90分 · 每周\n  > 留到周末',
       '完成率 50%（1/2） · 今日状态：充实 · 专注时长：1分钟',
       '- [x] ★ 读完,"序章" #阅读 #笔记\n  - [x] 摘录\n  - [ ] 回顾\n  > 第一行\n  > 第二行',
       '草稿（已放弃：已有新版）', '移到明天（已顺延至 2026-12-04）',

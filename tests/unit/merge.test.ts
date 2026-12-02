@@ -25,6 +25,17 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it('takes the latest recurrence edit or clear and retains a known successor link', () => {
+    const older = { ...createEmptyAppData(), todos: [todo('id', { recurrence: 'daily', nextSpawnedId: 'next' }), todo('next')] }
+    for (const recurrence of ['monthly', undefined] as const) {
+      const newer = { ...createEmptyAppData(), todos: [todo('id', { updatedAt: recent, recurrence })] }
+      for (const [local, incoming] of [[older, newer], [newer, older]]) {
+        const result = mergeAppData(local, incoming).data
+        expect(result.todos[0]).toMatchObject({ recurrence, nextSpawnedId: 'next' })
+        expect(mergeAppData(result, incoming).data).toBe(result)
+      }
+    }
+  })
   it.each([[undefined, 'B', 'B'], ['A', undefined, 'A'], ['A', 'B', 'B']] as const)(
     'preserves the available or newer scratchpad in either merge direction', (olderNote, newerNote, expected) => {
       const older = { ...createEmptyAppData(), summaries: { [date]: summary({ note: olderNote }) } }

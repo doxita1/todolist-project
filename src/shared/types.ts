@@ -3,6 +3,8 @@ export type DateKey = string;
 export type TodoBucket = 'day' | 'inbox';
 export type TodoStatus = 'pending' | 'completed' | 'carried_over' | 'dropped';
 export type TodoPriority = 'normal' | 'high';
+export const TASK_RECURRENCES = ['daily', 'weekdays', 'weekly', 'monthly'] as const;
+export type TaskRecurrence = typeof TASK_RECURRENCES[number];
 
 export interface SubTask {
   id: string;
@@ -30,12 +32,17 @@ export interface TodoItem {
   carriedToId?: string;
   carryOverCount: number;
   focusSeconds?: number;
+  recurrence?: TaskRecurrence;
+  nextSpawnedId?: string;
   estimateMinutes?: number;
   dropReason?: string;
   templateId?: string;
 }
 
-export type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>> & { estimateMinutes?: number | null };
+export type TodoPatch = Partial<Pick<TodoItem, 'title' | 'note' | 'priority' | 'tags'>> & {
+  estimateMinutes?: number | null;
+  recurrence?: TaskRecurrence | null;
+};
 
 export interface TrashedTodo {
   item: TodoItem;
@@ -113,6 +120,7 @@ export interface AppData {
 }
 
 export interface ParsedQuickInput {
+  recurrence?: TaskRecurrence;
   estimateMinutes?: number;
   title: string;
   tags: string[];
@@ -121,7 +129,7 @@ export interface ParsedQuickInput {
   dateLabel?: string;
 }
 
-export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags' | 'estimateMinutes'> & {
+export type BatchAddItem = Pick<TodoItem, 'title' | 'bucket' | 'date' | 'priority' | 'tags' | 'estimateMinutes' | 'recurrence'> & {
   completed?: boolean;
 };
 

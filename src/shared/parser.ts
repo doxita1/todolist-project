@@ -1,5 +1,5 @@
 import { addDays, getTodayKey, isValidDateKey, mondayOffset } from './date';
-import type { DateKey, ParsedQuickInput } from './types';
+import type { DateKey, ParsedQuickInput, TaskRecurrence } from './types';
 import { normalizeEstimateMinutes } from './validation';
 
 const offsets = new Map([
@@ -9,6 +9,10 @@ const offsets = new Map([
 const urlToken = /^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu;
 const tagPattern = /#([\p{L}\p{N}_-]+)/gu;
 const helperDates = ['今天', '明天', '下周一'];
+const recurrenceTokens = new Map<string, TaskRecurrence>([
+  ['每天', 'daily'], ['每日', 'daily'], ['每个工作日', 'weekdays'], ['工作日', 'weekdays'],
+  ['每周', 'weekly'], ['每月', 'monthly'],
+]);
 
 export function normalizeTagInput(raw: string): string | null {
   if (/\p{Cc}/u.test(raw)) return null;
@@ -80,10 +84,12 @@ export function parseSearchDateJump(query: string, referenceDate: DateKey): { da
 interface QuickParseOptions {
   ignoreDateParse?: boolean;
   ignoreEstimateParse?: boolean;
+  ignoreRecurrenceParse?: boolean;
+  preserveTitle?: boolean;
 }
 
 export function parseQuickDraft(
-  raw: string, referenceDate: DateKey, { ignoreDateParse, ignoreEstimateParse }: QuickParseOptions = {},
+  raw: string, referenceDate: DateKey, options: QuickParseOptions = {},
 ): { parsed: ParsedQuickInput; dateToken?: string } {
   const tags = new Set<string>();
   const words: string[] = [];
@@ -92,6 +98,7 @@ export function parseQuickDraft(
   let dateLabel: string | undefined;
   let dateToken: string | undefined;
   let estimateMinutes: number | undefined;
+  let recurrence: TaskRecurrence | undefined;
 
   for (const token of raw.trim().split(/\s+/u)) {
     if (/^[!！](?:重要|高)?$/u.test(token)) {
@@ -103,11 +110,15 @@ export function parseQuickDraft(
       words.push(token);
       continue;
     }
-    if (!ignoreEstimateParse && estimateMinutes === undefined && token.startsWith('~')) {
+    if (!options.ignoreRecurrenceParse && !options.preserveTitle && !recurrence) {
+      recurrence = recurrenceTokens.get(token);
+      if (recurrence) continue;
+    }
+    if (!options.ignoreEstimateParse && estimateMinutes === undefined && token.startsWith('~')) {
       estimateMinutes = parseEstimateToken(token);
       if (estimateMinutes !== undefined) continue;
     }
-    if (!ignoreDateParse && !date) {
+    if (!options.ignoreDateParse && !date) {
       date = parseDateToken(token, referenceDate);
       if (date) {
         dateToken = token;
@@ -125,7 +136,8 @@ export function parseQuickDraft(
   const title = words.join(' ').replace(/\s+/gu, ' ').trim();
   return {
     dateToken,
-    parsed: { title: title || raw.trim(), tags: [...tags], priority, ...(title && date && { date, dateLabel }),
+    parsed: { title: options.preserveTitle ? raw.trim() : title || raw.trim(), tags: [...tags], priority,
+      ...(title && date && { date, dateLabel }), ...(title && recurrence && { recurrence }),
       ...(estimateMinutes !== undefined && { estimateMinutes }) },
   };
 }
@@ -154,9 +166,9 @@ function* checklistLines(raw: string) {
   }
 }
 
-export function parseBulkTodoLines(raw: string, referenceDate = getTodayKey()): ParsedBulkLine[] {
+export function parseBulkTodoLines(raw: string, referenceDate = getTodayKey(), options?: QuickParseOptions): ParsedBulkLine[] {
   return Array.from(checklistLines(raw), ({ text, completed }) => ({
-    ...parseQuickInput(text, referenceDate), completed,
+    ...parseQuickInput(text, referenceDate, options), completed,
   }));
 }
 

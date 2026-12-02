@@ -1,6 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
 
+describe('recurrence tokens', () => {
+  const reference = '2026-12-02';
+  it.each([
+    ['每天', 'daily'], ['每日', 'daily'], ['工作日', 'weekdays'], ['每个工作日', 'weekdays'],
+    ['每周', 'weekly'], ['每月', 'monthly'],
+  ])('recognizes a standalone %s in quick and bulk input', (token, recurrence) => {
+    const text = token + '　核对账单 #财务 ~15m';
+    const parsed = parseQuickInput(text, reference);
+    expect(parsed).toMatchObject({ title: '核对账单', recurrence, tags: ['财务'], estimateMinutes: 15 });
+    expect(parseBulkTodoLines('- [ ] ' + text, reference)).toEqual([{ ...parsed, completed: false }]);
+  });
+  it('retains literal and dismissed tokens in titles', () => {
+    for (const literal of ['每天', '每周一 开会', '我的工作日', '写作 每月。']) {
+      expect(parseQuickInput(literal, reference)).toEqual({ title: literal, tags: [], priority: 'normal' });
+    }
+    for (const options of [{ ignoreRecurrenceParse: true }, { preserveTitle: true }]) {
+      expect(parseBulkTodoLines('读书 每天', reference, options)[0])
+        .toEqual({ title: '读书 每天', priority: 'normal', tags: [], completed: false });
+    }
+  });
+  it.each([['下周一', '2026-12-07'], ['周三', '2026-12-09'], ['12月5日', '2026-12-05']])(
+    'keeps %s available to the date parser', (token, date) => {
+      expect(parseQuickInput('开会 ' + token + ' 每周', reference)).toMatchObject({ title: '开会', recurrence: 'weekly', date });
+    });
+});
+
 describe('quick-add chips', () => {
   it('adds or removes complete tags, preserving similar names and URL fragments', () => {
     expect(toggleTagInQuickInput('  开会  ', '工作')).toBe('开会 #工作');

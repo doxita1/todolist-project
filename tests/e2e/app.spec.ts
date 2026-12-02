@@ -3,7 +3,7 @@ import { test as base, expect, _electron, type ElectronApplication, type Page } 
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { addDays, formatChineseDateLabel, formatTimeShort, getTodayKey, getWeekRange } from '../../src/shared/date'
+import { addDays, formatChineseDateLabel, formatTimeShort, getNextRecurrenceDate, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
 import { checkInsights, insightsHistory } from './insights-fixture'
@@ -69,6 +69,51 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 37 monthly completion schedules a fresh checklist and undoes in one step', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const title = '核对月度账单'
+  const input = id('quick-add-input')
+  await input.fill(title + ' 每月 #财务 ~15m')
+  await expect(id('parsed-recurrence-pill')).toHaveText('每月')
+  await input.press('Enter')
+  const row = rows(page, title)
+  await expect(row.getByTestId('todo-recurrence-badge')).toHaveText('每月')
+  await row.getByTestId('todo-expand-btn').click()
+  await expect(id('detail-recurrence-monthly')).toHaveAttribute('aria-pressed', 'true')
+  for (const sub of ['核对明细', '归档账单']) {
+    await id('subtask-input').fill(sub)
+    await id('subtask-input').press('Enter')
+    await expect(id('subtask-input')).toHaveValue('')
+  }
+  await id('subtask-checkbox').first().click()
+  await expect(id('subtask-checkbox').first()).toBeChecked()
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), row, id('detail-recurrence-row')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter37-desktop-recurrence-miku')
+  const before = (await snapshot(page)).data.todos
+  const nextDate = getNextRecurrenceDate(before.find(item => item.title === title)!.date!, 'monthly')
+  await row.getByTestId('todo-checkbox').click()
+  await expect(page.locator('.notice')).toHaveText(`已完成，已自动安排下次（${nextDate}）`)
+  await id('nav-upcoming').click()
+  const next = page.locator(`[data-testid="upcoming-day-group"][data-date="${nextDate}"]`).getByTestId('upcoming-todo-row')
+  for (const text of [title, '每月', '#财务', '~15分', '0/2']) await expect(next.getByText(text, { exact: true })).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect(next).toHaveCount(0)
+  expect((await snapshot(page)).data.todos).toEqual(before)
+  await id('nav-today').click()
+  await expect(row.getByTestId('todo-checkbox')).not.toBeChecked()
+  await input.fill('朗读 每天')
+  await id('parsed-recurrence-pill').click()
+  await input.press('Enter')
+  await expect(rows(page, '朗读 每天').getByTestId('todo-title')).toBeVisible()
+  await expect(rows(page, '朗读 每天').getByTestId('todo-recurrence-badge')).toHaveCount(0)
+})
 
 test('Iteration 35 desktop task menu supports keyboard, bulk selection and undo', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)

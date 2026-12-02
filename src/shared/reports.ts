@@ -1,4 +1,4 @@
-import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange } from './date';
+import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange, RECURRENCE_LABELS } from './date';
 import { DAILY_MOODS } from './types';
 import type {
   AppData, CalendarDayIndicator, DailyMood, DailyReport, DailySummary, DateKey, DayStats, SearchHit,
@@ -287,8 +287,9 @@ export function formatTodoChecklist(todos: TodoItem[], includeDetails = false): 
     const title = todo.status === 'pending' ? inlineText(todo.title) : describeTodo(todo);
     const tags = todo.tags.map(tag => '#' + inlineText(tag));
     const estimate = includeDetails && todo.estimateMinutes ? ' ~' + todo.estimateMinutes + '分' : '';
+    const repeat = includeDetails && todo.recurrence ? ' · ' + RECURRENCE_LABELS[todo.recurrence] : '';
     return [
-      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' ') + estimate,
+      [`- [${todo.status === 'completed' ? 'x' : ' '}] ${includeDetails && todo.priority === 'high' ? '★ ' : ''}${title}`, ...tags].join(' ') + estimate + repeat,
       ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
       ...(includeDetails && todo.note ? todo.note.split(/\r\n?|\n/).map(line => '  > ' + line) : []),
     ];

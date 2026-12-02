@@ -356,7 +356,7 @@ function Desktop() {
               <InboxView {...{ today, reschedule, bulkExitRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'upcoming' && !compact ? (
-              <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd }}
+              <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
                 goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }}
@@ -458,7 +458,7 @@ function Desktop() {
       </Suspense>
       {/* After first use, keep timer sessions alive while the dialog is closed. */}
       <Suspense fallback={null}>
-        {focusId && <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} />}
+        {focusId && <FocusModal id={modal === 'focus' ? focusId : ''} next={openFocus} close={closeFocus} notify={notify} />}
       </Suspense>
       {notice && (
         <div popover="manual" className="toast notice" role="status" aria-live="polite" ref={toast}>
