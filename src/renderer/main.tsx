@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, X, Feather } from 'lucide-react'
-import { getTodayKey } from '../shared/date'
+import { Feather } from 'lucide-react'
+import { addDays, getTodayKey } from '../shared/date'
 import { getDayStats, getDayTodos } from '../shared/reports'
 import { Store, useStore } from './store'
 import { TitleBar } from './TitleBar'
@@ -12,83 +12,158 @@ import { InboxView } from './InboxView'
 import { QuickCaptureWindow } from './QuickCaptureWindow'
 import { TodoList } from './TodoList'
 import { Toast } from './Toast'
+import { DailySummaryModal } from './DailySummaryModal'
+import { SummaryHistoryView } from './SummaryHistoryView'
+import { YesterdayBanner } from './YesterdayBanner'
+import { CommandSearchModal } from './CommandSearchModal'
+import { TemplatesAndSettingsModal } from './TemplatesAndSettingsModal'
+import type { SearchHit } from '../shared/types'
 import './style.css'
+import './styles/index.css'
 
 function Desktop() {
-  const { data } = useStore(),
+  const { data, change } = useStore(),
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
-    [modal, setModal] = useState(''),
-    [removed, setRemoved] = useState(''),
-    dialog = useRef<HTMLDialogElement>(null)
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search'>(''),
+    [summaryDate, setSummaryDate] = useState(getTodayKey),
+    [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
+    [highlight, setHighlight] = useState<{ id: string }>(),
+    [notice, setNotice] = useState<{ message: string }>(),
+    toast = useRef<HTMLDivElement>(null),
+    beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
+    [removed, setRemoved] = useState('')
   const clear = useCallback(() => setRemoved(''), []),
     select = (value: string) => {
       setDate(value)
+      setHighlight(undefined)
       setTag('')
       navigate('day')
     },
     compact = data.settings.compactMode
   const [today, setToday] = useState(getTodayKey)
   useEffect(() => {
-    const timer = setInterval(() => {
+    let active = true
+    let syncing = false
+    async function rollover() {
       const next = getTodayKey()
-      if (next !== today) {
+      if (next === today || syncing) return
+      syncing = true
+      const ok = await change({ type: 'materialize-today' })
+      syncing = false
+      if (ok && active) {
         setToday(next)
         setDate((last) => (last === today ? next : last))
       }
-    }, 15000)
-    return () => clearInterval(timer)
-  }, [today])
+    }
+    const midnight = new Date()
+    midnight.setHours(24, 0, 0, 0)
+    const atMidnight = setTimeout(rollover, midnight.getTime() - Date.now())
+    // Also catch up after system sleep, a clock change, or a failed disk write.
+    const interval = setInterval(rollover, 15000)
+    window.addEventListener('focus', rollover)
+    return () => {
+      active = false
+      clearTimeout(atMidnight)
+      clearInterval(interval)
+      window.removeEventListener('focus', rollover)
+    }
+  }, [today, change])
   const shownDate = compact ? today : date,
     items = getDayTodos(data, shownDate),
     tags = [...new Set(items.flatMap((todo) => todo.tags))],
     filter = tags.includes(tag) && !compact ? tag : ''
+  const notify = (message: string) => setNotice({ message })
+  useEffect(() => {
+    if (!notice) return
+    toast.current?.showPopover()
+    const timeout = setTimeout(() => setNotice(undefined), 2800)
+    return () => clearTimeout(timeout)
+  }, [notice])
+  async function open(next: typeof modal, day = shownDate) {
+    if (beforeLeave.current && !(await beforeLeave.current())) return
+    if (next === 'summary') setSummaryDate(day)
+    setModal(next)
+  }
+  async function review(day: string) {
+    if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
+    select(day)
+    void open('summary', day)
+  }
+  async function choose(hit: SearchHit) {
+    if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
+    if (hit.date) select(hit.date)
+    else {
+      navigate('inbox')
+      setTag('')
+    }
+    setHighlight(hit.type === 'todo' ? { id: hit.id } : undefined)
+    void open(hit.type === 'summary' ? 'summary' : '', hit.date ?? shownDate)
+  }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (event.isComposing || event.defaultPrevented) return
+      const mod = event.ctrlKey || event.metaKey
+      const letter = event.key.toLowerCase()
+      if (mod && ['k', 'f', 'e'].includes(letter)) {
         event.preventDefault()
-        setModal('搜索')
+        const next = letter === 'e' ? 'summary' : 'search'
+        void open(modal === next ? '' : next)
+        return
+      }
+      if (modal) return
+      const editing =
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || !!event.target.closest('input,textarea,select'))
+      if ((mod && letter === 'n') || (letter === '/' && !editing && !mod && !event.altKey)) {
+        const input = document.querySelector<HTMLInputElement>('.quick .entry input')
+        if (input) {
+          event.preventDefault()
+          input.focus()
+        }
+      } else if (
+        !compact &&
+        view === 'day' &&
+        event.altKey &&
+        ['ArrowLeft', 'ArrowRight'].includes(event.key)
+      ) {
+        event.preventDefault()
+        select(addDays(date, event.key === 'ArrowLeft' ? -1 : 1))
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
-  useEffect(() => {
-    if (modal) dialog.current?.showModal()
-    else dialog.current?.close()
-  }, [modal])
+  }, [modal, shownDate, view, compact, date])
   return (
     <div className={'app ' + (compact ? 'compact' : '')}>
-      <TitleBar date={shownDate} select={select} search={() => setModal('搜索')} />
+      <TitleBar date={shownDate} select={select} search={() => open('search')} />
       <div className="body">
         {!compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate }} settings={() => setModal('设置')} />
+          <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} />
         )}
         <main className="scroll">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView removed={setRemoved} />
+              <InboxView highlight={highlight} removed={setRemoved} />
             ) : view === 'history' && !compact ? (
-              <>
-                <div className="eyebrow kicker">
-                  <i />
-                  回顾手记 <span>/ ARCHIVE</span>
-                </div>
-                <h1>历史总结</h1>
-                <div className="placeholder">
-                  <BookOpen />
-                  <h3>留住每一天的收获</h3>
-                  <p>历史回顾将在下一阶段开放。</p>
-                </div>
-              </>
+              <SummaryHistoryView {...{ today, select, review, notify }} />
             ) : (
               <>
                 <DayHeader
                   date={shownDate}
                   stats={getDayStats(data, shownDate)}
-                  summary={() => setModal('每日总结')}
+                  summary={() => open('summary')}
                 />
+                {shownDate === today && dismissedDay !== today && (
+                  <YesterdayBanner
+                    {...{ today, review, notify }}
+                    dismiss={() => {
+                      sessionStorage.setItem('dismissedYesterday', today)
+                      setDismissedDay(today)
+                    }}
+                  />
+                )}
                 <QuickAddBar date={shownDate} />
                 {!!tags.length && !compact && (
                   <div className="filters">
@@ -103,6 +178,7 @@ function Desktop() {
                   key={shownDate}
                   date={shownDate}
                   items={items}
+                  highlight={highlight}
                   tag={filter}
                   removed={setRemoved}
                 />
@@ -117,21 +193,21 @@ function Desktop() {
         </main>
       </div>
       {removed && <Toast id={removed} clear={clear} />}
-      <dialog ref={dialog} onClose={() => setModal('')}>
-        <button title="关闭" onClick={() => setModal('')}>
-          <X size={16} />
-        </button>
-        <div className="eyebrow">DAYCLEAR / 工作台</div>
-        <h2>{modal}</h2>
-        <p>
-          {modal === '每日总结'
-            ? '在这里记录今天的收获与明天的重点。'
-            : modal === '搜索'
-              ? '在这里查找待办与每日总结。'
-              : '在这里管理日清的偏好。'}
-        </p>
-        <small>将在下一阶段开放</small>
-      </dialog>
+      {modal === 'summary' && (
+        <DailySummaryModal
+          key={summaryDate}
+          date={summaryDate}
+          {...{ beforeLeave, notify }}
+          close={() => open('')}
+        />
+      )}
+      {modal === 'settings' && <TemplatesAndSettingsModal notify={notify} close={() => open('')} />}
+      {modal === 'search' && <CommandSearchModal choose={choose} close={() => open('')} />}
+      {notice && (
+        <div popover="manual" className="toast notice" role="status" ref={toast}>
+          {notice.message}
+        </div>
+      )}
     </div>
   )
 }

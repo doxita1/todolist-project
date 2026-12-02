@@ -199,7 +199,6 @@ aside button svg {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 .content {
   width: min(680px, calc(100% - 72px));
@@ -214,7 +213,6 @@ aside {
   background: var(--side);
   border-right: 1px solid var(--line);
   padding: 30px 14px 16px;
-  scrollbar-width: thin;
 }
 .eyebrow {
   display: flex;

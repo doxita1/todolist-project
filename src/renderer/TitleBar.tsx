@@ -22,7 +22,7 @@ export function TitleBar({
   select: (date: string) => void
   search: () => void
 }) {
-  const { data, change } = useStore(),
+  const { data, change, compactPinned } = useStore(),
     settings = data.settings,
     compact = settings.compactMode
   return (
@@ -59,20 +59,24 @@ export function TitleBar({
       )}
       <div className="spacer" />
       {!compact && (
-        <>
-          <button title="搜索 (Ctrl+K)" data-testid="btn-search-open" onClick={search}>
-            <Search />
-          </button>
-          <button
-            title="窗口置顶"
-            data-testid="btn-pin-toggle"
-            aria-pressed={settings.alwaysOnTop}
-            onClick={() => change({ type: 'settings', patch: { alwaysOnTop: !settings.alwaysOnTop } })}
-          >
-            <Pin />
-          </button>
-        </>
+        <button title="搜索 (Ctrl+K)" data-testid="btn-search-open" onClick={search}>
+          <Search />
+        </button>
       )}
+      <button
+        title="窗口置顶"
+        data-testid="btn-pin-toggle"
+        aria-pressed={compact ? compactPinned : settings.alwaysOnTop}
+        onClick={() =>
+          change(
+            compact
+              ? { type: 'compact-pin' }
+              : { type: 'settings', patch: { alwaysOnTop: !settings.alwaysOnTop } },
+          )
+        }
+      >
+        <Pin />
+      </button>
       <button
         title={compact ? '恢复完整窗口' : '便签模式'}
         data-testid="btn-compact-toggle"

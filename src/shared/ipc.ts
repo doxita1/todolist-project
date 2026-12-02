@@ -1,32 +1,69 @@
-import type { AppData, AppSettings, TodoItem } from './types'
+import type { AppData, AppSettings, DailyTemplate, DateKey, TodoItem, TodoPriority } from './types'
 
 export type Command =
   | { type: 'add'; text: string; date: string | null; important: boolean }
   | { type: 'toggle' | 'inbox' | 'delete' | 'undo' | 'restore'; id: string }
   | { type: 'edit'; id: string; patch: Partial<Pick<TodoItem, 'title' | 'note' | 'priority'>> }
   | { type: 'sub-add'; id: string; title: string }
-  | { type: 'sub-toggle'; id: string; subId: string }
+  | { type: 'sub-toggle' | 'sub-delete'; id: string; subId: string }
   | { type: 'move' | 'carry'; id: string; date: string }
+  | { type: 'sub-edit'; id: string; subId: string; title: string }
+  | { type: 'carry-all'; fromDate: DateKey; targetDate: DateKey }
+  | { type: 'drop'; id: string; reason?: string }
+  | {
+      type: 'summary-upsert'
+      date: DateKey
+      reflection?: string
+      nextDayFocus?: string
+      markReviewed?: boolean
+    }
+  | { type: 'template-add'; rawTitle: string; priority?: TodoPriority }
+  | {
+      type: 'template-update'
+      id: string
+      patch: Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled'>>
+    }
+  | { type: 'template-delete'; id: string }
+  | { type: 'materialize-templates'; date: DateKey }
+  | { type: 'materialize-today' | 'compact-pin' }
   | { type: 'order'; ids: string[]; date: string | null }
   | {
       type: 'settings'
-      patch: Partial<Pick<AppSettings, 'theme' | 'compactMode' | 'alwaysOnTop' | 'sidebarCollapsed'>>
+      patch: Partial<AppSettings>
     }
 
 export type WindowAction = 'minimize' | 'maximize' | 'close' | 'capture' | 'hide-capture'
 export interface Snapshot {
+  compactPinned?: boolean
+  shortcutRegistered?: boolean
   revision: number
   data: AppData
 }
+export type FileResult = { ok: true; path: string } | { ok: false; canceled?: boolean; error?: string }
+export type ImportResult =
+  | { ok: true; snapshot: Snapshot }
+  | { ok: false; canceled?: boolean; error?: string }
 export interface TodoApi {
   read(): Promise<Snapshot>
   change(command: Command): Promise<Snapshot>
   window(action: WindowAction): Promise<void>
+  copyText(text: string): Promise<void>
+  readClipboardText(): Promise<string>
+  exportMarkdown(defaultFilename: string, content: string, targetPath?: string): Promise<FileResult>
+  exportJson(targetPath?: string): Promise<FileResult>
+  importJson(sourcePath?: string): Promise<ImportResult>
+  getDataInfo(): Promise<{ dataDir: string; shortcutRegistered: boolean }>
   onUpdate(listener: (snapshot: Snapshot) => void): () => void
 }
 export const channels = {
   read: 'dayclear:read',
   change: 'dayclear:change',
   window: 'dayclear:window',
+  copyText: 'dayclear:copy-text',
+  readClipboardText: 'dayclear:read-clipboard',
+  exportMarkdown: 'dayclear:export-markdown',
+  exportJson: 'dayclear:export-json',
+  importJson: 'dayclear:import-json',
+  getDataInfo: 'dayclear:data-info',
   updated: 'dayclear:data-updated',
 } as const

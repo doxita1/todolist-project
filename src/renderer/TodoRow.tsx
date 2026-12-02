@@ -32,6 +32,8 @@ export function TodoRow({
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(''),
+    [editingSub, setEditingSub] = useState(''),
+    [subTitle, setSubTitle] = useState(''),
     [sub, setSub] = useState('')
   const { id } = todo,
     done = todo.status === 'completed',
@@ -49,6 +51,8 @@ export function TodoRow({
   return (
     <article
       className={'todo ' + (done ? 'finished' : '')}
+      id={'todo-' + id}
+      tabIndex={-1}
       data-testid="todo-row"
       onDragOver={(event) => {
         if (active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
@@ -191,15 +195,63 @@ export function TodoRow({
         <div className="details">
           <div className="eyebrow">子任务</div>
           {todo.subtasks.map((task) => (
-            <label key={task.id}>
-              <input
-                type="checkbox"
-                data-testid="subtask-checkbox"
-                checked={task.completed}
-                onChange={() => change({ type: 'sub-toggle', id, subId: task.id })}
-              />
-              {task.title}
-            </label>
+            <div className="sub-line" key={task.id}>
+              {editingSub === task.id ? (
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault()
+                    if (
+                      subTitle.trim() &&
+                      (await change({ type: 'sub-edit', id, subId: task.id, title: subTitle }))
+                    )
+                      setEditingSub('')
+                  }}
+                >
+                  <input
+                    autoFocus
+                    aria-label="子任务标题"
+                    value={subTitle}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setSubTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setEditingSub('')
+                    }}
+                  />
+                  <button title="保存子任务">
+                    <Check size={13} />
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid="subtask-checkbox"
+                      checked={task.completed}
+                      onChange={() => change({ type: 'sub-toggle', id, subId: task.id })}
+                    />
+                    {task.title}
+                  </label>
+                  <div className="sub-tools">
+                    <button
+                      title="编辑子任务"
+                      onClick={() => {
+                        setSubTitle(task.title)
+                        setEditingSub(task.id)
+                      }}
+                    >
+                      <Pencil size={12} />
+                    </button>
+                    <button
+                      title="删除子任务"
+                      onClick={() => change({ type: 'sub-delete', id, subId: task.id })}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           ))}
           <form
             onSubmit={async (event) => {

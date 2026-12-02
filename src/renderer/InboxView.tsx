@@ -3,7 +3,13 @@ import { getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
 import { TodoList } from './TodoList'
 import { useStore } from './store'
-export function InboxView({ removed }: { removed: (id: string) => void }) {
+export function InboxView({
+  removed,
+  highlight,
+}: {
+  removed: (id: string) => void
+  highlight?: { id: string }
+}) {
   const { data } = useStore()
   return (
     <>
@@ -21,7 +27,7 @@ export function InboxView({ removed }: { removed: (id: string) => void }) {
         </div>
       </div>
       <QuickAddBar date={null} />
-      <TodoList date={null} items={getInboxTodos(data)} removed={removed} />
+      <TodoList highlight={highlight} date={null} items={getInboxTodos(data)} removed={removed} />
     </>
   )
 }

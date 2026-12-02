@@ -1,0 +1,577 @@
+/// <reference lib="dom" />
+import { test as base, expect, _electron, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { addDays, getTodayKey } from '../../src/shared/date'
+import { buildWeeklySummaryReport } from '../../src/shared/reports'
+import type { Command, TodoApi } from '../../src/shared/ipc'
+
+declare global {
+  interface Window {
+    todoApi: TodoApi
+  }
+}
+
+type Desktop = { app: ElectronApplication; page: Page; dir: string; restart: () => Promise<Page> }
+const test = base.extend<{ desktop: Desktop }>({
+  desktop: async ({}, use) => {
+    const dir = await mkdtemp(join(tmpdir(), 'dayclear-m3-'))
+    const env = {
+      ...process.env,
+      DAYCLEAR_DATA_DIR: dir,
+      DAYCLEAR_DISABLE_SINGLE_INSTANCE: '1',
+      DAYCLEAR_E2E: '1',
+    }
+    delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE
+    delete (env as NodeJS.ProcessEnv).VITE_DEV_SERVER_URL
+    let app: ElectronApplication | undefined
+    async function launch() {
+      app = await _electron.launch({
+        args: [
+          '--force-device-scale-factor=1',
+          resolve('dist-electron/main.cjs'),
+          '--user-data-dir=' + join(dir, 'profile'),
+        ],
+        env,
+      })
+      const page = await app.firstWindow()
+      await page.getByTestId('quick-add-input').waitFor()
+      await page.emulateMedia({ colorScheme: 'light' })
+      return page
+    }
+    try {
+      const page = await launch()
+      await use({
+        get app() {
+          return app!
+        },
+        page,
+        dir,
+        restart: async () => {
+          await app!.close()
+          return launch()
+        },
+      })
+    } finally {
+      await app?.close()
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
+    }
+  },
+})
+test.setTimeout(90000)
+const rows = (page: Page, title: string) =>
+  page.getByTestId('todo-row').filter({ has: page.getByText(title, { exact: true }) })
+const change = (page: Page, command: Command) => page.evaluate((c) => window.todoApi.change(c), command)
+const snapshot = (page: Page) => page.evaluate(() => window.todoApi.read())
+const clipboard = (page: Page) => page.evaluate(() => window.todoApi.readClipboardText())
+async function add(page: Page, text: string, inbox = false) {
+  const input = page.getByTestId(inbox ? 'inbox-add-input' : 'quick-add-input')
+  await input.fill(text)
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+}
+async function shot(page: Page, name: string, compact = false) {
+  const folder = resolve('.tmp/screenshots')
+  await mkdir(folder, { recursive: true })
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width: compact ? 350 : 1160,
+      height: compact ? 540 : 940,
+      deviceScaleFactor: 2,
+      mobile: false,
+    })
+    await page.mouse.move(1, 1)
+    await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
+    const { data } = await session.send('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+      captureBeyondViewport: true,
+      clip: { x: 0, y: 0, width: compact ? 350 : 1160, height: compact ? 540 : 940, scale: 1 },
+    })
+    const png = Buffer.from(data, 'base64')
+    expect(png.readUInt32BE(16)).toBe((compact ? 350 : 1160) * 2)
+    await writeFile(join(folder, 'm3-' + name + '.png'), png)
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
+}
+async function saveDialog(app: ElectronApplication, path: string) {
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, path)
+}
+
+test('daily CRUD, tags, priority, editable checklist and restart persistence', async ({ desktop }) => {
+  let { page } = desktop
+  await page.keyboard.press('/')
+  await expect(page.getByTestId('quick-add-input')).toBeFocused()
+  await add(page, '整理设计笔记 #工作 !')
+  let row = rows(page, '整理设计笔记')
+  await expect(row.getByText('#工作')).toBeVisible()
+  await expect(row.getByRole('button', { name: '标记重要' })).toHaveAttribute('aria-pressed', 'true')
+  await row.getByTestId('todo-title').dblclick()
+  await page.getByLabel('编辑标题', { exact: true }).fill('整理本周的设计笔记')
+  await page.getByLabel('编辑标题', { exact: true }).press('Enter')
+  row = rows(page, '整理本周的设计笔记')
+  await row.hover()
+  await row.getByTestId('todo-expand-btn').click()
+  const input = row.getByTestId('subtask-input')
+  for (const title of ['参考资料', '提炼三个观察', '临时条目']) {
+    await input.fill(title)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  const sub = row.locator('.sub-line').filter({ hasText: '参考资料' })
+  await sub.hover()
+  await sub.getByTitle('编辑子任务').click()
+  await row.getByLabel('子任务标题').fill('收集参考资料')
+  await row.getByLabel('子任务标题').press('Enter')
+  await row.getByLabel('收集参考资料', { exact: true }).click()
+  await expect(row.getByLabel('收集参考资料', { exact: true })).toBeChecked()
+  const extra = row.locator('.sub-line').filter({ hasText: '临时条目' })
+  await extra.hover()
+  await extra.getByTitle('删除子任务').click()
+  await expect(extra).toHaveCount(0)
+  await row.getByTestId('todo-checkbox').click()
+  await expect(row.getByTestId('todo-checkbox')).toBeChecked()
+  page = await desktop.restart()
+  row = rows(page, '整理本周的设计笔记')
+  await expect(row.getByTestId('todo-checkbox')).toBeChecked()
+  await row.hover()
+  await row.getByTestId('todo-expand-btn').click()
+  await expect(row.getByTestId('subtask-checkbox')).toHaveCount(2)
+  await expect(row.getByLabel('收集参考资料')).toBeChecked()
+  await row.getByTitle('删除', { exact: true }).click()
+  await expect(row).toHaveCount(0)
+  await page.getByTestId('toast-undo-btn').click()
+  await expect(row).toBeVisible()
+  await page.getByTestId('nav-inbox').click()
+  await expect(page.getByTestId('completed-section-toggle')).toHaveCount(0)
+  await page.keyboard.press('Control+n')
+  await expect(page.getByTestId('inbox-add-input')).toBeFocused()
+  await add(page, '读完书架上的散文集', true)
+  const book = rows(page, '读完书架上的散文集')
+  await book.hover()
+  await book.getByTestId('inbox-move-today').click()
+  await expect(book).toHaveCount(0)
+  await page.getByTestId('nav-today').click()
+  await expect(book).toBeVisible()
+})
+
+test('yesterday review, all dispositions, autosave and daily Markdown', async ({ desktop }) => {
+  const { page, app, dir } = desktop
+  const today = getTodayKey(),
+    yesterday = addDays(today, -1)
+  await page.keyboard.press('Alt+ArrowLeft')
+  for (const title of [
+    '梳理访谈提纲 #调研',
+    '挑选下次读书会的书 #阅读',
+    '整理旧版样稿',
+    '校对本周分享笔记',
+  ])
+    await add(page, title)
+  await add(page, '归档上周的参考资料 #工作')
+  await rows(page, '归档上周的参考资料').getByTestId('todo-checkbox').click()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(page.getByTestId('yesterday-banner')).toContainText('昨天还有 4 项未完成')
+  await page.getByTestId('yesterday-review-btn').click()
+  const modal = page.getByTestId('summary-modal')
+  await expect(page.getByRole('heading', { name: '昨天', exact: true })).toBeVisible()
+  const reflection = modal.getByTestId('summary-reflection-input')
+  const focus = modal.getByTestId('summary-next-focus-input')
+  await reflection.fill('访谈方向已经明确，样稿校对需要一段完整的时间。')
+  await focus.fill('先联系两位受访者，再整理问题清单。')
+  await expect(modal.getByText('已自动保存')).toBeVisible()
+  await expect
+    .poll(async () => (await snapshot(page)).data.summaries[yesterday]?.nextDayFocus)
+    .toContain('受访者')
+  await shot(page, 'summary-modal')
+  const reviewRow = (title: string) => modal.locator('.review-row').filter({ hasText: title })
+  const source = (await snapshot(page)).data.todos.find((t) => t.title === '梳理访谈提纲')!
+  await reviewRow(source.title).getByTestId('summary-carry-item-btn').click()
+  await expect(modal.getByText('已顺延至 ' + today)).toBeVisible()
+  const before = await snapshot(page)
+  expect((await change(page, { type: 'carry', id: source.id, date: today })).revision).toBe(
+    before.revision,
+  )
+  await reviewRow('挑选下次读书会').getByTestId('summary-inbox-item-btn').click()
+  const drop = reviewRow('整理旧版样稿')
+  await drop.getByTestId('summary-drop-item-btn').click()
+  await drop.getByLabel('放弃原因').fill('已采用新版')
+  await drop.getByLabel('放弃原因').press('Enter')
+  await expect(modal.getByText('已放弃：已采用新版')).toBeVisible()
+  await modal.getByRole('button', { name: '恢复' }).click()
+  await expect(drop).toBeVisible()
+  await modal.getByTestId('summary-carry-all-btn').click()
+  await expect(modal.getByText('当日待办已全部日清')).toBeVisible()
+  const archived = await snapshot(page)
+  expect(
+    (await change(page, { type: 'carry-all', fromDate: yesterday, targetDate: today })).revision,
+  ).toBe(archived.revision)
+  await reflection.fill('完成访谈提纲，明天继续打磨。')
+  await modal.getByTestId('summary-copy-md-btn').click()
+  await expect.poll(() => clipboard(page)).toContain('完成访谈提纲，明天继续打磨。')
+  const report = await clipboard(page)
+  for (const part of ['## 已完成', '## 未完成与去向', '## 今日复盘', '## 明日重点', '已顺延至 ' + today])
+    expect(report).toContain(part)
+  const path = join(dir, 'daily.md')
+  await saveDialog(app, path)
+  await modal.getByTestId('summary-export-md-btn').click()
+  await expect.poll(() => readFile(path, 'utf8').catch(() => '')).toBe(report)
+  await focus.fill('从第一份访谈开始')
+  await modal.getByTestId('summary-mark-reviewed-btn').click()
+  await expect(modal).toHaveCount(0)
+  const result = (await snapshot(page)).data
+  expect(result.summaries[yesterday]).toMatchObject({
+    nextDayFocus: '从第一份访谈开始',
+    reviewedAt: expect.any(String),
+  })
+  expect(result.todos.filter((t) => t.date === today)).toHaveLength(3)
+  await page.keyboard.press('Control+e')
+  await expect(modal.getByText(/已复盘 \d\d:\d\d/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('nav-today').click()
+  await expect(rows(page, source.title).getByText(/顺延自/)).toBeVisible()
+  await expect(page.getByTestId('yesterday-banner')).toHaveCount(0)
+  await page.getByTestId('nav-inbox').click()
+  await expect(rows(page, '挑选下次读书会的书')).toBeVisible()
+})
+
+test('today themes, yesterday prompt, compact pin, native minimize and capture sync', async ({
+  desktop,
+}) => {
+  let { page, app } = desktop
+  const yesterday = addDays(getTodayKey(), -1)
+  await change(page, { type: 'add', text: '整理访谈录音 #调研', date: yesterday, important: false })
+  await add(page, '整理本周的设计笔记 #工作 !')
+  await add(page, '午后散步二十分钟 #生活')
+  await add(page, '读完散文集的最后一章 #阅读')
+  const done = rows(page, '读完散文集的最后一章')
+  await done.getByTestId('todo-checkbox').click()
+  const work = rows(page, '整理本周的设计笔记')
+  await work.hover()
+  await work.getByTestId('todo-expand-btn').click()
+  for (const title of ['收集桌面端交互参考', '提炼三个观察']) {
+    const input = work.getByTestId('subtask-input')
+    await input.fill(title)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+  }
+  await work.getByLabel('收集桌面端交互参考').click()
+  await expect(work.getByLabel('收集桌面端交互参考')).toBeChecked()
+  await page.getByRole('heading', { name: '今天', exact: true }).click()
+  await shot(page, 'today-light')
+  await page.getByTestId('btn-theme-toggle').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await shot(page, 'today-dark')
+  await page.getByTestId('btn-theme-toggle').click()
+  await page.getByTestId('yesterday-dismiss-btn').click()
+  await expect(page.getByTestId('yesterday-banner')).toHaveCount(0)
+  await page.getByTestId('nav-inbox').click()
+  await page.getByTestId('nav-today').click()
+  await expect(page.getByTestId('yesterday-banner')).toHaveCount(0)
+  await page.reload()
+  await page.getByTestId('quick-add-input').waitFor()
+  await expect(page.getByTestId('yesterday-banner')).toHaveCount(0)
+  page = await desktop.restart()
+  app = desktop.app
+  await page.getByTestId('yesterday-carry-today-btn').click()
+  await expect(rows(page, '整理访谈录音').getByText(/顺延自/)).toBeVisible()
+  await page.getByTestId('btn-compact-toggle').click()
+  await expect(page.getByTestId('nav-today')).toHaveCount(0)
+  const bounds = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0]
+      return [w.getBounds().width, w.getBounds().height, w.isAlwaysOnTop()]
+    })
+  await expect.poll(bounds).toEqual([350, 540, true])
+  const pin = page.getByTestId('btn-pin-toggle')
+  await expect(pin).toBeVisible()
+  await pin.click()
+  await expect.poll(bounds).toEqual([350, 540, false])
+  await pin.click()
+  await expect.poll(bounds).toEqual([350, 540, true])
+  expect(
+    await page.locator('.scroll').evaluate((el) => getComputedStyle(el, '::-webkit-scrollbar').width),
+  ).toBe('6px')
+  await shot(page, 'compact', true)
+  await page.getByTestId('btn-compact-toggle').click()
+  await page.getByTitle('最小化', { exact: true }).click()
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized()))
+    .toBe(true)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
+  const opened = app.waitForEvent('window')
+  await page.evaluate(() => window.todoApi.window('capture'))
+  const capture = await opened
+  await expect(capture).toHaveURL(/mode=quick-capture/)
+  await add(capture, '浮窗记录的灵感')
+  await expect(rows(page, '浮窗记录的灵感')).toBeVisible()
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .find((w) => w.webContents.getURL().includes('quick-capture'))
+          ?.isVisible(),
+      ),
+    )
+    .toBe(false)
+})
+
+test('templates, startup materialization, desktop preferences and shortcut failures', async ({
+  desktop,
+}) => {
+  let { page } = desktop
+  const settings = () => page.getByTestId('btn-settings-open').click()
+  await settings()
+  const input = page.getByTestId('template-add-input')
+  for (const title of ['写下今天最重要的一件事 #计划 !', '睡前读十页书 #阅读']) {
+    await input.fill(title)
+    await page.getByTestId('template-add-btn').click()
+    await expect(input).toHaveValue('')
+  }
+  await shot(page, 'settings-modal')
+  const book = page.locator('.template-row').filter({ hasText: '睡前读十页书' })
+  await book.getByTitle('重命名模板').click()
+  await page.getByLabel('模板标题').fill('睡前阅读')
+  await page.getByLabel('保存模板').click()
+  await page.getByRole('switch', { name: '启用 睡前阅读' }).click()
+  await expect(page.getByRole('switch', { name: '启用 睡前阅读' })).not.toBeChecked()
+  await page.getByTestId('template-sync-today-btn').click()
+  await page.keyboard.press('Escape')
+  const title = '写下今天最重要的一件事'
+  await rows(page, title).getByTestId('todo-checkbox').click()
+  await settings()
+  await page.getByTestId('template-sync-today-btn').click()
+  await page.getByRole('button', { name: '通用设置' }).click()
+  await page.getByRole('switch', { name: '关闭窗口最小化到托盘' }).click()
+  await page.getByRole('switch', { name: '勾选完成轻提示音' }).click()
+  await page.getByLabel('主题外观').selectOption('dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByLabel('全局快记快捷键').fill('UnrecognizedKey')
+  await page.getByRole('button', { name: '应用', exact: true }).click()
+  await expect(page.getByText('未注册', { exact: true })).toBeVisible()
+  await page.getByLabel('全局快记快捷键').fill('Control+Shift+F9')
+  await page.getByRole('button', { name: '应用', exact: true }).click()
+  await expect(page.getByText('已注册', { exact: true })).toBeVisible()
+  expect(
+    await desktop.app.evaluate(({ globalShortcut }) =>
+      globalShortcut.isRegistered('CommandOrControl+Shift+Space'),
+    ),
+  ).toBe(false)
+  const data = (await snapshot(page)).data
+  expect(data.settings).toMatchObject({ minimizeToTray: false, completionSound: true })
+  expect(data.todos.filter((t) => t.title === title)).toMatchObject([
+    { tags: ['计划'], priority: 'high', status: 'completed' },
+  ])
+  await page.keyboard.press('Escape')
+  const task = data.todos.find((t) => t.title === title)!
+  await change(page, { type: 'delete', id: task.id })
+  page = await desktop.restart()
+  await expect(rows(page, title)).toHaveCount(1)
+  const initial = await snapshot(page)
+  expect((await change(page, { type: 'materialize-today' })).revision).toBe(initial.revision)
+  await settings()
+  await page.locator('.template-row').filter({ hasText: '睡前阅读' }).getByTitle('删除模板').click()
+  await expect(page.locator('.template-row')).toHaveCount(1)
+})
+
+test('keyboard search navigates to task, inbox and exact review', async ({ desktop: { page } }) => {
+  const date = addDays(getTodayKey(), -4)
+  await change(page, { type: 'add', text: '整理读书摘录 #阅读', date, important: false })
+  await change(page, { type: 'add', text: '读书会选题 #阅读', date: null, important: false })
+  await change(page, { type: 'summary-upsert', date, reflection: '读书时记下了一个关于留白的想法。' })
+  await page.keyboard.press('Control+k')
+  const input = page.getByTestId('search-input')
+  await expect(input).toBeFocused()
+  await input.fill('读书')
+  await expect(page.getByTestId('search-hit')).toHaveCount(3)
+  await expect(page.locator('mark')).toHaveCount(3)
+  await shot(page, 'search-modal')
+  await input.press('ArrowDown')
+  await input.press('Enter')
+  await expect(page.getByRole('heading', { name: '待定池', exact: true })).toBeVisible()
+  await expect(rows(page, '读书会选题')).toBeFocused()
+  await page.keyboard.press('Control+f')
+  await input.fill('#阅读')
+  await input.press('Enter')
+  await expect(rows(page, '整理读书摘录')).toBeFocused()
+  await expect(page.getByTitle('回到今天')).toContainText(date.replaceAll('-', ' / '))
+  await page.getByTestId('btn-search-open').click()
+  await input.fill('读书')
+  await input.press('ArrowUp')
+  await input.press('Enter')
+  await expect(page.getByTestId('summary-reflection-input')).toContainText('留白')
+  await page.getByTestId('summary-reflection-input').fill('保留这段新笔记')
+  await page.keyboard.press('Control+e')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await snapshot(page)).data.summaries[date].reflection).toBe('保留这段新笔记')
+})
+
+test('weekly digest, Markdown export and chronological history filters', async ({
+  desktop: { page, app, dir },
+}) => {
+  const today = getTodayKey(),
+    lastWeek = addDays(today, -7)
+  await add(page, '整理本周的设计笔记 #工作')
+  await add(page, '复核分享提纲 #创作')
+  await rows(page, '整理本周的设计笔记').getByTestId('todo-checkbox').click()
+  await change(page, {
+    type: 'summary-upsert',
+    date: today,
+    reflection: '完成案例整理，保留两处值得再研究的细节。',
+    nextDayFocus: '完成提纲的第一稿。',
+  })
+  await change(page, { type: 'summary-upsert', date: lastWeek, markReviewed: true })
+  const carry = await change(page, {
+    type: 'add',
+    date: today,
+    important: false,
+    text: '整理下一次分享的参考文献',
+  })
+  await change(page, { type: 'carry', id: carry.data.todos.at(-1)!.id, date: addDays(today, 7) })
+  const dropped = await change(page, { type: 'add', date: today, important: false, text: '重做旧版封面' })
+  await change(page, { type: 'drop', id: dropped.data.todos.at(-1)!.id, reason: '已采用新版' })
+  await page.getByTestId('nav-history').click()
+  const report = buildWeeklySummaryReport((await snapshot(page)).data, today)
+  await expect(page.locator('.week-stats strong')).toHaveText(['25%', '1', '1', '1', '1'])
+  await shot(page, 'history-weekly')
+  await page.getByText('查看分类清单').click()
+  await expect(page.locator('.week-preview')).toContainText('复核分享提纲')
+  await page.getByTestId('weekly-copy-md-btn').click()
+  await expect.poll(() => clipboard(page)).toBe(report.markdown)
+  const path = join(dir, 'weekly.md')
+  await saveDialog(app, path)
+  await page.getByTestId('weekly-export-md-btn').click()
+  await expect.poll(() => readFile(path, 'utf8').catch(() => '')).toBe(report.markdown)
+  await page.getByLabel('上一周').click()
+  await expect(page.locator('.week-stats strong').first()).toHaveText('0%')
+  await page.getByRole('button', { name: '本周', exact: true }).click()
+  await expect(page.locator('.week-stats strong').first()).toHaveText('25%')
+  const cards = page.getByTestId('history-day')
+  await expect(cards).toHaveCount(3)
+  await expect(cards.first()).toHaveAttribute('data-date', addDays(today, 7))
+  await page.getByRole('button', { name: '含未完成项' }).click()
+  await expect(cards).toHaveCount(2)
+  await page.getByRole('button', { name: '已写复盘' }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first()).toHaveAttribute('data-date', today)
+  await page.getByRole('button', { name: '全部记录' }).click()
+  await cards.last().getByText('打开总结').click()
+  await expect(page.getByTestId('summary-modal').getByText(/^已复盘 /)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('nav-history').click()
+  await cards.filter({ hasText: '完成案例整理' }).getByText('查看该日待办').click()
+  await expect(rows(page, '复核分享提纲')).toBeVisible()
+})
+
+test('settings exports a real backup and restores both windows atomically', async ({
+  desktop: { page, app, dir },
+}) => {
+  await add(page, '备份时的清单 #本地')
+  const initial = await snapshot(page)
+  const opened = app.waitForEvent('window')
+  await page.evaluate(() => window.todoApi.window('capture'))
+  const capture = await opened
+  await capture.getByTestId('quick-add-input').waitFor()
+  await capture.evaluate(() => {
+    window.todoApi.onUpdate((s) => {
+      document.body.dataset.lastRevision = String(s.revision)
+    })
+    return window.todoApi.window('hide-capture')
+  })
+  const path = join(dir, 'round-trip.json')
+  await saveDialog(app, path)
+  await app.evaluate(({ dialog }, source) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] })
+  }, path)
+  await page.getByTestId('btn-settings-open').click()
+  await page.getByRole('button', { name: '数据备份' }).click()
+  await expect(page.locator('.data-path')).toContainText(dir)
+  await page.getByTestId('settings-export-json-btn').click()
+  await expect
+    .poll(async () => JSON.parse(await readFile(path, 'utf8').catch(() => 'null')))
+    .toEqual(initial.data)
+  await change(page, { type: 'delete', id: initial.data.todos[0].id })
+  await expect(rows(page, '备份时的清单')).toHaveCount(0)
+  await page.getByTestId('settings-import-json-btn').click()
+  await expect(page.getByText('已从备份恢复')).toBeVisible()
+  const restored = await snapshot(page)
+  expect(restored.data).toEqual(initial.data)
+  expect(restored.revision).toBeGreaterThan(initial.revision)
+  await expect(capture.locator('body')).toHaveAttribute('data-last-revision', String(restored.revision))
+  expect(JSON.parse(await readFile(join(dir, 'data.json'), 'utf8'))).toEqual(initial.data)
+  await page.keyboard.press('Escape')
+  await expect(rows(page, '备份时的清单')).toBeVisible()
+  await writeFile(path, 'broken JSON')
+  expect(await page.evaluate((source) => window.todoApi.importJson(source), path)).toMatchObject({
+    ok: false,
+    error: expect.any(String),
+  })
+  expect((await snapshot(page)).revision).toBe(restored.revision)
+})
+
+test('an open planner materializes templates when the local date rolls over', async ({
+  desktop: { page },
+}) => {
+  const today = getTodayKey(),
+    yesterday = addDays(today, -1)
+  const added = await change(page, { type: 'template-add', rawTitle: '每天写一行日记 #记录' })
+  await change(page, { type: 'delete', id: added.data.todos[0].id })
+  // Start the renderer just before today. The main process and filesystem use the real local date.
+  await page.clock.install({ time: new Date(yesterday + 'T23:59:50') })
+  await page.reload()
+  await expect(page.getByTitle('回到今天')).toContainText(yesterday.replaceAll('-', ' / '))
+  await page.clock.fastForward(16000)
+  await expect(page.getByTitle('回到今天')).toContainText(today.replaceAll('-', ' / '))
+  await expect(rows(page, '每天写一行日记')).toBeVisible()
+  const after = await snapshot(page)
+  expect(after.data.todos).toHaveLength(1)
+  expect(after.data.todos[0]).toMatchObject({ date: today, templateId: added.data.templates[0].id })
+  await page.clock.fastForward(60000)
+  expect((await snapshot(page)).revision).toBe(after.revision)
+})
+
+test('production path selection, taskbar minimize and close-to-tray', async ({
+  desktop: { page, app, dir },
+}) => {
+  await app.evaluate(({ dialog }) => {
+    // Exercise production branches inside this isolated Electron process.
+    delete process.env.DAYCLEAR_E2E
+    dialog.showSaveDialog = async () => ({ canceled: true, filePath: '' })
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
+  })
+  const path = join(dir, 'production-must-open-picker.json')
+  expect(await page.evaluate((path) => window.todoApi.exportJson(path), path)).toEqual({
+    ok: false,
+    canceled: true,
+  })
+  expect(
+    await page.evaluate((path) => window.todoApi.exportMarkdown('daily.md', 'report', path), path),
+  ).toEqual({ ok: false, canceled: true })
+  expect(await page.evaluate((path) => window.todoApi.importJson(path), path)).toEqual({
+    ok: false,
+    canceled: true,
+  })
+  await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+  await page.getByTitle('最小化', { exact: true }).click()
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized()))
+    .toBe(true)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
+  await page.getByTitle('关闭', { exact: true }).click()
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())),
+    )
+    .toEqual([false])
+})

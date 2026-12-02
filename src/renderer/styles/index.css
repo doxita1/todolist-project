@@ -1,0 +1,584 @@
+/* Chromium uses the same slim gutter in all of the scrollable workspaces. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--soft) 27%, transparent);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--soft) 48%, transparent);
+}
+
+.sub-line,
+.sub-tools,
+.sub-line form,
+.row-buttons,
+.report-actions,
+.banner-actions,
+.week-switch,
+.settings-tabs,
+.template-row,
+.preference,
+.data-path,
+.inline-form,
+.section-head,
+.sheet-foot,
+.review-title,
+.settled,
+.disposition,
+.search-field,
+.search-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sub-line label,
+.sub-line form,
+.inline-form input,
+.template-title,
+.search-field input {
+  flex: 1;
+  min-width: 0;
+}
+.sub-tools {
+  opacity: 0;
+  gap: 1px;
+}
+.sub-line:is(:hover, :focus-within) .sub-tools {
+  opacity: 1;
+}
+.todo:focus {
+  outline: 1px solid var(--blue);
+  background: var(--tint);
+  border-radius: 6px;
+}
+.yesterday {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 28%, var(--line));
+  background: color-mix(in srgb, var(--warm) 48%, var(--paper));
+  border-radius: 8px;
+}
+.yesterday > svg {
+  color: var(--amber);
+}
+.yesterday > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.yesterday strong {
+  font-size: 12px;
+}
+.yesterday p {
+  margin: 3px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.yesterday button {
+  font-size: 11px;
+  padding: 4px;
+}
+.banner-actions {
+  gap: 4px;
+}
+.banner-actions button:first-child {
+  color: var(--amber);
+}
+.compact .yesterday {
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+.compact .yesterday .banner-actions {
+  order: 2;
+  width: 100%;
+  padding-left: 20px;
+}
+
+.sheet {
+  width: min(780px, calc(100vw - 36px));
+  max-height: calc(100dvh - 44px);
+  padding: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  overflow: hidden;
+  box-shadow: 0 20px 75px #0e131f29;
+  font-size: 13px;
+}
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.sheet::backdrop {
+  background: #171a224b;
+  backdrop-filter: blur(2px);
+}
+.sheet-close {
+  position: absolute;
+  right: 17px;
+  top: 16px;
+  width: 28px;
+  height: 28px;
+  z-index: 1;
+}
+.sheet-head {
+  padding: 24px 52px 16px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 {
+  margin: 10px 0 0;
+  font-size: clamp(18px, 2.5vw, 25px);
+  letter-spacing: -0.6px;
+  font-weight: 630;
+}
+.sheet-head .pill {
+  margin-top: 8px;
+}
+.sheet-body {
+  overflow: auto;
+  padding: 20px 28px;
+}
+.sheet-body > section + section {
+  margin-top: 22px;
+}
+.sheet h3,
+.history h2,
+.history h3 {
+  margin: 0;
+  font-weight: 640;
+}
+.sheet h3,
+.history h3 {
+  font-size: 15px;
+}
+.history h2 {
+  font-size: 18px;
+}
+.section-head {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.stat-grid,
+.week-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.stat-grid {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px 0;
+}
+.stat-grid > div,
+.week-stats > div {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 0 14px;
+}
+.stat-grid > div + div,
+.week-stats > div + div {
+  border-left: 1px solid var(--line);
+}
+.stat-grid span,
+.week-stats span {
+  color: var(--soft);
+  font-size: 11px;
+}
+.stat-grid strong,
+.week-stats strong {
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+.stat-grid .track {
+  width: 100%;
+  max-width: 76px;
+  margin-top: 1px;
+}
+.quiet-btn,
+.primary {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 12px;
+}
+.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.primary:hover {
+  background: var(--soft);
+  color: var(--paper);
+}
+.review-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.review-title {
+  flex: 1 1 175px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.review-title strong,
+.template-title strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.row-buttons {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.row-buttons button,
+.disposition button {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.row-buttons button:first-child,
+.disposition button {
+  color: var(--blue);
+}
+.inline-form {
+  width: 100%;
+  gap: 6px;
+}
+.inline-form input,
+.notes-grid textarea,
+.preference select {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+}
+.disposition {
+  flex-wrap: wrap;
+  padding: 7px 0;
+  font-size: 11px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.disposition span:first-child {
+  flex: 1;
+}
+.settled {
+  color: var(--green);
+  justify-content: center;
+  background: var(--side);
+  padding: 16px;
+  border-radius: 7px;
+}
+.notes-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.notes-grid label {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.notes-grid textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.sheet-foot {
+  border-top: 1px solid var(--line);
+  padding: 13px 28px;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.sheet-foot .primary {
+  margin-left: auto;
+}
+.pill {
+  display: inline-block;
+  width: fit-content;
+  border-radius: 10px;
+  padding: 3px 8px;
+  color: var(--soft);
+  background: var(--side);
+  font-size: 11px;
+}
+.pill.reviewed {
+  color: var(--green);
+}
+.notice {
+  inset: auto auto 16px 50%;
+  margin: 0;
+  border: 0;
+  max-width: 90vw;
+  box-shadow: 0 3px 15px #0002;
+}
+.notice:not(:popover-open) {
+  display: none;
+}
+.history h1 {
+  margin-bottom: 20px;
+}
+.digest,
+.history-day {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 17px 20px;
+}
+.digest {
+  border-top: 2px solid var(--green);
+}
+.digest .section-head {
+  margin: 0;
+}
+.digest .section-head > button,
+.week-switch {
+  font-size: 12px;
+}
+.week-switch {
+  margin: 7px 0 16px;
+  color: var(--soft);
+  justify-content: flex-start;
+}
+.week-switch button {
+  padding: 3px;
+}
+.week-stats {
+  margin: 8px 0 14px;
+}
+.week-stats > div:first-child {
+  padding-left: 0;
+  color: var(--green);
+}
+.digest > .track {
+  width: 100%;
+}
+.week-preview {
+  font-size: 12px;
+  color: var(--soft);
+  padding: 12px 0;
+}
+.week-preview summary {
+  cursor: pointer;
+}
+.week-preview ul {
+  padding: 0;
+  list-style: none;
+}
+.week-preview li {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.week-preview time {
+  margin-right: 10px;
+  color: var(--muted);
+}
+.week-preview h4 {
+  margin: 13px 0 4px;
+}
+.timeline-heading {
+  margin-top: 25px;
+}
+.timeline-heading .filters {
+  margin: 0;
+}
+.history-day + .history-day {
+  margin-top: 8px;
+}
+.history-day .section-head {
+  margin-bottom: 5px;
+}
+.history-day h3 small {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--soft);
+}
+.history-day p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.history-day .row-buttons {
+  justify-content: flex-end;
+}
+.search-modal,
+.settings-modal {
+  width: min(600px, calc(100vw - 32px));
+}
+.search-field {
+  padding: 18px 52px 18px 20px;
+  color: var(--blue);
+}
+.search-field input {
+  color: var(--ink);
+  outline: none;
+  font-size: 16px;
+}
+.search-results {
+  overflow: auto;
+  padding: 0 8px;
+  max-height: 48vh;
+}
+.search-results button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  gap: 13px;
+  margin-bottom: 3px;
+}
+.search-results button[aria-selected='true'] {
+  background: var(--tint);
+}
+.hit-content,
+.hit-meta {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.hit-content {
+  flex: 1;
+}
+.hit-content strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hit-content span,
+.hit-content strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit-content span,
+.hit-meta {
+  font-size: 11px;
+}
+.hit-meta {
+  text-align: right;
+}
+mark {
+  background: var(--warm);
+  color: var(--ink);
+}
+.search-empty {
+  padding: 0 20px;
+}
+.search-help {
+  border-top: 1px solid var(--line);
+  padding: 10px 20px;
+  gap: 15px;
+  font-size: 11px;
+  color: var(--soft);
+}
+.settings-tabs {
+  padding: 12px 25px 0;
+}
+.settings-tabs button {
+  padding: 5px 11px;
+}
+.settings-content {
+  min-height: min(285px, 45vh);
+}
+.add-template {
+  margin: 14px 0;
+}
+.template-row,
+.preference {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+.template-row > button:not(.switch) {
+  padding: 4px;
+}
+.template-title {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.template-row .inline-form {
+  flex: 1;
+  min-width: 0;
+}
+.switch {
+  flex: none;
+  width: 29px;
+  height: 17px;
+  padding: 2px;
+  border-radius: 14px;
+  justify-content: flex-start;
+  background: var(--muted);
+}
+.switch i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+}
+.switch[aria-checked='true'] {
+  background: var(--green);
+  justify-content: flex-end;
+}
+.sync {
+  margin-top: 16px;
+}
+.preference {
+  justify-content: space-between;
+}
+.preference + .section-head {
+  margin-top: 17px;
+}
+.preference select {
+  font-size: 12px;
+}
+.data-path {
+  background: var(--side);
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  padding: 12px;
+  margin: 14px 0 22px;
+}
+@media (max-width: 520px) {
+  .sheet-head,
+  .sheet-body,
+  .sheet-foot {
+    padding: 12px 14px;
+  }
+  .sheet-head {
+    padding-right: 42px;
+  }
+  .stat-grid > div {
+    padding: 0 5px;
+  }
+  .stat-grid strong {
+    font-size: 18px;
+  }
+  .notes-grid {
+    grid-template-columns: 1fr;
+  }
+  .sheet-foot .primary {
+    margin-left: 0;
+  }
+}

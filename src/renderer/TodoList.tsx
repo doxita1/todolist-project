@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo } from 'lucide-react'
 import type { TodoItem } from '../shared/types'
 import { TodoRow } from './TodoRow'
@@ -8,10 +8,12 @@ export function TodoList({
   date,
   removed,
   tag = '',
+  highlight,
 }: {
   items: TodoItem[]
   date: string | null
   removed: (id: string) => void
+  highlight?: { id: string }
   tag?: string
 }) {
   const { change } = useStore(),
@@ -21,6 +23,19 @@ export function TodoList({
     active = visible.filter((todo) => todo.status === 'pending'),
     done = visible.filter((todo) => todo.status === 'completed'),
     old = visible.filter((todo) => todo.status === 'dropped' || todo.status === 'carried_over')
+  useEffect(() => {
+    if (!highlight) return
+    setCompleted(true)
+    setArchive(
+      items.some((todo) => todo.id === highlight.id && ['dropped', 'carried_over'].includes(todo.status)),
+    )
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById('todo-' + highlight.id)
+      row?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [highlight])
   function reorder(from: string, target: string | number) {
     const ids = active.map((todo) => todo.id),
       index = ids.indexOf(from),
@@ -64,16 +79,18 @@ export function TodoList({
           </span>
         </div>
       )}
-      <button
-        className="section-title"
-        aria-expanded={completed}
-        data-testid="completed-section-toggle"
-        onClick={() => setCompleted(!completed)}
-      >
-        <CircleCheck size={14} className="success" />
-        已完成 <small>{done.length}</small>
-        <ChevronRight className={completed ? 'down' : ''} />
-      </button>
+      {(date !== null || done.length > 0) && (
+        <button
+          className="section-title"
+          aria-expanded={completed}
+          data-testid="completed-section-toggle"
+          onClick={() => setCompleted(!completed)}
+        >
+          <CircleCheck size={14} className="success" />
+          已完成 <small>{done.length}</small>
+          <ChevronRight className={completed ? 'down' : ''} />
+        </button>
+      )}
       {completed && rows(done)}
       {!!old.length && (
         <>

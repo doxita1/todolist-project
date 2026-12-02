@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+  type ReactNode,
+} from 'react'
 import type { Command, Snapshot, TodoApi } from '../shared/ipc'
 import type { AppData } from '../shared/types'
 
@@ -9,6 +17,7 @@ declare global {
 }
 const Context = createContext<null | {
   data: AppData
+  compactPinned: boolean
   dark: boolean
   saving: boolean
   error: string
@@ -44,7 +53,7 @@ export function Store({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }, [dark])
-  async function change(command: Command) {
+  const change = useCallback(async (command: Command) => {
     setPending((count) => count + 1)
     try {
       receive(await window.todoApi.change(command))
@@ -56,10 +65,19 @@ export function Store({ children }: { children: ReactNode }) {
     } finally {
       setPending((count) => count - 1)
     }
-  }
+  }, [])
   if (!state) return <p role="status">{error || '正在打开日清…'}</p>
   return (
-    <Context.Provider value={{ data: state.data, change, dark, saving: pending > 0, error }}>
+    <Context.Provider
+      value={{
+        data: state.data,
+        compactPinned: state.compactPinned ?? true,
+        change,
+        dark,
+        saving: pending > 0,
+        error,
+      }}
+    >
       {children}
       {error && (
         <div role="alert" className="toast">

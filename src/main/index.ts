@@ -1,6 +1,8 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -8,9 +10,12 @@ import {
   type IpcMainInvokeEvent,
   type Rectangle,
 } from 'electron'
-import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JsonFileStorage } from './storage'
+import { getTodayKey } from '../shared/date'
+import { parseQuickInput } from '../shared/parser'
 import * as domain from '../shared/domain'
 import { channels, type Command, type WindowAction } from '../shared/ipc'
 import type { AppData, TodoItem } from '../shared/types'
@@ -27,7 +32,8 @@ if (
   throw Error('Expected a local renderer')
 const captureUrl = new URL(entry)
 captureUrl.searchParams.set('mode', 'quick-capture')
-const storage = new JsonFileStorage(process.env.DAYCLEAR_DATA_DIR || app.getPath('userData'))
+const dataDir = process.env.DAYCLEAR_DATA_DIR || app.getPath('userData')
+const storage = new JsonFileStorage(dataDir)
 let main: BrowserWindow | undefined, capture: BrowserWindow | undefined, tray: Tray
 let data: AppData,
   revision = 0,
@@ -36,7 +42,9 @@ let data: AppData,
   wasMaximized = false
 let queue = Promise.resolve()
 const deleted = new Map<string, TodoItem>()
-const snapshot = () => ({ revision, data })
+let compactPinned = true
+let shortcutRegistered = false
+const snapshot = () => ({ revision, data, compactPinned, shortcutRegistered })
 const trayEnabled = () => data.settings.minimizeToTray && process.env.DAYCLEAR_E2E !== '1'
 
 function reduce(command: Command): AppData {
@@ -78,10 +86,37 @@ function reduce(command: Command): AppData {
         command.date ? { bucket: 'day', date: command.date } : { bucket: 'inbox' },
         command.ids,
       )
-    case 'settings': {
-      const { theme, compactMode, alwaysOnTop, sidebarCollapsed } = command.patch
-      return domain.updateSettings(data, { theme, compactMode, alwaysOnTop, sidebarCollapsed })
+    case 'settings':
+      return domain.updateSettings(data, command.patch)
+    case 'sub-edit':
+      return domain.updateSubtask(data, command.id, command.subId, command.title)
+    case 'sub-delete':
+      return domain.deleteSubtask(data, command.id, command.subId)
+    case 'carry-all':
+      return domain.carryOverAllPending(data, command.fromDate, command.targetDate).data
+    case 'drop':
+      return domain.dropTodo(data, command.id, command.reason)
+    case 'summary-upsert':
+      return domain.upsertDailySummary(data, command.date, command)
+    case 'template-add': {
+      const parsed = parseQuickInput(command.rawTitle)
+      return todayTemplates(
+        domain.addDailyTemplate(data, {
+          ...parsed,
+          priority: command.priority === 'high' ? 'high' : parsed.priority,
+        }),
+      )
     }
+    case 'template-update':
+      return todayTemplates(domain.updateDailyTemplate(data, command.id, command.patch))
+    case 'template-delete':
+      return todayTemplates(domain.deleteDailyTemplate(data, command.id))
+    case 'materialize-today':
+      return todayTemplates(data)
+    case 'materialize-templates':
+      return domain.materializeTemplatesForDate(data, command.date)
+    case 'compact-pin':
+      return data
     default:
       throw Error('Unknown command')
   }
@@ -104,6 +139,7 @@ function layout(compact: boolean) {
     if (normalBounds) main.setBounds(normalBounds)
     if (wasMaximized) main.maximize()
   }
+  compactPinned = true
   main.setAlwaysOnTop(compact || data.settings.alwaysOnTop)
 }
 function makeWindow(quick: boolean) {
@@ -164,18 +200,149 @@ function trusted(event: IpcMainInvokeEvent) {
     throw Error('Untrusted renderer')
   return owner
 }
+function todayTemplates(source: AppData) {
+  return domain.materializeTemplatesForDate(source, getTodayKey())
+}
+
+function enqueue<T>(operation: () => Promise<T>) {
+  const task = queue.then(operation)
+  queue = task.then(
+    () => {},
+    () => {},
+  )
+  return task
+}
+
+function registerShortcut(previous?: string) {
+  if (previous && shortcutRegistered) globalShortcut.unregister(previous)
+  shortcutRegistered = false
+  const shortcut = data.settings.globalQuickAddShortcut
+  try {
+    if (shortcut) shortcutRegistered = globalShortcut.register(shortcut, toggleCapture)
+  } catch {
+    // Electron rejects invalid accelerator names. Keep the preference editable.
+  }
+}
+
+function publish(previous: AppData) {
+  if (previous.settings.compactMode !== data.settings.compactMode) layout(data.settings.compactMode)
+  else if (!data.settings.compactMode && previous.settings.alwaysOnTop !== data.settings.alwaysOnTop)
+    main?.setAlwaysOnTop(data.settings.alwaysOnTop)
+  if (previous.settings.globalQuickAddShortcut !== data.settings.globalQuickAddShortcut)
+    registerShortcut(previous.settings.globalQuickAddShortcut)
+  revision++
+  for (const win of [main, capture]) win?.webContents.send(channels.updated, snapshot())
+  return snapshot()
+}
+
+function testPath(path?: string) {
+  return process.env.DAYCLEAR_E2E === '1' && typeof path === 'string' ? path : undefined
+}
+
+async function exportFile(
+  win: BrowserWindow,
+  ext: 'md' | 'json',
+  filename: string,
+  write: (path: string) => Promise<void>,
+  targetPath?: string,
+) {
+  try {
+    const path =
+      testPath(targetPath) ||
+      (
+        await dialog.showSaveDialog(win, {
+          defaultPath: basename(filename),
+          filters: [{ name: ext === 'md' ? 'Markdown' : 'JSON', extensions: [ext] }],
+        })
+      ).filePath
+    if (!path) return { ok: false, canceled: true }
+    await write(path)
+    return { ok: true, path }
+  } catch (error) {
+    return { ok: false, error: String(error) }
+  }
+}
+
+function handleUtilities() {
+  ipcMain.handle(channels.copyText, (event, text: string) => {
+    trusted(event)
+    clipboard.writeText(text)
+  })
+  ipcMain.handle(channels.readClipboardText, (event) => {
+    trusted(event)
+    return clipboard.readText()
+  })
+  ipcMain.handle(channels.getDataInfo, (event) => {
+    trusted(event)
+    return { dataDir, shortcutRegistered }
+  })
+  ipcMain.handle(channels.exportMarkdown, (event, filename: string, content: string, path?: string) =>
+    exportFile(trusted(event), 'md', filename, (dest) => writeFile(dest, content, 'utf8'), path),
+  )
+  ipcMain.handle(channels.exportJson, (event, path?: string) =>
+    exportFile(
+      trusted(event),
+      'json',
+      '日清备份-' + getTodayKey() + '.json',
+      (dest) => enqueue(() => storage.exportJson(dest, data)),
+      path,
+    ),
+  )
+  ipcMain.handle(channels.importJson, async (event, sourcePath?: string) => {
+    const win = trusted(event)
+    try {
+      const path =
+        testPath(sourcePath) ||
+        (
+          await dialog.showOpenDialog(win, {
+            properties: ['openFile'],
+            filters: [{ name: 'JSON', extensions: ['json'] }],
+          })
+        ).filePaths[0]
+      if (!path) return { ok: false, canceled: true }
+      return await enqueue(async () => {
+        const result = await storage.importJson(path)
+        if (!result.ok) return result
+        const previous = data
+        data = result.data
+        deleted.clear()
+        return { ok: true, snapshot: publish(previous) }
+      })
+    } catch (error) {
+      return { ok: false, error: String(error) }
+    }
+  })
+}
+
 async function start() {
   data = await storage.load()
+  const generated = todayTemplates(data)
+  if (generated !== data) data = await storage.save(generated)
+  registerShortcut()
+  handleUtilities()
   ipcMain.handle(channels.read, (event) => {
     trusted(event)
     return snapshot()
   })
   ipcMain.handle(channels.change, (event, command: Command) => {
     trusted(event)
-    const task = queue.then(async () => {
+    return enqueue(async () => {
       const previous = data
-      data = await storage.save(reduce(command))
-      revision++
+      if (command.type === 'compact-pin' && data.settings.compactMode) {
+        compactPinned = !compactPinned
+        main?.setAlwaysOnTop(compactPinned)
+        return publish(previous)
+      }
+      const next = reduce(command)
+      if (next === data) return snapshot()
+      data = await storage.save(next)
+      if (
+        command.type === 'settings' &&
+        command.patch.globalQuickAddShortcut !== undefined &&
+        previous.settings.globalQuickAddShortcut === data.settings.globalQuickAddShortcut &&
+        !shortcutRegistered
+      )
+        registerShortcut()
       if (command.type === 'delete') {
         const item = previous.todos.find((todo) => todo.id === command.id)
         if (item) {
@@ -184,32 +351,20 @@ async function start() {
         }
       }
       if (command.type === 'undo') deleted.delete(command.id)
-      if (previous.settings.compactMode !== data.settings.compactMode) layout(data.settings.compactMode)
-      else if (previous.settings.alwaysOnTop !== data.settings.alwaysOnTop)
-        main?.setAlwaysOnTop(data.settings.compactMode || data.settings.alwaysOnTop)
-      for (const win of [main, capture]) win?.webContents.send(channels.updated, snapshot())
-      return snapshot()
+      return publish(previous)
     })
-    queue = task.then(
-      () => {},
-      () => {},
-    )
-    return task
   })
   ipcMain.handle(channels.window, (event, action: WindowAction) => {
     const win = trusted(event)
     if (action === 'capture') toggleCapture()
     if (action === 'hide-capture' && win === capture) win.hide()
     if (action === 'close') win.close()
-    if (action === 'minimize') trayEnabled() ? win.hide() : win.minimize()
+    if (action === 'minimize') win.minimize()
     if (action === 'maximize' && win.isMaximizable())
       win.isMaximized() ? win.unmaximize() : win.maximize()
   })
   main = makeWindow(false)
   layout(data.settings.compactMode)
-  main.on('minimize', () => {
-    if (trayEnabled()) main?.hide()
-  })
   main.on('close', (event) => {
     if (!quitting && trayEnabled()) {
       event.preventDefault()
@@ -230,7 +385,6 @@ async function start() {
   ])
   tray.on('click', () => (main?.isVisible() && !main.isMinimized() ? main.hide() : showMain()))
   tray.on('right-click', () => tray.popUpContextMenu(menu))
-  globalShortcut.register(data.settings.globalQuickAddShortcut, toggleCapture)
 }
 if (process.env.DAYCLEAR_DISABLE_SINGLE_INSTANCE !== '1' && !app.requestSingleInstanceLock()) app.quit()
 else {
