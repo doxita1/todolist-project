@@ -1,0 +1,57 @@
+.mobile-layout {
+  -webkit-tap-highlight-color: transparent;
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  height: 100dvh;
+  padding-inline: var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+}
+.mobile-layout button:active:not(:disabled) { opacity: .78; }
+.mobile-top, .mobile-brand, .mobile-date, .mobile-tools, .mobile-nav button > span { display: flex; align-items: center; }
+.mobile-top { flex: none; justify-content: space-between; gap: 3px; padding: calc(6px + var(--safe-top)) 10px 6px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.mobile-brand { gap: 4px; font-size: 16px; white-space: nowrap; }
+.mobile-brand svg { color: var(--blue); }
+.mobile-brand sup { align-self: flex-start; color: var(--ribbon); font: 700 9px monospace; }
+.mobile-date { border-radius: 24px; background: var(--side); white-space: nowrap; }
+.mobile-top button { height: 40px; padding: 4px; }
+.mobile-tools button { width: 34px; }
+.mobile-date button { font-size: 12px; font-weight: 600; gap: 2px; }
+.mobile-top button svg { width: 17px; }
+.mobile-date button svg { width: 13px; }
+.mobile-nav { position: fixed; z-index: 3; inset: auto 0 0; grid-template-columns: repeat(4,1fr); padding: 4px 12px calc(4px + var(--safe-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb,var(--paper) 91%,transparent); backdrop-filter: blur(18px); }
+.mobile-nav button { min-height: 56px; flex-direction: column; justify-content: center; gap: 3px; padding: 4px; font-size: 11px; color: var(--soft); }
+.mobile-nav button[aria-current] { color: var(--blue); background: var(--tint); border-radius: 12px; font-weight: 650; }
+.mobile-nav button > span { gap: 4px; }
+.mobile-nav small { margin: 0; padding: 1px 4px; font: 10px monospace; color: inherit; }
+.mobile-layout .scroll { padding-bottom: calc(72px + var(--safe-bottom)); scroll-padding-block: 14px 80px; }
+.mobile-layout .content { width: min(620px,calc(100% - 32px)); padding: 24px 0 8px; }
+.mobile-layout .todo { padding: 7px 2px; }
+.mobile-layout .row { align-items: center; min-height: 40px; }
+.mobile-layout .check { position: relative; width: 22px; height: 22px; margin: 0; }
+.mobile-layout .check::before { content: ''; position: absolute; inset: -9px; }
+.mobile-layout .expand { opacity: 1; min-width: 40px; min-height: 40px; }
+.mobile-layout .todo:not([data-expanded='true']) .actions { display: none; }
+.mobile-layout .actions, .mobile-layout .sub-tools { opacity: 1; }
+.mobile-layout .actions { justify-content: flex-start; gap: 4px; }
+.mobile-layout .actions button, .mobile-layout .sub-tools button { min-width: 36px; min-height: 36px; background: var(--side); }
+.mobile-layout .actions [title='拖动排序'] { display: none; }
+.mobile-layout .details { margin: 7px 0 10px; }
+.mobile-layout .sheet { inset: auto 0 0; margin: 0 auto; width: min(100%,680px); max-width: 100%; max-height: calc(100dvh - var(--safe-top) - 12px); border-radius: 20px 20px 0 0; padding-bottom: var(--safe-bottom); }
+.mobile-layout .sheet::before { content: ''; flex: none; width: 36px; height: 4px; background: var(--line); border-radius: 4px; align-self: center; margin: 8px auto 2px; }
+.mobile-layout .sheet-body { overscroll-behavior: contain; min-height: 0; }
+.mobile-layout .sheet-close { width: 40px; height: 40px; top: 8px; right: 8px; }
+.mobile-layout .sheet-head, .mobile-layout .sheet-foot { flex-shrink: 0; }
+.mobile-layout .sheet-foot { gap: 6px; }
+.mobile-layout .sheet-foot button, .mobile-layout .row-buttons button, .mobile-layout .settings-tabs button { min-height: 36px; }
+.mobile-layout .calendar { border: 0; margin: 0; padding: 12px 0; }
+.mobile-layout .calendar .grid button { height: 42px; font-size: 14px; }
+.mobile-layout .month button { width: 40px; height: 40px; }
+.mobile-layout .yesterday, .mobile-layout .digest .section-head, .mobile-layout .section-head, .mobile-layout .history-day .row-buttons { flex-wrap: wrap; }
+.mobile-layout .week-stats > div { padding-inline: 5px; }
+.mobile-layout .sheet input, .mobile-layout .sheet textarea, .mobile-layout .entry input { min-width: 0; }
+.mobile-layout .toast { bottom: calc(80px + var(--safe-bottom)); }
+.mobile-layout .notice { pointer-events: none; }
+@media (max-width: 360px) {
+  .mobile-brand > svg { display: none; }
+  .mobile-top { padding-inline: 6px; }
+  .mobile-layout .metrics .track { width: 42px; }
+}

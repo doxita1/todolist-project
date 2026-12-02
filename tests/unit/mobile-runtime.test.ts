@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { nativeStorage } from '../../src/renderer/platform/nativeCommit'
+import { createMobileRuntime } from '../../src/renderer/platform/mobileRuntime'
+import { addDays, getTodayKey } from '../../src/shared/date'
+import { buildWeeklySummaryReport, getDayStats } from '../../src/shared/reports'
+import { exportText } from '../../src/renderer/platform/mobileFiles'
+
+vi.mock('@capacitor/filesystem', async importOriginal => ({
+  ...await importOriginal<typeof import('@capacitor/filesystem')>(),
+  Filesystem: { readFile: vi.fn(), writeFile: vi.fn() },
+}))
+vi.mock('../../src/renderer/platform/nativeCommit', () => ({ nativeStorage: { commit: vi.fn() } }))
+
+vi.mock('../../src/renderer/platform/mobileFiles', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/renderer/platform/mobileFiles')>(),
+  exportText: vi.fn(async (_native: boolean, path: string) => ({ ok: true, path })),
+}))
+
+describe('mobile command runtime', () => {
+  let entries: Map<string, string>
+  const primary = 'dayclear:v1:data', backup = 'dayclear:v1:bak', today = getTodayKey()
+  beforeEach(() => {
+    entries = new Map()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => entries.set(key, value) })
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+  it('commits Android files via temp and backup, without publishing a failed rename', async () => {
+    const primaryFile = 'dayclear-data.json', backupFile = 'dayclear-data.bak.json', tempFile = 'dayclear-data.tmp.json'
+    const writes: string[] = []
+    vi.mocked(Filesystem.readFile).mockImplementation(async ({ path, directory }) => {
+      expect(directory).toBe(Directory.Data)
+      if (!entries.has(path)) throw Object.assign(Error('missing'), { code: 'OS-PLUG-FILE-0008' })
+      return { data: entries.get(path)! }
+    })
+    vi.mocked(Filesystem.writeFile).mockImplementation(async ({ path, data, directory }) => {
+      expect(directory).toBe(Directory.Data)
+      writes.push(path); entries.set(path, String(data)); return { uri: 'file:///' + path }
+    })
+    vi.mocked(nativeStorage.commit).mockImplementation(async () => {
+      expect(entries.has(tempFile)).toBe(true)
+      writes.push(primaryFile); entries.set(primaryFile, entries.get(tempFile)!); entries.delete(tempFile)
+    })
+    const runtime = createMobileRuntime(true)
+    const add = (text: string) => runtime.change({ type: 'add', text, important: false, date: today })
+    await add('保留'); writes.length = 0
+    const original = entries.get(primaryFile)
+    const saved = await add('第二条')
+    expect(writes).toEqual([tempFile, backupFile, primaryFile]); expect(entries.get(backupFile)).toBe(original)
+    const persisted = entries.get(primaryFile), listener = vi.fn()
+    runtime.onUpdate(listener)
+    vi.mocked(nativeStorage.commit).mockRejectedValueOnce(Error('write interrupted'))
+    await expect(add('未提交')).rejects.toThrow('write interrupted')
+    expect(listener).not.toHaveBeenCalled(); expect(await runtime.read()).toBe(saved)
+    expect(entries.get(primaryFile)).toBe(persisted)
+    entries.set(primaryFile, 'corrupt')
+    expect((await createMobileRuntime(true).read()).data).toEqual(saved.data)
+    expect(entries.get(primaryFile)).toBe(persisted); expect(entries.get(backupFile)).toBe(persisted)
+  })
+
+  it('serializes edits and moves and persists a tagged checklist', async () => {
+    const { change } = createMobileRuntime(false)
+    const [first, second] = await Promise.all(['访谈 #工作 !','校对'].map(text => change({ type:'add', important:false, date:null, text })))
+    expect(second.revision).toBeGreaterThan(first.revision)
+    const [task, other] = second.data.todos
+    expect(task).toMatchObject({ title:'访谈', tags:['工作'], priority:'high' })
+    const ordered = await change({ type:'order', ids:[other.id, task.id], date:null })
+    expect(ordered.data.todos.find(item => item.id === other.id)!.order).toBeLessThan(ordered.data.todos.find(item => item.id === task.id)!.order)
+    const id = task.id
+    await change({ type:'move', id, date:today })
+    await change({ type:'inbox', id })
+    await change({ type:'edit', id, patch:{ title:'用户访谈' } })
+    const added = await change({ type:'sub-add', id, title:'准备' })
+    const subId = added.data.todos.find(item => item.id === id)!.subtasks[0].id
+    await change({ type:'sub-edit', id, subId, title:'提纲' })
+    await change({ type:'sub-toggle', id, subId })
+    await change({ type:'toggle', id })
+    expect((await createMobileRuntime(false).read()).data.todos.find(item => item.id === id)).toMatchObject({
+      title:'用户访谈', bucket:'inbox', status:'completed', subtasks:[{ title:'提纲', completed:true }],
+    })
+    expect((await change({ type:'sub-delete', id, subId })).data.todos.find(item => item.id === id)!.subtasks).toEqual([])
+  })
+
+  it('allows undo only within six seconds of deletion', async () => {
+    vi.useFakeTimers()
+    const { change } = createMobileRuntime(false)
+    const { id } = (await change({ type:'add', important:false, date:today, text:'备忘' })).data.todos[0]
+    await change({ type:'delete', id })
+    vi.advanceTimersByTime(5999)
+    expect((await change({ type:'undo', id })).data.todos).toHaveLength(1)
+    await change({ type:'delete', id })
+    vi.advanceTimersByTime(6000)
+    expect((await change({ type:'undo', id })).data.todos).toHaveLength(0)
+  })
+
+  it('preserves carry links, drop reasons and reviewed daily and weekly reports', async () => {
+    const { change } = createMobileRuntime(false), next = addDays(today, 1)
+    for (const text of ['设计','资料','试稿']) await change({ type:'add', important:false, date:today, text })
+    const { data } = await createMobileRuntime(false).read()
+    const [first,,last] = data.todos
+    await change({ type:'carry', id:first.id, date:next })
+    await change({ type:'drop', id:last.id, reason:'过期' })
+    await change({ type:'restore', id:last.id })
+    await change({ type:'drop', id:last.id, reason:'重复' })
+    await change({ type:'carry-all', fromDate:today, targetDate:next })
+    const result = (await change({ type:'summary-upsert', date:today, reflection:'先收集观察', markReviewed:true })).data
+    expect(getDayStats(result, today)).toMatchObject({ total:3, carriedOver:2, dropped:1 })
+    expect(result.todos.find(item => item.carriedFromId === first.id)?.date).toBe(next)
+    expect(buildWeeklySummaryReport(result, today).markdown).toContain('先收集观察')
+    expect(result.summaries[today].reviewedAt).toBeTruthy()
+    expect(result.todos.find(item => item.id === last.id)?.dropReason).toBe('重复')
+  })
+
+  it('materializes templates once on startup and on date rollover', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 2, 12))
+    const { change } = createMobileRuntime(false)
+    const template = (await change({ type:'template-add', rawTitle:'速写 #练习' })).data.templates[0]
+    await change({ type:'template-update', id:template.id, patch:{ title:'晨间速写' } })
+    vi.setSystemTime(new Date(2026, 11, 3, 12))
+    const restarted = createMobileRuntime(false)
+    expect((await restarted.read()).data.todos).toHaveLength(2)
+    vi.setSystemTime(new Date(2026, 11, 4, 0))
+    await restarted.change({ type:'materialize-today' })
+    await restarted.change({ type:'materialize-templates', date:getTodayKey() })
+    expect((await restarted.read()).data.todos.filter(item => item.date === getTodayKey())).toMatchObject([{ title:'晨间速写', templateId:template.id }])
+    expect((await restarted.change({ type:'template-delete', id:template.id })).data.templates).toEqual([])
+  })
+
+  it('exports an importable backup and broadcasts a validated restore', async () => {
+    const runtime = createMobileRuntime(false), update = vi.fn(), stop = runtime.onUpdate(update)
+    await runtime.change({ type:'settings', patch:{ theme:'miku' } })
+    await runtime.exportJson()
+    const raw = vi.mocked(exportText).mock.calls[0][2]
+    await runtime.change({ type:'settings', patch:{ theme:'dark' } })
+    expect((await runtime.importJsonText(raw)).ok).toBe(true)
+    expect(update.mock.lastCall?.[0].data.settings.theme).toBe('miku')
+    expect((await runtime.importJsonText('{')).ok).toBe(false)
+    expect((await runtime.importJsonText('{"version":2,"todos":[]}')).ok).toBe(false)
+    expect((await createMobileRuntime(false).read()).data.settings.theme).toBe('miku')
+    stop(); expect(update).toHaveBeenCalledTimes(3)
+  })
+
+  it('repairs a corrupt primary from the last good backup without rotating the damage', async () => {
+    const { change } = createMobileRuntime(false)
+    await change({ type:'add', important:false, date:today, text:'保持' }); await change({ type:'add', important:false, date:today, text:'下一条' })
+    const good = entries.get(backup)
+    entries.set(primary, 'broken')
+    expect((await createMobileRuntime(false).read()).data.todos).toMatchObject([{ title:'保持' }])
+    expect(entries.get(backup)).toBe(good); expect(entries.get(primary)).toBe(good)
+    entries.set(primary, '{"version":2,"todos":[]}')
+    await expect(createMobileRuntime(false).read()).rejects.toThrow()
+    expect(entries.get(primary)).toContain('"version":2')
+  })
+})

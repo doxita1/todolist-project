@@ -52,6 +52,7 @@ export function TodoRow({
   }
   return (
     <article
+      data-expanded={open}
       className={'todo ' + (done ? 'finished' : '')}
       id={'todo-' + id}
       tabIndex={-1}

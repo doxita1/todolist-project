@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import {
   PanelLeft,
   ChevronLeft,
@@ -24,7 +25,8 @@ export function TitleBar({
 }) {
   const { data, change, compactPinned } = useStore(),
     settings = data.settings,
-    compact = settings.compactMode
+    desktop = getPlatformRuntime().platform === 'desktop',
+    compact = desktop && settings.compactMode
   return (
     <header className={'titlebar ' + (compact ? 'mini' : '')}>
       <div className="brand">
@@ -63,7 +65,7 @@ export function TitleBar({
           <Search />
         </button>
       )}
-      <button
+      {desktop && <><button
         title="窗口置顶"
         data-testid="btn-pin-toggle"
         aria-pressed={compact ? compactPinned : settings.alwaysOnTop}
@@ -88,17 +90,18 @@ export function TitleBar({
         {compact ? <Maximize2 /> : <PanelsTopLeft />}
       </button>
       <i className="separator" />
-      <button title="最小化" onClick={() => window.todoApi.window('minimize')}>
+      <button title="最小化" onClick={() => getPlatformRuntime().window('minimize')}>
         <Minus />
       </button>
       {!compact && (
-        <button title="最大化 / 还原" onClick={() => window.todoApi.window('maximize')}>
+        <button title="最大化 / 还原" onClick={() => getPlatformRuntime().window('maximize')}>
           <Square size={12} />
         </button>
       )}
-      <button title="关闭" className="win-close" onClick={() => window.todoApi.window('close')}>
+      <button title="关闭" className="win-close" onClick={() => getPlatformRuntime().window('close')}>
         <X />
       </button>
+      </>}
     </header>
   )
 }

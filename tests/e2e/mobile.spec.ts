@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test'
+import { createServer } from 'node:http'
+import { mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { addDays } from '../../src/shared/date'
+
+const server = createServer(async (request, response) => {
+  const path = new URL(request.url!, 'http://localhost').pathname
+  if (path !== '/' && !/^\/assets\/[\w.-]+$/.test(path)) { response.writeHead(404).end(); return }
+  try {
+    const file = await readFile(join('dist', path === '/' ? 'index.html' : path.slice(1)))
+    const mime = path === '/' ? 'text/html' : path.endsWith('.css') ? 'text/css' : 'text/javascript'
+    response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(file)
+  } catch { response.writeHead(404).end() }
+})
+let origin: string
+test.beforeAll(async () => {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Missing test server port')
+  origin = `http://127.0.0.1:${address.port}`
+  await mkdir('.tmp/screenshots', { recursive: true })
+})
+test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
+test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+async function capture(page: Page, name: string) {
+  await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const image = await page.screenshot({ path: `.tmp/screenshots/iter3-android-${name}.png`, animations: 'disabled' })
+  expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([780, 1688])
+}
+
+test('touch journey: plan, review, archive and restore a daily journal', async ({ page }) => {
+  test.setTimeout(90000)
+  const id = (name: string) => page.getByTestId(name)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const add = async (text: string, inbox = false) => {
+    const input = id(inbox ? 'inbox-add-input' : 'quick-add-input')
+    await input.fill(text); await id('quick-add-submit').tap(); await expect(input).toHaveValue('')
+  }
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(origin + '/?platform=android')
+  await add('整理设计笔记 #工作 !'); await add('读完一章 #阅读'); await add('傍晚散步 #生活')
+  const first = id('todo-row').filter({ hasText: '整理设计笔记' })
+  await expect(first).toContainText('#工作')
+  await first.getByTestId('todo-expand-btn').tap()
+  await first.getByTestId('subtask-input').fill('整理访谈摘录'); await first.getByTestId('subtask-input').press('Enter')
+  await first.getByTestId('subtask-checkbox').tap(); await first.getByTestId('todo-checkbox').tap()
+  await page.reload(); await expect(first.getByTestId('todo-checkbox')).toBeChecked()
+  await first.getByTestId('todo-expand-btn').tap(); await expect(first.getByTestId('subtask-checkbox')).toBeChecked()
+  await first.getByTestId('todo-expand-btn').tap(); await expect(id('mobile-nav-today')).toContainText('1/3')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light'); await capture(page, 'today-light')
+  await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await button('切换主题').tap(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await capture(page, 'today-miku'); await button('打开月历').tap()
+  const sheet = id('mobile-calendar-sheet')
+  const today = (await sheet.locator('[aria-current="date"]').getAttribute('aria-label'))!
+  const yesterday = addDays(today, -1)
+  const selectYesterday = async () => {
+    if (!(await sheet.getByLabel(yesterday, { exact: true }).count())) await sheet.getByLabel('上个月').tap()
+    await sheet.getByLabel(yesterday, { exact: true }).tap()
+  }
+  await selectYesterday(); await add('校对新版草稿 #工作'); await add('旧版配色提案 #设计')
+  await id('mobile-nav-today').tap(); await expect(id('yesterday-banner')).toBeVisible()
+  await button('打开月历').tap(); await selectYesterday(); await id('mobile-nav-summary').tap()
+  await expect(id('summary-modal')).toContainText('校对新版草稿'); await capture(page, 'summary-miku')
+  await page.locator('.review-row').filter({ hasText: '校对新版草稿' }).getByTestId('summary-carry-item-btn').tap()
+  await expect(page.locator('.disposition').filter({ hasText: '校对新版草稿' })).toContainText(today)
+  const drop = page.locator('.review-row').filter({ hasText: '旧版配色提案' })
+  await drop.getByTestId('summary-drop-item-btn').tap(); await drop.getByLabel('放弃原因').fill('已采用新版')
+  await drop.getByRole('button', { name: '确认', exact: true }).tap()
+  await expect(id('summary-modal')).toContainText('已采用新版')
+  await id('summary-reflection-input').fill('先做访谈，再定方向。'); await id('summary-next-focus-input').fill('核对反馈')
+  await id('summary-copy-md-btn').tap()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('先做访谈，再定方向。')
+  await id('summary-mark-reviewed-btn').tap(); await expect(id('summary-modal')).toHaveCount(0)
+  await id('mobile-nav-today').tap(); await expect(id('todo-title').filter({ hasText:'校对新版草稿' })).toBeVisible()
+  await id('mobile-nav-inbox').tap(); await add('收集下周灵感 #设计', true); await add('看展时间 #生活', true)
+  await expect(id('mobile-nav-inbox')).toContainText('2'); await capture(page, 'inbox')
+  const idea = id('todo-row').filter({ hasText: '收集下周灵感' }); await idea.getByTestId('todo-expand-btn').tap()
+  await idea.getByTestId('inbox-move-today').tap(); await expect(idea).toHaveCount(0)
+  await button('切换主题').tap(); await button('切换主题').tap(); await id('mobile-nav-history').tap()
+  await expect(page.getByRole('heading', { name: '本周智能摘要' })).toBeVisible()
+  await expect(page.locator('.week-stats > div').filter({hasText:'已完成'}).locator('strong')).toHaveText('1')
+  await button('含未完成项').tap(); await expect(id('history-day').first()).toBeVisible()
+  await button('已写复盘').tap(); await expect(id('history-day')).toHaveCount(1); await expect(id('history-day')).toContainText('先做访谈')
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark'); await capture(page, 'history-dark')
+  await id('btn-search-open').tap(); await id('search-input').fill('收集下周灵感'); await id('search-hit').first().tap()
+  await expect(idea).toBeVisible(); await expect(id('mobile-nav-today')).toHaveAttribute('aria-current','page')
+  await button('设置').tap(); await id('template-add-input').fill('晨间速写 #创作'); await id('template-add-btn').tap()
+  await id('template-sync-today-btn').tap(); await button('通用设置').tap()
+  await expect(page.getByRole('radio')).toHaveCount(4); await expect(page.getByText('关闭窗口最小化到托盘')).toHaveCount(0)
+  await expect(page.getByText('全局快记快捷键')).toHaveCount(0)
+  await page.getByRole('radio', { name: '跟随系统' }).check()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme }); await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+  }
+  await page.getByRole('radio',{name:'Miku 二次元'}).check()
+  await button('数据备份').tap()
+  const [download] = await Promise.all([page.waitForEvent('download'), id('settings-export-json-btn').tap()])
+  const backup = await readFile((await download.path())!); expect(JSON.parse(backup.toString()).settings.theme).toBe('miku')
+  await button('关闭弹窗').tap(); await expect(id('todo-title').filter({hasText:'晨间速写'})).toBeVisible()
+  await add('备份后的临时条目'); await button('设置').tap(); await button('数据备份').tap()
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), id('settings-import-json-btn').tap()])
+  await picker.setFiles({name:'日清.json',mimeType:'application/json',buffer:backup})
+  await expect(page.getByText('已从备份恢复')).toBeVisible(); await page.reload()
+  await expect(id('todo-title').filter({hasText:'晨间速写'})).toBeVisible(); await expect(id('todo-title').filter({hasText:'备份后的临时条目'})).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('web preview switches layout at 768px; Android override survives resize', async ({ page }) => {
+  await page.goto(origin); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
+  await page.setViewportSize({width:768,height:844}); await expect(page.getByTestId('mobile-nav-today')).toHaveCount(0)
+  await page.goto(origin+'/?platform=android'); await expect(page.getByTestId('mobile-nav-today')).toBeVisible()
+})

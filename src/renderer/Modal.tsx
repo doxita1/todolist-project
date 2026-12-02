@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Copy, Download, X } from 'lucide-react'
 
@@ -56,10 +57,10 @@ export function ReportActions({
       const content = await markdown()
       if (content === undefined) return
       if (copy) {
-        await window.todoApi.copyText(content)
+        await getPlatformRuntime().copyText(content)
         notify(weekly ? '已复制本周 Markdown 摘要' : '已复制今日 Markdown 日报')
       } else {
-        const result = await window.todoApi.exportMarkdown(filename, content)
+        const result = await getPlatformRuntime().exportMarkdown(filename, content)
         if (result.ok) notify('已导出 ' + filename)
         else if (!result.canceled) notify(result.error || '导出失败')
       }

@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import {
   createContext,
   useContext,
@@ -8,14 +9,9 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
-import type { Command, Snapshot, TodoApi } from '../shared/ipc'
+import type { Command, Snapshot } from '../shared/ipc'
 import type { AppData, AppSettings } from '../shared/types'
 
-declare global {
-  interface Window {
-    todoApi: TodoApi
-  }
-}
 const Context = createContext<null | {
   data: AppData
   compactPinned: boolean
@@ -36,8 +32,8 @@ export function Store({ children }: { children: ReactNode }) {
   const receive = (next: Snapshot) =>
     setState((last) => (!last || next.revision >= last.revision ? next : last))
   useEffect(() => {
-    const off = window.todoApi.onUpdate(receive)
-    window.todoApi
+    const off = getPlatformRuntime().onUpdate(receive)
+    getPlatformRuntime()
       .read()
       .then(receive)
       .catch(() => setError('无法读取本地数据，请重新打开日清。'))
@@ -52,12 +48,15 @@ export function Store({ children }: { children: ReactNode }) {
   const preference = state?.data.settings.theme
   const theme = preference === 'system' ? (system ? 'dark' : 'light') : preference
   useLayoutEffect(() => {
-    if (theme) document.documentElement.dataset.theme = theme
+    if (theme) {
+      document.documentElement.dataset.theme = theme
+      void getPlatformRuntime().syncSystemChrome?.(theme)
+    }
   }, [theme])
   const change = useCallback(async (command: Command) => {
     setPending((count) => count + 1)
     try {
-      receive(await window.todoApi.change(command))
+      receive(await getPlatformRuntime().change(command))
       setError('')
       return true
     } catch {

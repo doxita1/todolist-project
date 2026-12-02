@@ -1,0 +1,13 @@
+name: Install DayClear dependencies
+description: Set up the pinned package manager and install from the lockfile
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - uses: pnpm/action-setup@v4
+      with:
+        standalone: true
+    - run: pnpm install --frozen-lockfile
+      shell: bash

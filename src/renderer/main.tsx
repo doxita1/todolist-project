@@ -20,13 +20,18 @@ import { TemplatesAndSettingsModal } from './TemplatesAndSettingsModal'
 import type { SearchHit } from '../shared/types'
 import './style.css'
 import './styles/index.css'
+import './styles/mobile.css'
+import { MobileTopBar } from './MobileTopBar'
+import { MobileBottomNav } from './MobileBottomNav'
+import { MobileCalendarSheet } from './MobileCalendarSheet'
+import { getPlatformRuntime } from './platform/runtime'
 
 function Desktop() {
   const { data, change } = useStore(),
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
     [tag, setTag] = useState(''),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'search' | 'calendar'>(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
     [highlight, setHighlight] = useState<{ id: string }>(),
@@ -41,7 +46,14 @@ function Desktop() {
       setTag('')
       navigate('day')
     },
-    compact = data.settings.compactMode
+    runtime = getPlatformRuntime(),
+    compact = runtime.platform === 'desktop' && data.settings.compactMode
+  const [mobile, setMobile] = useState(runtime.isMobileLayout)
+  useEffect(() => {
+    const resize = () => setMobile(runtime.isMobileLayout())
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [runtime])
   const [today, setToday] = useState(getTodayKey)
   useEffect(() => {
     let active = true
@@ -86,6 +98,14 @@ function Desktop() {
     if (next === 'summary') setSummaryDate(day)
     setModal(next)
   }
+  const back = useRef<() => boolean>(() => false)
+  back.current = () => {
+    if (modal) void open('')
+    else if (view !== 'day' || date !== today) select(today)
+    else return false
+    return true
+  }
+  useEffect(() => runtime.onBack?.(() => back.current()), [runtime])
   async function review(day: string) {
     if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
     select(day)
@@ -136,10 +156,11 @@ function Desktop() {
     return () => window.removeEventListener('keydown', key)
   }, [modal, shownDate, view, compact, date])
   return (
-    <div className={'app ' + (compact ? 'compact' : '')}>
-      <TitleBar date={shownDate} select={select} search={() => open('search')} />
+    <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
+      {mobile ? <MobileTopBar date={shownDate} select={select} open={open} /> :
+        <TitleBar date={shownDate} select={select} search={() => open('search')} />}
       <div className="body">
-        {!compact && !data.settings.sidebarCollapsed && (
+        {!mobile && !compact && !data.settings.sidebarCollapsed && (
           <Sidebar {...{ view, date, select, navigate }} settings={() => open('settings')} />
         )}
         <main className="scroll">
@@ -192,6 +213,10 @@ function Desktop() {
           </div>
         </main>
       </div>
+      {mobile && <MobileBottomNav view={view} today={today} select={select} navigate={navigate}
+        summary={() => open('summary', view === 'day' ? shownDate : today)} />}
+      {modal === 'calendar' && <MobileCalendarSheet date={date} close={() => open('')}
+        select={value => { select(value); void open('') }} />}
       {removed && <Toast id={removed} clear={clear} />}
       {modal === 'summary' && (
         <DailySummaryModal
@@ -213,7 +238,7 @@ function Desktop() {
 }
 createRoot(document.getElementById('root')!).render(
   <Store>
-    {new URLSearchParams(location.search).get('mode') === 'quick-capture' ? (
+    {getPlatformRuntime().platform === 'desktop' && new URLSearchParams(location.search).get('mode') === 'quick-capture' ? (
       <QuickCaptureWindow />
     ) : (
       <Desktop />

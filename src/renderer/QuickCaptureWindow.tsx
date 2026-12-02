@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useState } from 'react'
 import { Sun, X } from 'lucide-react'
 import { getTodayKey } from '../shared/date'
@@ -5,7 +6,7 @@ import { QuickAddBar } from './QuickAddBar'
 export function QuickCaptureWindow() {
   const [inbox, setInbox] = useState(false),
     hide = () => {
-      void window.todoApi.window('hide-capture')
+      void getPlatformRuntime().window('hide-capture')
     }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {

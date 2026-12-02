@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
-import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, ChevronLeft, ChevronRight, Check } from 'lucide-react'
-import { getMonthCalendarGrid, getTodayKey, parseLocalDate, formatLocalDate } from '../shared/date'
-import { getDayStats, getMonthCalendarIndicators, getInboxTodos } from '../shared/reports'
+import { MonthCalendar } from './MonthCalendar'
+import { Sun, Moon, Headphones, Inbox, BookOpen, Settings2, Check } from 'lucide-react'
+import { getTodayKey } from '../shared/date'
+import { getDayStats, getInboxTodos } from '../shared/reports'
 import { useStore } from './store'
 export type View = 'day' | 'inbox' | 'history'
 export function Sidebar({
@@ -20,16 +20,9 @@ export function Sidebar({
   const { data, theme, change, saving, error } = useStore(),
     today = getTodayKey(),
     stats = getDayStats(data, today)
-  const [month, setMonth] = useState(date.slice(0, 7))
-  useEffect(() => setMonth(date.slice(0, 7)), [date])
-  const [year, number] = month.split('-').map(Number),
-    indicators = getMonthCalendarIndicators(data, year, number)
+
   const alternateTheme = theme === 'dark' ? 'light' : 'dark'
-  function shift(delta: number) {
-    const start = parseLocalDate(month + '-01')
-    start.setMonth(start.getMonth() + delta)
-    setMonth(formatLocalDate(start).slice(0, 7))
-  }
+
   return (
     <aside>
       <div className="eyebrow side-label">
@@ -72,49 +65,7 @@ export function Sidebar({
           </button>
         ))}
       </nav>
-      <section className="calendar">
-        <div className="eyebrow">
-          月历 <span>/ CALENDAR</span>
-        </div>
-        <div className="month">
-          <strong>
-            {year} 年 {number} 月
-          </strong>
-          <button aria-label="上个月" onClick={() => shift(-1)}>
-            <ChevronLeft />
-          </button>
-          <button aria-label="下个月" onClick={() => shift(1)}>
-            <ChevronRight />
-          </button>
-        </div>
-        <div className="grid">
-          {'一二三四五六日'.split('').map((day) => (
-            <small key={day}>{day}</small>
-          ))}
-          {getMonthCalendarGrid(year, number).map((cell) => {
-            const mark = indicators[cell.dateKey]
-            return (
-              <button
-                key={cell.dateKey}
-                aria-label={cell.dateKey}
-                aria-current={cell.dateKey === today ? 'date' : undefined}
-                className={`${cell.dateKey === date && view === 'day' ? 'picked' : ''} ${cell.inCurrentMonth ? '' : 'outside'}`}
-                onClick={() => select(cell.dateKey)}
-              >
-                {cell.dayOfMonth}
-                <span className="dots">
-                  {mark?.pending ? (
-                    <i className="amber" />
-                  ) : mark?.total && mark.completed === mark.total ? (
-                    <i className="green" />
-                  ) : null}
-                  {mark?.hasSummary && <i className="ring" />}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+      <MonthCalendar date={date} selected={view === 'day'} select={select} />
       <footer>
         <div className="theme-switcher" role="group" aria-label="主题外观">
           {([

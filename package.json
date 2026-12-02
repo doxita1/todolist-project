@@ -14,14 +14,26 @@
     "build": "pnpm build:main && pnpm build:renderer",
     "dev": "concurrently -k -s first \"vite --host 127.0.0.1 --port 5173 --strictPort\" \"pnpm build:main && wait-on http-get://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173/ electron .\"",
     "test:e2e": "playwright test",
+    "test:e2e:desktop": "playwright test tests/e2e/app.spec.ts",
+    "test:e2e:mobile": "playwright test tests/e2e/mobile.spec.ts",
+    "android:sync": "pnpm build:renderer && cap sync android",
     "build:win": "pnpm build && electron-builder --win dir portable"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/status-bar": "^8.0.4",
     "lucide-react": "1.85.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.0",

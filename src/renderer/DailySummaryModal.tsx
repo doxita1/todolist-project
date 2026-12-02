@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Check, CheckCheck, NotebookPen } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort } from '../shared/date'
@@ -60,7 +61,7 @@ export function DailySummaryModal({
     timer.current = setTimeout(() => void flush(), 400)
   }
   async function markdown() {
-    if (await flush()) return buildDailyMarkdownReport((await window.todoApi.read()).data, date)
+    if (await flush()) return buildDailyMarkdownReport((await getPlatformRuntime().read()).data, date)
   }
   return (
     <Modal name="summary-modal" label="每日总结" close={close}>

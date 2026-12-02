@@ -1,3 +1,4 @@
+import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useState } from 'react'
 import {
   Check,
@@ -93,10 +94,11 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
   const [tab, setTab] = useState('每日模板')
   const [text, setText] = useState('')
   const [shortcut, setShortcut] = useState(settings.globalQuickAddShortcut)
+  const desktop = getPlatformRuntime().platform === 'desktop'
   const [info, setInfo] = useState<{ dataDir: string; shortcutRegistered: boolean }>()
   useEffect(() => {
     let mounted = true
-    window.todoApi.getDataInfo().then((value) => {
+    getPlatformRuntime().getDataInfo().then((value) => {
       if (mounted) setInfo(value)
     })
     setShortcut(settings.globalQuickAddShortcut)
@@ -106,7 +108,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
   }, [settings.globalQuickAddShortcut])
   const prefs = (patch: Partial<AppSettings>) => change({ type: 'settings', patch })
   async function backup(restore: boolean) {
-    const result = restore ? await window.todoApi.importJson() : await window.todoApi.exportJson()
+    const result = restore ? await getPlatformRuntime().importJson() : await getPlatformRuntime().exportJson()
     if (result.ok) notify(restore ? '已从备份恢复' : '已导出 JSON 备份')
     else if (!result.canceled) notify(result.error || '操作失败，请重试')
   }
@@ -169,7 +171,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
         )}
         {tab === '通用设置' && (
           <section>
-            <h3>桌面端偏好</h3>
+            <h3>{desktop ? '桌面端偏好' : '外观与反馈'}</h3>
             <fieldset className="theme-options">
               <legend>主题外观</legend>
               {([
@@ -189,7 +191,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
                 ['minimizeToTray', '关闭窗口最小化到托盘'],
                 ['completionSound', '勾选完成轻提示音'],
               ] as const
-            ).map(([key, label]) => (
+            ).filter(([key]) => desktop || key !== 'minimizeToTray').map(([key, label]) => (
               <div className="preference" key={key}>
                 <span>{label}</span>
                 <button
@@ -203,7 +205,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
                 </button>
               </div>
             ))}
-            <div className="section-head">
+            {desktop && <><div className="section-head">
               <label htmlFor="shortcut">全局快记快捷键</label>
               <span className={'pill ' + (info?.shortcutRegistered ? 'reviewed' : '')}>
                 {info ? (info.shortcutRegistered ? '已注册' : '未注册') : '读取中…'}
@@ -214,7 +216,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
               onSubmit={async (e) => {
                 e.preventDefault()
                 if (await prefs({ globalQuickAddShortcut: shortcut.trim() })) {
-                  const status = await window.todoApi.getDataInfo()
+                  const status = await getPlatformRuntime().getDataInfo()
                   setInfo(status)
                   notify(
                     status.shortcutRegistered ? '快捷键已注册' : '快捷键未注册，请检查按键组合或占用情况',
@@ -224,7 +226,7 @@ export function TemplatesAndSettingsModal({ close, notify }: { close: () => void
             >
               <input id="shortcut" value={shortcut} onChange={(e) => setShortcut(e.target.value)} />
               <button className="quiet-btn">应用</button>
-            </form>
+            </form></>}
           </section>
         )}
         {tab === '数据备份' && (
