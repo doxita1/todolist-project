@@ -1,4 +1,4 @@
-import { DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
+import { addDays, DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
 import { isValidTimeKey, normalizeEstimateMinutes, normalizeSettings, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
@@ -48,6 +48,32 @@ export function hasPendingDuplicateTitle(todos: readonly TodoItem[], title: stri
   const normalized = title.trim().toLowerCase()
   return normalized !== '' && todos.some(todo => todo.status === 'pending' && todo.bucket === bucket &&
     (bucket === 'inbox' || todo.date === date) && todo.title.trim().toLowerCase() === normalized)
+}
+
+export const STALE_CLOSED_DAYS = 90
+
+export function findDuplicatePendingIds(data: AppData): string[] {
+  const groups = new Map<string, TodoItem[]>()
+  for (const todo of data.todos) {
+    if (todo.status !== 'pending') continue
+    const key = JSON.stringify([todo.bucket, todo.bucket === 'inbox' ? '' : (todo.date ?? ''), todo.title.trim().toLowerCase()])
+    const group = groups.get(key)
+    if (group) group.push(todo)
+    else groups.set(key, [todo])
+  }
+  const duplicates: string[] = []
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    group.sort((a, b) => a.order - b.order || Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    for (const todo of group.slice(1)) duplicates.push(todo.id)
+  }
+  return duplicates
+}
+
+export function findStaleClosedIds(data: AppData, todayKey: DateKey, retentionDays = STALE_CLOSED_DAYS): string[] {
+  const cutoff = addDays(todayKey, -retentionDays)
+  return data.todos.filter(todo => (todo.status === 'carried_over' || todo.status === 'dropped') &&
+    todo.bucket === 'day' && todo.date !== null && todo.date < cutoff).map(todo => todo.id)
 }
 
 export function getFrequentTags(todos: TodoItem[], limit = 4): string[] {

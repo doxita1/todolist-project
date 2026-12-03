@@ -15,6 +15,8 @@ export type Command =
   | { type: 'undo-batch'; batchId: string }
   | { type: 'trash-restore' | 'trash-delete'; id: string }
   | { type: 'trash-empty' }
+  | { type: 'cleanup-duplicates' }
+  | { type: 'cleanup-stale-closed'; todayKey: DateKey; retentionDays?: number }
   | { type: 'carry-recent'; today: DateKey; targetDate: DateKey }
   | { type: 'add'; text: string; date: DateKey | null; important: boolean; referenceDate?: DateKey; ignoreDateParse?: boolean; ignoreTimeParse?: boolean; ignoreRecurrenceParse?: boolean; preserveTitle?: boolean }
   | { type: 'toggle' | 'complete' | 'inbox' | 'delete' | 'duplicate' | 'undo' | 'restore'; id: string }

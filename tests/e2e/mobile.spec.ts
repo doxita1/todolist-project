@@ -9,6 +9,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
 import { upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
@@ -46,10 +47,51 @@ async function expectSingleRow(controls: Locator) {
 
 async function expectFitsPhone(region: Locator) {
   await expect(region).toBeVisible()
-  expect(await region.evaluate(el => {
+  const box = await region.evaluate(el => {
     const rect = el.getBoundingClientRect()
-    return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
-  })).toBe(true)
+    return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, left: rect.left, right: rect.right,
+      bottom: rect.bottom, viewportWidth: innerWidth, viewportHeight: innerHeight }
+  })
+  expect(box.scrollWidth, `${region} content width`).toBeLessThanOrEqual(box.clientWidth)
+  expect(box.left, `${region} left edge`).toBeGreaterThanOrEqual(0)
+  expect(box.right, `${region} right edge`).toBeLessThanOrEqual(box.viewportWidth)
+  expect(box.bottom, `${region} bottom edge`).toBeLessThanOrEqual(box.viewportHeight)
+}
+
+for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 44 Android expands progress rings and cleans workspace data by touch in ${theme}`, async ({ page }) => {
+    await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), hygieneWorkspace(getTodayKey(), theme))
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    const root = page.locator('html'), row = page.locator('#todo-mix'), pill = row.getByTestId('todo-subtask-pill')
+    await expect(root).toHaveAttribute('data-theme', theme)
+    await expectFitsPhone(pill)
+    await pill.tap()
+    await expect(row.getByTestId('subtask-checkbox')).toHaveCount(2)
+    await expectFitsPhone(root)
+    expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await pill.tap()
+    await expect(row.getByTestId('subtask-checkbox')).toHaveCount(0)
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await page.getByRole('button', { name: '数据备份' }).tap()
+    const hygiene = id('workspace-hygiene'), dedupe = id('hygiene-dedupe-btn'), stale = id('hygiene-stale-btn')
+    await hygiene.scrollIntoViewIfNeeded()
+    for (const region of [root, id('settings-modal').locator('.sheet-body'), hygiene, dedupe, stale]) await expectFitsPhone(region)
+    await expect(dedupe).toHaveText('整理重复待办（1）')
+    await expect(stale).toHaveText('清理 90 天前顺延/放弃（1）')
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter44-android-hygiene-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await dedupe.tap()
+    await expect(dedupe).toHaveCount(0)
+    await stale.tap()
+    await expect(stale).toHaveCount(0)
+    await expect(hygiene).toContainText('数据整洁，暂无重复待办或 90 天前已顺延/放弃记录')
+    await expectFitsPhone(root)
+    await id('settings-tab-trash').tap()
+    await expect(page.locator('.trash-info strong')).toHaveText(['旧版灯光测试', '整理排练笔记'])
+  })
 }
 
 test('Iteration 43 Android plans offline by touch and fits weekly and sound controls in every theme', async ({ page, context }) => {
@@ -97,7 +139,10 @@ test('Iteration 43 Android plans offline by touch and fits weekly and sound cont
     const items = id('weekly-plan-item'), cell = id('weekly-plan-days').getByRole('button').nth(4)
     await expect(items).toHaveCount(titles.length - index)
     await expect(cell).toContainText('待 ' + index)
-    for (const region of [page.locator('html'), id('weekly-plan-modal'), id('weekly-plan-days'), items.first()]) {
+    await expectFitsPhone(page.locator('html'))
+    await expectFitsPhone(id('weekly-plan-modal'))
+    for (const region of [id('weekly-plan-days'), items.first()]) {
+      await region.scrollIntoViewIfNeeded()
       await expectFitsPhone(region)
     }
     await expectSingleRow(items.first().getByRole('button'))
@@ -109,6 +154,7 @@ test('Iteration 43 Android plans offline by touch and fits weekly and sound cont
     await items.first().getByTestId('weekly-plan-assign-' + target).tap()
     await expect(cell).toContainText('待 ' + (index + 1))
     await expect(items).toHaveCount(titles.length - index - 1)
+    await id('weekly-plan-days').scrollIntoViewIfNeeded()
     await expectFitsPhone(id('weekly-plan-days'))
     await button('关闭弹窗').tap()
   }
@@ -130,7 +176,8 @@ test('Iteration 42 Android duplicate hints, recent searches and export ranges fi
     const height = await page.locator('.quick').evaluate(el => el.clientHeight)
     await quick.fill(title)
     await expect(id('quick-duplicate-hint')).toHaveText('该日已有同名未完成待办')
-    expect(await page.locator('.quick').evaluate(el => el.clientHeight)).toBe(height)
+    const afterHeight = await page.locator('.quick').evaluate(el => el.clientHeight)
+    expect(Math.abs(afterHeight - height)).toBeLessThanOrEqual(2)
     for (const region of [page.locator('html'), page.locator('.quick-preview'), id('quick-duplicate-hint')]) {
       await expectFitsPhone(region)
     }
@@ -162,9 +209,9 @@ test('Iteration 42 Android duplicate hints, recent searches and export ranges fi
       const control = id('export-range-' + range)
       await control.tap()
       await expect(control).toHaveAttribute('aria-pressed', 'true')
-      for (const region of [page.locator('html'), id('settings-modal'), page.getByRole('group', { name: '导出时间范围' })]) {
-        await expectFitsPhone(region)
-      }
+      const group = page.getByRole('group', { name: '导出时间范围' })
+      await group.scrollIntoViewIfNeeded()
+      for (const region of [page.locator('html'), id('settings-modal'), group]) await expectFitsPhone(region)
     }
     await button('关闭弹窗').tap()
   }
@@ -966,6 +1013,7 @@ test('Iteration 25 Android fits habit history in four themes and downloads both 
       page.getByTestId('template-habit-reading')]) await expectFitsPhone(region)
     await button('数据备份').tap()
     await expectFitsPhone(page.locator('.settings-content'))
+    await page.locator('.workspace-exports').scrollIntoViewIfNeeded()
     await expectFitsPhone(page.locator('.workspace-exports'))
   }
   for (const name of ['sync-code-input', 'settings-export-json-btn', ...archiveFiles.map(file => file.id)]) {

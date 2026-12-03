@@ -48,6 +48,22 @@
   max-width: 100%;
   flex-wrap: wrap;
 }
+.export-range button { white-space: nowrap; }
+
+.workspace-hygiene {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 12px;
+}
+.workspace-hygiene h4 { flex-basis: 100%; margin: 0; font-size: inherit; color: var(--ink); }
+.workspace-hygiene .quiet-btn { max-width: 100%; }
+.mobile-layout .workspace-hygiene button { min-height: 36px; }
 
 .sound-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 10px 0; }
 .sound-picker button {

@@ -14,7 +14,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
-import { formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, TRASH_RETENTION_DAYS } from '../shared/domain'
+import { findDuplicatePendingIds, findStaleClosedIds, formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, STALE_CLOSED_DAYS, TRASH_RETENTION_DAYS } from '../shared/domain'
 import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
 import { buildFullArchiveMarkdown, buildTodosCsv, EXPORT_RANGE_LABELS, type ExportRange } from '../shared/export'
@@ -352,6 +352,25 @@ function WorkspaceStats() {
   </div>
 }
 
+function WorkspaceHygiene({ notify }: { notify: Notify }) {
+  const { data, change, saving } = useStore()
+  const todayKey = getTodayKey()
+  const duplicateIds = useMemo(() => findDuplicatePendingIds(data), [data])
+  const staleIds = useMemo(() => findStaleClosedIds(data, todayKey), [data, todayKey])
+  return <div className="workspace-hygiene" data-testid="workspace-hygiene">
+    <h4>数据整理</h4>
+    {!duplicateIds.length && !staleIds.length && <span>数据整洁，暂无重复待办或 {STALE_CLOSED_DAYS} 天前已顺延/放弃记录</span>}
+    {!!duplicateIds.length && <button className="quiet-btn" data-testid="hygiene-dedupe-btn" disabled={saving}
+      onClick={async () => {
+        if (await change({ type: 'cleanup-duplicates' })) notify(`已将 ${duplicateIds.length} 项重复待办移入回收站（可撤回）`)
+      }}>整理重复待办（{duplicateIds.length}）</button>}
+    {!!staleIds.length && <button className="quiet-btn" data-testid="hygiene-stale-btn" disabled={saving}
+      onClick={async () => {
+        if (await change({ type: 'cleanup-stale-closed', todayKey })) notify(`已将 ${staleIds.length} 项历史顺延/放弃记录移入回收站（可撤回）`)
+      }}>清理 {STALE_CLOSED_DAYS} 天前顺延/放弃（{staleIds.length}）</button>}
+  </div>
+}
+
 export default function TemplatesAndSettingsModal({ initialTab, close, notify }: { initialTab: string; close: () => void; notify: Notify }) {
   const { data, change } = useStore()
   const { settings } = data
@@ -606,6 +625,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
                 }}>打开目录</button>}
             </div>
             <WorkspaceStats />
+            <WorkspaceHygiene notify={notify} />
             <button className="primary" data-testid="settings-merge-json-btn"
               aria-describedby="merge-help" onClick={mergeBackup}>
               <GitMerge size={15} />智能合并导入（跨端同步）

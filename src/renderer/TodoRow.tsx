@@ -6,7 +6,6 @@ import {
   Focus,
   ChevronDown,
   ChevronUp,
-  ListChecks,
   Timer,
   Star,
   Pencil,
@@ -134,6 +133,24 @@ function DetailNote({ todo, change, notify }: {
 }
 
 export type RowShortcuts = { handle(key: string): boolean }
+
+function SubtaskPill({ completed, total, open, toggle }: {
+  completed: number; total: number; open: boolean; toggle?: () => void
+}) {
+  const label = `${completed}/${total}`
+  const props = { className: 'subtask-pill', 'data-testid': 'todo-subtask-pill', 'data-complete': completed === total }
+  const content = <>
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" strokeWidth="2" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" opacity=".24" />
+      {completed > 0 && <circle cx="8" cy="8" r="6" pathLength="1" stroke="currentColor" strokeLinecap="round"
+        strokeDasharray="1 1" strokeDashoffset={1 - completed / total} transform="rotate(-90 8 8)" />}
+    </svg>
+    {label}
+  </>
+  return toggle ? <button {...props} type="button" aria-expanded={open} aria-label={`子任务进度 ${label}，点击展开或收起`}
+    onClick={toggle}>{content}</button> : <span {...props}>{content}</span>
+}
+
 export type ExpandSignal = { expanded: boolean; nonce: number }
 export const TodoRow = memo(function TodoRow({
   today,
@@ -372,10 +389,8 @@ export const TodoRow = memo(function TodoRow({
               </span>
             ))}
             {!!todo.subtasks.length && (
-              <span className="subbadge">
-                <ListChecks size={12} />
-                {completedSubs}/{todo.subtasks.length}
-              </span>
+              <SubtaskPill completed={completedSubs} total={todo.subtasks.length} open={open}
+                toggle={bulk ? undefined : () => setOpen(!open)} />
             )}
             {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
             {todo.recurrence && <RecurrenceBadge kind={todo.recurrence} />}

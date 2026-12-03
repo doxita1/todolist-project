@@ -190,7 +190,7 @@ export function TodoList({
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
       if ((key === 'enter' || key === ' ') && event.target instanceof Element &&
-        event.target.closest('.detail-chips button, .editorial-card button, .actions button, .sub-tools button, .subtask-heading button, .calendar button')) return
+        event.target.closest('button.subtask-pill, .detail-chips button, .editorial-card button, .actions button, .sub-tools button, .subtask-heading button, .calendar button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return

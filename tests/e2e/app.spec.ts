@@ -12,6 +12,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
 import { upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
@@ -69,6 +70,61 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 44 opens checklists from their rings and undoes workspace cleanup a batch at a time', async ({ desktop: { page, dir } }) => {
+  const source = join(dir, 'hygiene.json')
+  await writeFile(source, JSON.stringify(hygieneWorkspace(getTodayKey(), 'miku')))
+  expect((await page.evaluate(file => window.todoApi.importJson(file), source)).ok).toBe(true)
+  const id = (name: string) => page.getByTestId(name)
+  const row = rows(page, '校对演出曲目'), pill = row.getByTestId('todo-subtask-pill')
+  await expect(pill).toHaveText('1/2')
+  await expect(pill).toHaveAttribute('data-complete', 'false')
+  await row.getByRole('button', { name: '子任务进度 1/2，点击展开或收起' }).click()
+  await expect(pill).toHaveAttribute('aria-expanded', 'true')
+  const encore = row.getByRole('checkbox', { name: '确认返场曲' })
+  await encore.click()
+  await expect(encore).toBeChecked()
+  await expect(pill).toHaveText('2/2')
+  await expect(pill).toHaveAttribute('data-complete', 'true')
+  await pill.press('Enter')
+  await expect(row.getByTestId('subtask-checkbox')).toHaveCount(0)
+  await expect(id('todo-subtask-pill')).toHaveText(['2/2', '1/3'])
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await shot(page, 'iter44-desktop-hygiene-ring-miku')
+  await id('btn-bulk-mode').click()
+  await expect(row.locator('span.subtask-pill')).toHaveText('2/2')
+  await pill.click()
+  await expect(row.getByTestId('bulk-select-checkbox')).toBeChecked()
+  await id('btn-bulk-exit').click()
+
+  const before = (await snapshot(page)).data
+  await id('btn-settings-open').click()
+  await page.getByRole('button', { name: '数据备份' }).click()
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('settings-modal'), id('workspace-hygiene'), pill]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await id('hygiene-dedupe-btn').click()
+  await expect(page.locator('.notice')).toHaveText('已将 1 项重复待办移入回收站（可撤回）')
+  const afterDedupe = (await snapshot(page)).data
+  expect(afterDedupe.trash?.map(entry => entry.item.id)).toEqual(['duplicate'])
+  await id('hygiene-stale-btn').click()
+  await expect(page.locator('.notice')).toHaveText('已将 1 项历史顺延/放弃记录移入回收站（可撤回）')
+  await expect(id('workspace-hygiene')).toContainText('数据整洁，暂无重复待办或 90 天前已顺延/放弃记录')
+  const cleaned = (await snapshot(page)).data
+  expect(cleaned.todos).toEqual(before.todos.filter(todo => !['duplicate', 'stale'].includes(todo.id)))
+  expect(cleaned.summaries).toEqual(before.summaries)
+  await id('settings-tab-trash').click()
+  await expect(page.locator('.trash-info strong')).toHaveText(['旧版灯光测试', '整理排练笔记'])
+  await page.getByRole('button', { name: '关闭弹窗' }).click()
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await snapshot(page)).data).toEqual(afterDedupe)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await snapshot(page)).data).toEqual(before)
+})
 
 test('Iteration 43 persists motion and chime preferences across an Electron restart', async ({ desktop }) => {
   let page = desktop.page

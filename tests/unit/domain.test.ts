@@ -9,6 +9,7 @@ import {
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask, reorderSubtasks, clearCompletedSubtasks,
   carryOverRecentOverdueToDate, getRecentOverduePending, restoreFromTrash, emptyTrash, permanentlyDeleteFromTrash, pruneExpiredTrash,
+  findDuplicatePendingIds, findStaleClosedIds,
 } from '../../src/shared/domain'
 import type { AppData, BatchAddItem, TemplateSchedule } from '../../src/shared/types'
 import { CommandHistory, reduceCommand } from '../../src/shared/commands'
@@ -56,6 +57,54 @@ it('recognizes a normalized pending title only in the intended destination', () 
   const inbox = { ...todo, bucket: 'inbox' as const, date: null }
   expect(hasPendingDuplicateTitle([inbox], 'review', 'inbox', null)).toBe(true)
   expect(hasPendingDuplicateTitle([inbox], 'review', 'day', day)).toBe(false)
+})
+
+describe('workspace hygiene', () => {
+  const todo = { ...addDay().item, title: ' Review ', createdAt: now.toISOString(), order: 0 }
+  const old = addDays(day, -91)
+  const data: AppData = frozen({
+    ...upsertDailySummary(createEmptyAppData(), old, { reflection: '留存的复盘' }),
+    todos: [
+      { ...todo, id: 'higher-order', order: 1 },
+      { ...todo, id: 'newer', createdAt: later.toISOString() },
+      { ...todo, id: 'keep', title: 'review' },
+      { ...todo, id: 'different-day', date: tomorrow },
+      { ...todo, id: 'inbox', bucket: 'inbox', date: null },
+      { ...todo, id: 'completed', status: 'completed' },
+      { ...todo, id: 'boundary', status: 'dropped', date: addDays(day, -90) },
+      { ...todo, id: 'carried', status: 'carried_over', date: old },
+      { ...todo, id: 'dropped', status: 'dropped', date: old },
+      { ...todo, id: 'old-completed', status: 'completed', date: old },
+      { ...todo, id: 'old-pending', date: old },
+      { ...todo, id: 'closed-inbox', bucket: 'inbox', status: 'dropped', date: null },
+    ],
+  } satisfies AppData)
+
+  it('keeps the lowest order and earliest creation within each pending title and destination', () => {
+    expect(findDuplicatePendingIds(data)).toEqual(['newer', 'higher-order'])
+  })
+
+  it('selects only closed day records strictly older than the retention period', () => {
+    expect(findStaleClosedIds(data, day)).toEqual(['carried', 'dropped'])
+    expect(findStaleClosedIds(data, day, 89)).toEqual(['boundary', 'carried', 'dropped'])
+  })
+
+  it.each([
+    { command: { type: 'cleanup-duplicates' }, ids: ['higher-order', 'newer'] },
+    { command: { type: 'cleanup-stale-closed', todayKey: day }, ids: ['carried', 'dropped'] },
+  ] as const)('soft-deletes a whole batch and undoes it in one step ($command.type)', async ({ command, ids }) => {
+    const history = new CommandHistory()
+    const save = vi.fn(async (value: AppData) => value)
+    const cleaned = await history.commit(data, command, save)
+    const selected = new Set<string>(ids)
+    expect(cleaned.todos).toEqual(data.todos.filter(todo => !selected.has(todo.id)))
+    expect(cleaned.trash?.map(entry => entry.item)).toEqual(data.todos.filter(todo => selected.has(todo.id)))
+    expect(cleaned.summaries).toBe(data.summaries)
+    expect(await history.commit(cleaned, command, save)).toBe(cleaned)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(await history.commit(cleaned, { type: 'history-undo' }, save)).toEqual(data)
+    expect(history.getState().canUndo).toBe(false)
+  })
 })
 
 it('ranks frequent tags by distinct active or completed tasks and breaks ties by name', () => {

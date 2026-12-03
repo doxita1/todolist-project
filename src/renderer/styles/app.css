@@ -1,12 +1,36 @@
 .quick-preview {
-  min-height: 33px;
+  min-height: 36px;
 }
 
 .quick-preview .duplicate-hint {
+  line-height: 1.25;
   max-width: 100%;
   color: var(--amber);
   background: color-mix(in srgb, var(--amber) 10%, var(--card));
 }
+
+.subtask-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.subtask-pill svg { flex: none; color: var(--miku-deep, var(--blue)); }
+.subtask-pill[data-complete='true'] {
+  color: color-mix(in srgb, var(--green) 76%, var(--ink));
+  background: color-mix(in srgb, var(--green) 11%, var(--card));
+}
+.subtask-pill[data-complete='true'] svg { color: inherit; }
+button.subtask-pill:hover { border-color: currentColor; }
+.mobile-layout .subtask-pill { min-height: 26px; }
 html[data-reduced-motion='true'],
 html[data-reduced-motion='true'] *,
 html[data-reduced-motion='true'] *::before,
