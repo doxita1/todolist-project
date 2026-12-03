@@ -34,7 +34,15 @@ test.beforeAll(async () => {
 })
 test.afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())) })
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  locale: process.env.MOBILE_E2E_LOCALE ?? 'en-US', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  screenshot: 'only-on-failure', trace: process.env.CI ? 'retain-on-failure' : 'off',
   colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] })
+
+async function expectSingleRow(controls: Locator) {
+  await expect(controls.first()).toBeVisible()
+  await expect.poll(() => controls.evaluateAll(nodes => nodes.every(el =>
+    Math.abs(el.getBoundingClientRect().top - nodes[0].getBoundingClientRect().top) <= 2))).toBe(true)
+}
 
 async function expectFitsPhone(region: Locator) {
   await expect(region).toBeVisible()
@@ -65,8 +73,7 @@ test('Iteration 38 Android time sorting and touch controls fit every theme at 39
     await selector.scrollIntoViewIfNeeded()
     await expectFitsPhone(page.locator('html'))
     await expectFitsPhone(selector)
-    expect(await selector.locator('input, button').evaluateAll(controls =>
-      controls.every(el => el.getBoundingClientRect().top === controls[0].getBoundingClientRect().top))).toBe(true)
+    await expectSingleRow(selector.locator('input, button'))
     for (const region of [page.locator('.scroll'), row, page.locator('.filters')])
       expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
@@ -116,8 +123,7 @@ test('Iteration 37 Android weekly recurrence fits every theme and schedules from
     await expect(selector.getByRole('button')).toHaveText(['每天', '工作日', '每周', '每月'])
     await expectFitsPhone(page.locator('html'))
     await expectFitsPhone(selector)
-    expect(await selector.getByRole('button').evaluateAll(nodes => nodes.every(el =>
-      el.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top))).toBe(true)
+    await expectSingleRow(selector.getByRole('button'))
   }
   await expect(id('todo-recurrence-badge')).toBeInViewport()
   await expect(page.locator('.notice:popover-open')).toHaveCount(0)
@@ -157,7 +163,7 @@ test('Iteration 35 Android long-press sheet fits every theme and selects the hel
     const box = (await target.boundingBox())!
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-    await page.waitForTimeout(500)
+    await expect(menu).toBeVisible()
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   try {
@@ -217,7 +223,11 @@ test('Iteration 34 Android template, tag search, scratchpad preview and backup s
   await id('quick-add-input').fill(title + ' #阅读 !')
   await id('quick-add-submit').tap()
   const row = id('todo-row').filter({ hasText: title })
-  await row.getByTestId('todo-expand-btn').tap()
+  const expand = row.getByTestId('todo-expand-btn')
+  await expect(id('quick-add-input')).toBeFocused()
+  await expect(id('quick-add-helpers')).toBeVisible()
+  await expand.tap()
+  await expect(expand).toHaveAttribute('aria-expanded', 'true')
   await row.getByTestId('todo-save-template-btn').tap()
   await expect(row.getByTestId('todo-save-template-btn')).toHaveText('已有同名模板')
   await expect(row.getByTestId('todo-save-template-btn')).toBeDisabled()
@@ -285,12 +295,16 @@ test('Iteration 33 Android scratchpad and expanded actions fit at 390px in all t
     for (const region of [page.locator('html'), page.locator('.metrics'), page.locator('.day-tools'), id('day-note-card'), actions]) {
       await expectFitsPhone(region)
     }
-    const boxes = await actions.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+    const buttons = actions.getByRole('button')
+    await expect(buttons).toHaveCount(9)
+    const boxes = await buttons.evaluateAll(buttons => buttons.map(button => {
       const { y, height } = button.getBoundingClientRect()
       return { y, height }
     }))
     expect(boxes.every(box => box.height === 36)).toBe(true)
-    expect([...new Set(boxes.map(box => box.y))].map(y => boxes.filter(box => box.y === y).length)).toEqual([5, 4])
+    expect(boxes.slice(0, 5).every(box => Math.abs(box.y - boxes[0].y) <= 2)).toBe(true)
+    expect(boxes[5].y - boxes[0].y).toBeGreaterThanOrEqual(boxes[0].height)
+    expect(boxes.slice(5).every(box => Math.abs(box.y - boxes[5].y) <= 2)).toBe(true)
   }
   const png = await page.screenshot({ path: '.tmp/screenshots/iter33-android-day-note-actions.png', animations: 'disabled' })
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
@@ -337,7 +351,7 @@ test('Iteration 32 Android estimates, Focus and Upcoming fit at 390px in all the
   for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
     if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    await expect(input).toHaveAttribute('placeholder', '安排未来待办，支持「周五」「下周一」…')
+    await expect(input).toHaveAttribute('placeholder', '安排未来待办，如「周五」「下周一」')
     expect(await input.evaluate(el => {
       const field = el as HTMLInputElement
       const style = getComputedStyle(field)
@@ -353,8 +367,7 @@ test('Iteration 32 Android estimates, Focus and Upcoming fit at 390px in all the
     await expect(id('detail-estimate-30')).toHaveAttribute('aria-pressed', 'true')
     await expect(chips.getByRole('button')).toHaveText(['15分', '30分', '1小时', '2小时'])
     for (const region of [page.locator('html'), page.locator('.metrics'), chips]) await expectFitsPhone(region)
-    expect(await chips.getByRole('button').evaluateAll(nodes => nodes.every(el =>
-      el.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top))).toBe(true)
+    await expectSingleRow(chips.getByRole('button'))
     if (theme !== 'miku-dark') await id('mobile-nav-upcoming').tap()
   }
   await expect(id('day-estimate-pill')).toHaveText('预计剩 30分')
@@ -389,7 +402,7 @@ test('Iteration 31 Android Upcoming fits five tabs across themes and schedules b
     await expectFitsPhone(nav)
     for (const tab of await nav.getByRole('button').all()) await expectFitsPhone(tab)
     const bounds = await nav.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
-    expect(bounds.every(box => box.y === bounds[0].y && Math.abs(box.width - bounds[0].width) < 1)).toBe(true)
+    expect(bounds.every(box => Math.abs(box.y - bounds[0].y) <= 2 && Math.abs(box.width - bounds[0].width) < 1)).toBe(true)
     for (const region of [page.locator('html'), page.locator('.upcoming'), ...await id('upcoming-todo-row').all()]) {
       expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
@@ -837,7 +850,10 @@ test('Iteration 23 Android quick-add chips retain touch focus and fit each theme
   const input = id('quick-add-input'), helpers = id('quick-add-helpers')
   await expect(helpers).toHaveCount(0)
   for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
-    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    if (theme !== 'light') {
+      await page.getByRole('button', { name: '切换主题' }).tap()
+      await expect(helpers).toHaveCount(0)
+    }
     await input.tap()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await expect(helpers.getByRole('button')).toHaveCount(6)
@@ -1214,7 +1230,7 @@ test('Android week strip fits seven touch targets and keeps daily triage in sync
     expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
   const bounds = await page.getByTestId('week-strip-day').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().toJSON()))
-  expect(bounds.every(b => b.x >= 0 && b.right <= 390 && b.top === bounds[0].top && Math.abs(b.width - bounds[0].width) < 1)).toBe(true)
+  expect(bounds.every(b => b.x >= 0 && b.right <= 390 && Math.abs(b.top - bounds[0].top) <= 2 && Math.abs(b.width - bounds[0].width) < 1)).toBe(true)
   const png = await page.screenshot({ path: '.tmp/screenshots/iter11-android-weekstrip.png', scale: 'css', animations: 'disabled' })
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.getByRole('button', { name: '切换主题' }).tap()

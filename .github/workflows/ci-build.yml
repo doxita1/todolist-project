@@ -9,28 +9,54 @@ on:
 permissions:
   contents: read
 
+env:
+  CI: '1'
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup
       - run: pnpm typecheck
       - run: pnpm test:unit
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e:mobile
+      - name: Install CJK fonts for Chinese layout verification
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Test mobile layout in English
+        run: pnpm test:e2e:mobile
+        env:
+          TZ: UTC
+          MOBILE_E2E_LOCALE: en-US
+      - name: Test mobile layout in Chinese
+        run: pnpm test:e2e:mobile
+        env:
+          TZ: UTC
+          MOBILE_E2E_LOCALE: zh-CN
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-mobile-failure
+          path: test-results/
+          retention-days: 7
   build-windows:
     needs: verify
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup
       - run: pnpm build:win
       - name: Smoke-test unpacked and portable executables
         run: pnpm test:win
       - run: pnpm test:e2e:desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-desktop-failure
+          path: test-results/
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
         with:
           name: dayclear-windows-portable
           path: release/*.exe
@@ -39,17 +65,25 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/setup
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          set +o pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - run: pnpm android:sync
       - run: chmod +x gradlew && ./gradlew assembleDebug
         working-directory: android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dayclear-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -3,10 +3,10 @@ description: Set up the pinned package manager and install from the lockfile
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v6
       with:
         node-version: '24'
-    - uses: pnpm/action-setup@v4
+    - uses: pnpm/action-setup@v5
       with:
         standalone: true
     - run: pnpm install --frozen-lockfile

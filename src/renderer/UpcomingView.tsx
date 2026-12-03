@@ -64,7 +64,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
       </div>
       <div className="sun-art" aria-hidden="true"><CalendarRange strokeWidth={1} /></div>
     </div>
-    <QuickAddBar date={tomorrow} afterAdd={scheduled} placeholder="安排未来待办，支持「周五」「下周一」…" />
+    <QuickAddBar date={tomorrow} afterAdd={scheduled} placeholder="安排未来待办，如「周五」「下周一」" />
     {(tags.length > 0 || hasImportant) && <div className="filters" role="group" aria-label="筛选近期日程">
       <button aria-pressed={!activeTag && !onlyImportant} onClick={clearFilters}>全部</button>
       {tags.map(value => <button key={value} aria-pressed={activeTag === value} onClick={() => setTag(value)}>#{value}</button>)}

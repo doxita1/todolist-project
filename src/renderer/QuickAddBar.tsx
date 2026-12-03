@@ -31,34 +31,36 @@ export function QuickAddBar({
     busy = useRef(false),
     form = useRef<HTMLFormElement>(null),
     pointerDownOutside = useRef(false),
+    blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     input = useRef<HTMLInputElement>(null)
   const referenceDate = getTodayKey(),
     { parsed, dateToken } = parseQuickDraft(text, referenceDate, { ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse }),
     high = important || parsed.priority === 'high'
   const frequentTags = useMemo(() => getFrequentTags(data.todos), [data.todos])
 
-  // Keep the next row under the pointer until its click lands, even on a long press.
-  // Collapsing immediately on blur moves that row between mousedown and click.
+  function deferBlur() {
+    clearTimeout(blurTimer.current)
+    // A touch can dispatch its compatibility mouse events after pointerup.
+    blurTimer.current = setTimeout(() => setFocused(!!form.current?.contains(document.activeElement)), 140)
+  }
+
   useEffect(() => {
     if (!focused) return
-    let frame = 0
     function pointerDown(event: PointerEvent) {
       pointerDownOutside.current = event.target instanceof Node && !form.current?.contains(event.target)
+      if (pointerDownOutside.current) clearTimeout(blurTimer.current)
     }
     function pointerEnd() {
       if (!pointerDownOutside.current) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        pointerDownOutside.current = false
-        setFocused(!!form.current?.contains(document.activeElement))
-      })
+      pointerDownOutside.current = false
+      deferBlur()
     }
     window.addEventListener('pointerdown', pointerDown, true)
     window.addEventListener('pointerup', pointerEnd, true)
     window.addEventListener('pointercancel', pointerEnd, true)
     window.addEventListener('blur', pointerEnd)
     return () => {
-      cancelAnimationFrame(frame)
+      clearTimeout(blurTimer.current)
       pointerDownOutside.current = false
       window.removeEventListener('pointerdown', pointerDown, true)
       window.removeEventListener('pointerup', pointerEnd, true)
@@ -127,9 +129,12 @@ export function QuickAddBar({
       <form
         ref={form}
         className="quick"
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          clearTimeout(blurTimer.current)
+          setFocused(true)
+        }}
         onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget) && !pointerDownOutside.current) setFocused(false)
+          if (!event.currentTarget.contains(event.relatedTarget) && !pointerDownOutside.current) deferBlur()
         }}
         onKeyDown={event => {
           if (paste && !splitting && event.key === 'Escape' && !event.nativeEvent.isComposing) {
