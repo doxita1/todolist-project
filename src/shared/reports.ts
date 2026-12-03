@@ -338,7 +338,14 @@ function periodTodos(data: AppData, start: DateKey, end: DateKey) {
   return todos.sort((a, b) => a.date!.localeCompare(b.date!) || byOrder(a, b));
 }
 
-function periodSections(items: ReturnType<typeof reportItems>, reflections: DailySummary[]) {
+function periodItems(todos: TodoItem[]) {
+  const topFocused = todos.flatMap(({ id, title, date, focusSeconds }) =>
+    focusSeconds && focusSeconds > 0 ? [{ id, title, date, focusSeconds }] : [],
+  ).sort((first, second) => second.focusSeconds - first.focusSeconds).slice(0, 3);
+  return { ...reportItems(todos), topFocused };
+}
+
+function periodSections(items: ReturnType<typeof periodItems>, reflections: DailySummary[]) {
   const datedList = (rows: TodoItem[]) => list(rows.map(todo => `${todo.date} · ${describeTodo(todo)}`));
   const notes = reflections.map(summary => [
     '### ' + summary.date,
@@ -352,12 +359,14 @@ function periodSections(items: ReturnType<typeof reportItems>, reflections: Dail
     '## 已顺延', datedList(items.carriedOverItems),
     '## 已放弃', datedList(items.droppedItems),
     '## 每日复盘', notes.join('\n\n') || '未填写',
+    ...(items.topFocused.length ? ['### 专注投入分布', list(items.topFocused.map(entry =>
+      `${inlineText(entry.title)}：${formatFocusDuration(entry.focusSeconds)}`))] : []),
   ];
 }
 
 export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey): WeeklySummaryReport {
   const range = getWeekRange(anchorDateKey);
-  const items = reportItems(periodTodos(data, range.start, range.end));
+  const items = periodItems(periodTodos(data, range.start, range.end));
   const reflections = range.dates.flatMap(date => data.summaries[date] ?? []);
   const markdown = [
     `# 日清周报（${range.start} 至 ${range.end}）`, completionLine(items.stats), ...periodSections(items, reflections),
@@ -368,7 +377,7 @@ export function buildWeeklySummaryReport(data: AppData, anchorDateKey: DateKey):
 export function buildMonthlySummaryReport(data: AppData, year: number, month: number): MonthlySummaryReport {
   const { start, end, dates, label } = getMonthRange(year, month);
   const todos = periodTodos(data, start, end);
-  const items = reportItems(todos);
+  const items = periodItems(todos);
   const days = getDayStatsByDate(todos);
   const reflections = dates.flatMap(date => data.summaries[date] ?? []);
   const moodCounts: Record<DailyMood, number> = { smooth: 0, fulfilled: 0, calm: 0, tired: 0 };

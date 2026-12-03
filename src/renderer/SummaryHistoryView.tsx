@@ -118,6 +118,15 @@ export default function SummaryHistoryView({
         {report.stats.focusSeconds > 0 && <span className="pill digest-focus" data-testid="digest-focus-pill">
           专注 {formatFocusDuration(report.stats.focusSeconds)}
         </span>}
+        {report.topFocused.length > 0 && <section className="digest-top-focused" data-testid="digest-top-focused">
+          <h3>专注投入分布</h3>
+          {report.topFocused.map(entry => <button type="button" key={entry.id} data-testid="digest-focus-row"
+            disabled={!entry.date} onClick={() => entry.date && select(entry.date)}>
+            <span className="focus-entry-title" title={entry.title}>{entry.title}</span>
+            <span className="focus-entry-track" aria-hidden="true"><i style={{ width: `${100 * entry.focusSeconds / report.topFocused[0].focusSeconds}%` }} /></span>
+            <span>{formatFocusDuration(entry.focusSeconds)}</span>
+          </button>)}
+        </section>}
         {monthly && (
           <div className="month-breakdown">
             <div><span className="pill">活跃 {monthly.activeDays} 天 · 日清 {monthly.clearedDays} 天</span></div>

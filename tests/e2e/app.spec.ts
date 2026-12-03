@@ -71,6 +71,39 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 52 template timing and weekly focus breakdown', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey()
+  const otherDay = getWeekRange(today).dates.find(date => date !== today)!
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await change(page, { type: 'settings', patch: { theme: 'miku' } })
+  await id('btn-settings-open').click()
+  await id('template-add-input').fill('晨间听写 08:30 ~20m #学习 !')
+  await id('template-add-btn').click()
+  const template = page.locator('.template-row').filter({ hasText: '晨间听写' })
+  await expect(template.getByTestId('todo-time-badge')).toHaveText('08:30')
+  await expect(template.getByText('~20分', { exact: true })).toBeVisible()
+  await id('template-sync-today-btn').click()
+  await page.keyboard.press('Escape')
+  const task = rows(page, '晨间听写')
+  await expect(task.getByTestId('todo-time-badge')).toHaveText('08:30')
+  await expect(task.getByTestId('todo-estimate-badge')).toHaveText('~20分')
+  await expect(id('day-estimate-pill')).toHaveText('预计剩 20分')
+  await add(page, '整理笔记 00:01')
+  await expect(rows(page, '整理笔记').getByTestId('todo-time-badge')).toHaveAttribute('data-timing', 'past')
+  const { data } = await change(page, { type: 'add', text: '阅读与摘录', date: otherDay, important: false })
+  for (const [title, seconds] of [['整理笔记', 900], ['阅读与摘录', 2700]] as const) {
+    await change(page, { type: 'log-focus', id: data.todos.find(todo => todo.title === title)!.id, seconds })
+  }
+  await id('nav-history').click()
+  const entries = id('digest-top-focused').getByTestId('digest-focus-row')
+  await expect(entries).toHaveText(['阅读与摘录45分钟', '整理笔记15分钟'])
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await shot(page, 'iter52-desktop-digest-focus-miku')
+  await entries.first().click()
+  await expect(id('todo-title')).toHaveText(['阅读与摘录'])
+})
+
 test('Iteration 51 filters Today and Inbox, finishes a parent, and documents quick syntax', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const input = id('list-filter-input')
@@ -1636,6 +1669,8 @@ test('Iteration 24 Day bulk tags pending tasks from the keyboard', async ({ desk
 
 test('Iteration 23 records and restores a shortcut, remembers startup and native window bounds', async ({ desktop }) => {
   const { page } = desktop
+  const defaultRegistered = () => desktop.app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Shift+Space'))
+  const initiallyRegistered = await defaultRegistered()
   await page.getByTestId('btn-theme-miku').click()
   await page.getByTestId('btn-settings-open').click()
   const sheet = page.getByTestId('settings-modal')
@@ -1667,7 +1702,8 @@ test('Iteration 23 records and restores a shortcut, remembers startup and native
   await reset.click()
   await expect(sheet.locator('#shortcut')).toHaveValue('CommandOrControl+Shift+Space')
   await expect(reset).toHaveCount(0)
-  await expect.poll(() => desktop.app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Shift+Space'))).toBe(true)
+  await expect.poll(defaultRegistered).toBe(initiallyRegistered)
+  await expect.poll(() => desktop.app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Alt+-'))).toBe(false)
   await sheet.getByRole('button', { name: '关闭弹窗' }).click()
   await desktop.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(920, 660))
   const reopened = await desktop.restart()

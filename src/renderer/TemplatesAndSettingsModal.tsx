@@ -18,7 +18,8 @@ import { findDuplicatePendingIds, findStaleClosedIds, formatTemplateSchedule, ge
 import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
 import { buildFullArchiveMarkdown, buildTodosCsv, EXPORT_RANGE_LABELS, type ExportRange } from '../shared/export'
-import { getWorkspaceStats } from '../shared/reports'
+import { formatEstimateDuration, getWorkspaceStats } from '../shared/reports'
+import { TimeBadge } from './TaskTime'
 import { encodeQrMatrix, type QrMatrix } from '../shared/qr'
 import type { MergeStats } from '../shared/merge'
 import { SOUND_STYLES, type SoundStyle, type AppSettings, type DailyTemplate, type TemplateSchedule } from '../shared/types'
@@ -119,6 +120,8 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
           <strong>{template.title}</strong>
           <div className="badges">
             <span className="schedule-badge">{formatTemplateSchedule(template.schedule)}</span>
+            {template.dueTime && <TimeBadge time={template.dueTime} />}
+            {template.estimateMinutes && <span className="subbadge">~{formatEstimateDuration(template.estimateMinutes)}</span>}
             {template.tags.map((tag) => (
               <span key={tag} className="tag">
                 #{tag}
@@ -490,7 +493,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
               <input
                 aria-label="添加每日模板"
                 data-testid="template-add-input"
-                placeholder="添加周期待办，支持 #标签 和 !"
+                placeholder="添加周期待办，支持 09:00、~30m、#标签 和 !"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />

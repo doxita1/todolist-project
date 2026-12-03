@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, mondayOffset } from '../../src/shared/date'
+import { addDays, classifyScheduleTime, mondayOffset } from '../../src/shared/date'
 import { buildTemplateHabitReport } from '../../src/shared/insights'
-import { getUpcomingAgenda, getWorkspaceStats, getYearMonthActivity } from '../../src/shared/reports'
+import { buildWeeklySummaryReport, getUpcomingAgenda, getWorkspaceStats, getYearMonthActivity } from '../../src/shared/reports'
 import { addDailyTemplate, addTodo, buildInsightsReport, buildMonthlySummaryReport, upsertDailySummary } from '../../src/shared/domain'
 import type { AppData, DailyTemplate, TodoStatus } from '../../src/shared/types'
 import { createEmptyAppData } from '../../src/shared/validation'
@@ -10,6 +10,30 @@ function task(data: AppData, date: string | null, status: TodoStatus, ...tags: s
   const { item } = addTodo(data, { bucket: date ? 'day' : 'inbox', date, rawTitle: '读书', tags })
   data.todos.push({ ...item, status })
 }
+
+it('classifies scheduled times at minute boundaries', () => {
+  expect(['08:59', '09:00', '09:30', '09:31'].map(time => classifyScheduleTime(time, 540)))
+    .toEqual(['past', 'soon', 'soon', 'upcoming'])
+})
+
+it('ranks the top three focused tasks within each digest and exports them in order', () => {
+  const data = createEmptyAppData()
+  const reports = () => [buildWeeklySummaryReport(data, '2026-12-03'), buildMonthlySummaryReport(data, 2026, 12)]
+  for (const report of reports()) {
+    expect(report.topFocused).toEqual([])
+    expect(report.markdown).not.toContain('专注投入分布')
+  }
+  for (const [title, date, order, focusSeconds] of [
+    ['外', '2027-01-01', 0, 3600], ['丁', '2026-12-03', 0, 900], ['丙', '2026-12-02', 2, 900],
+    ['乙', '2026-12-02', 1, 900], ['甲', '2026-12-04', 1, 2700],
+  ] as const) {
+    data.todos.push({ ...addTodo(data, { rawTitle: title, bucket: 'day', date }).item, order, focusSeconds })
+  }
+  for (const report of reports()) {
+    expect(report.topFocused.map(entry => entry.title)).toEqual(['甲', '乙', '丙'])
+    expect(report.markdown).toContain('### 专注投入分布\n\n- 甲：45分钟\n- 乙：15分钟\n- 丙：15分钟')
+  }
+})
 
 it('counts workspace records and measures their serialized UTF-8 size', () => {
   let data = createEmptyAppData()

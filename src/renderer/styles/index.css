@@ -650,6 +650,17 @@ body { font-size: calc(1rem + var(--font-adjust)); }
 .mobile-layout .week-switch button { min-width: 32px; }
 .digest .report-actions { flex-wrap: wrap; }
 .digest-focus { margin-top: 8px; }
+.digest-top-focused { margin-top: 12px; max-width: 32rem; }
+.digest-top-focused h3 { margin: 0 0 4px; color: var(--soft); font-size: 12px; }
+.digest-top-focused button {
+  display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
+  align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 6px;
+  border: 0; background: transparent; text-align: left; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.digest-top-focused button:hover { background: var(--tint); }
+.focus-entry-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-entry-track { height: 3px; border-radius: 3px; background: var(--line); }
+.focus-entry-track i { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
 .month-breakdown {
   display: grid;
   gap: 6px;

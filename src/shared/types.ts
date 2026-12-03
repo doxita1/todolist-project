@@ -68,6 +68,8 @@ export type TemplateSchedule =
   | { kind: 'custom'; days: WeekdayNumber[] };
 
 export interface DailyTemplate {
+  dueTime?: string;
+  estimateMinutes?: number;
   schedule: TemplateSchedule;
   id: string;
   title: string;
@@ -209,7 +211,15 @@ export interface DailyReport {
   summary: DailySummary | null;
 }
 
+export interface FocusedTaskEntry {
+  id: string;
+  title: string;
+  date: DateKey | null;
+  focusSeconds: number;
+}
+
 interface SummaryReport {
+  topFocused: FocusedTaskEntry[];
   focusSeconds: number;
   start: DateKey;
   end: DateKey;

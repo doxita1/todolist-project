@@ -4,6 +4,18 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it('normalizes template timing independently and omits missing or invalid fields', () => {
+    const templates = [{ dueTime: '08:30', estimateMinutes: 20.2 }, { dueTime: '24:00', estimateMinutes: 481 }, {},
+      { dueTime: '9:00', estimateMinutes: 30 }].map((fields, index) => ({ title: `模板${index}`, ...fields }));
+    const [valid, invalid, legacy, partial] = validateAndNormalizeAppData({ templates }).templates;
+    expect(valid).toMatchObject({ dueTime: '08:30', estimateMinutes: 20 });
+    for (const template of [invalid, legacy]) {
+      expect(template).not.toHaveProperty('dueTime');
+      expect(template).not.toHaveProperty('estimateMinutes');
+    }
+    expect(partial).not.toHaveProperty('dueTime');
+    expect(partial.estimateMinutes).toBe(30);
+  });
   it.each([true, false, undefined, null, 'true', 1])('normalizes reduced motion %j', reducedMotion => {
     expect(validateAndNormalizeAppData({ settings: { reducedMotion } }).settings.reducedMotion).toBe(reducedMotion === true);
     expect(createEmptyAppData().settings.reducedMotion).toBe(false);

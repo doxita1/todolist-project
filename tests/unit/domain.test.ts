@@ -226,11 +226,12 @@ describe('saving a task as a daily template', () => {
   it('copies literal task fields and links the original without materializing a second task', () => {
     const { item, data } = addDay()
     const title = 'Release #42 ! ~15m'
-    const original = frozen(updateTodo(data, item.id, { title, tags: ['工作', '发布'], priority: 'high' }))
+    const original = frozen(updateTodo(data, item.id, { title, tags: ['工作', '发布'], priority: 'high', dueTime: '08:30', estimateMinutes: 20 }))
     const next = createTemplateFromTodo(original, item.id, now)
     const [template] = next.templates
     expect(template).toMatchObject({ title, tags: ['工作', '发布'], priority: 'high', enabled: true, schedule: { kind: 'daily' } })
     expect(template.tags).not.toBe(original.todos[0].tags)
+    expect(template).toMatchObject({ dueTime: '08:30', estimateMinutes: 20 })
     expect(next.todos).toHaveLength(1)
     expect(next.todos[0]).toMatchObject({ id: item.id, templateId: template.id })
     expect(materializeTemplatesForDate(next, day)).toBe(next)
@@ -256,10 +257,11 @@ describe('saving a task as a daily template', () => {
 })
 
 describe('effort estimates', () => {
-  it('preserves literal estimate text in recurring template titles', () => {
-    const data = reduceCommand(createEmptyAppData(), { type: 'template-add', rawTitle: '阅读 ~15m #习惯' }, new Map())
-    expect(data.templates[0]).toMatchObject({ title: '阅读 ~15m', tags: ['习惯'] })
-    expect(data.todos[0].title).toBe('阅读 ~15m')
+  it('parses and materializes template timing without consuming date or recurrence tokens', () => {
+    const data = reduceCommand(createEmptyAppData(), { type: 'template-add', rawTitle: '明天 每天 晨间复盘 08:30 ~20m #习惯 !' }, new Map())
+    const fields = { title: '明天 每天 晨间复盘', tags: ['习惯'], priority: 'high', dueTime: '08:30', estimateMinutes: 20 }
+    expect(data.templates[0]).toMatchObject(fields)
+    expect(data.todos[0]).toMatchObject({ ...fields, templateId: data.templates[0].id })
   })
   it('persists estimates through creation, batch add, unrelated edits, duplication and carry-over', () => {
     const { data, item } = addDay(undefined, '起草 ~45m')
@@ -391,14 +393,15 @@ describe('focus time', () => {
       .toEqual(['', '', '', '', '', '45秒', '1分钟', '1分钟', '15分钟', '1小时', '1小时15分钟'])
   })
 
-  it('adds only the focus line beside the rate in daily, weekly and monthly Markdown', () => {
+  it('adds a focus total to each report and a breakdown only to period reports', () => {
     const { data, item } = addDay()
     const focused = addFocusSeconds(data, item.id, 90)
     const markdown = (source: AppData) => [buildDailyMarkdownReport(source, day),
       buildWeeklySummaryReport(source, day).markdown, buildMonthlySummaryReport(source, 2026, 12).markdown]
     const original = markdown(data)
     expect(original.every(text => !text.includes('专注时长'))).toBe(true)
-    expect(markdown(focused)).toEqual(original.map(text => text.replace('完成率 0%（0/1）', '完成率 0%（0/1）\n专注时长：1分钟')))
+    expect(markdown(focused)).toEqual(original.map((text, index) => text.replace('完成率 0%（0/1）', '完成率 0%（0/1）\n专注时长：1分钟')
+      + (index ? '\n\n### 专注投入分布\n\n- 写日报：1分钟' : '')))
     expect(markdown({ ...data, todos: [{ ...item, focusSeconds: 0 }] })).toEqual(original)
   })
 })

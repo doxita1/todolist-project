@@ -631,7 +631,11 @@ export function formatTemplateSchedule(schedule: TemplateSchedule): string {
   }
 }
 
-type TemplateInput = { title: string; tags?: string[]; priority?: TodoPriority; schedule?: TemplateSchedule }
+type TemplateInput = Pick<DailyTemplate, 'title' | 'dueTime' | 'estimateMinutes'> & { tags?: string[]; priority?: TodoPriority; schedule?: TemplateSchedule }
+
+function templateTiming({ dueTime, estimateMinutes }: Pick<DailyTemplate, 'dueTime' | 'estimateMinutes'>) {
+  return { ...(dueTime !== undefined && { dueTime }), ...(estimateMinutes !== undefined && { estimateMinutes }) }
+}
 type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
 
 export function hasTemplateTitle(data: AppData, title: string): boolean {
@@ -644,6 +648,7 @@ export function createTemplateFromTodo(data: AppData, todoId: string, now = new 
   if (!todo || hasTemplateTitle(data, todo.title)) return data
   const template: DailyTemplate = {
     id: createId('template'), title: todo.title, tags: [...todo.tags], priority: todo.priority,
+    ...templateTiming(todo),
     schedule: { kind: 'daily' }, enabled: true, createdAt: now.toISOString(),
   }
   return {
@@ -657,6 +662,7 @@ export function createTemplateFromTodo(data: AppData, todoId: string, now = new 
 export function addDailyTemplate(data: AppData, input: TemplateInput, now = new Date()): AppData {
   const template: DailyTemplate = {
     id: createId('template'), title: requireTitle(input.title), tags: cleanTags(input.tags ?? []),
+    ...templateTiming(input),
     priority: input.priority ?? 'normal', enabled: true, createdAt: now.toISOString(),
     schedule: normalizeTemplateSchedule(input.schedule),
   }
@@ -691,6 +697,7 @@ export function materializeTemplatesForDate(data: AppData, dateKey: DateKey, now
     if (!template.enabled || existing.has(template.id) || !templateMatchesDate(template, dateKey)) continue
     additions.push({
       id: createId('todo'), bucket: 'day', date: dateKey, title: template.title, tags: [...template.tags],
+      ...templateTiming(template),
       priority: template.priority, subtasks: [], status: 'pending', order: firstOrder + additions.length,
       createdAt: stamp, updatedAt: stamp, carryOverCount: 0, templateId: template.id,
     })

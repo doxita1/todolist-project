@@ -24,7 +24,7 @@ import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput, parseBulkSubtaskLines } from '../shared/parser'
 import { TASK_RECURRENCES, type SoundStyle, type TodoItem } from '../shared/types'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
-import { DetailTime, TimeBadge } from './TaskTime'
+import { DetailTime, TimeBadge, TodayTimeBadge } from './TaskTime'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
 import { startTodoDrag, todoDragType, type Reschedule } from './useDateDrop'
@@ -381,7 +381,8 @@ export const TodoRow = memo(function TodoRow({
             </span>
           )}
           <div className="badges">
-            {todo.dueTime && <TimeBadge time={todo.dueTime} />}
+            {todo.dueTime && (active && todo.bucket === 'day' && todo.date === today
+              ? <TodayTimeBadge time={todo.dueTime} /> : <TimeBadge time={todo.dueTime} />)}
             {important && <Star size={12} className="gold" fill="currentColor" />}
             {(!open || bulk) && todo.tags.map(tag => !bulk && onToggleTag ? (
               <button type="button" className="tag tag-filter-btn" key={tag} data-testid="todo-tag-chip"

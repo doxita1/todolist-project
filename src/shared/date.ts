@@ -5,6 +5,12 @@ export const RECURRENCE_LABELS: Record<TaskRecurrence, string> = {
 };
 
 export const DAY_MS = 86_400_000;
+
+export function classifyScheduleTime(dueTime: string, nowMinutes: number): 'upcoming' | 'soon' | 'past' {
+  const [hours, minutes] = dueTime.split(':').map(Number);
+  const remaining = hours * 60 + minutes - nowMinutes;
+  return remaining < 0 ? 'past' : remaining <= 30 ? 'soon' : 'upcoming';
+}
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const;
 export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'] as const;
 

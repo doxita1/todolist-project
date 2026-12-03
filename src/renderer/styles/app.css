@@ -1,3 +1,6 @@
+.time-badge[data-timing='past'] { color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, var(--card)); }
+.time-badge[data-timing='soon'] { background: var(--tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 48%, transparent); }
+
 .list-filter-bar, .subtasks-complete-parent {
   display: flex;
   align-items: center;

@@ -1,7 +1,32 @@
 import { Clock } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
+import { classifyScheduleTime } from '../shared/date'
 
-export function TimeBadge({ time }: { time: string }) {
-  return <time dateTime={time} className="time-badge" data-testid="todo-time-badge">
+const listeners = new Set<() => void>()
+let interval: ReturnType<typeof setInterval> | undefined
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  interval ??= setInterval(() => listeners.forEach(notify => notify()), 30_000)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) { clearInterval(interval); interval = undefined }
+  }
+}
+
+function localMinutes() {
+  const now = new Date()
+  return now.getHours() * 60 + now.getMinutes()
+}
+
+export function TodayTimeBadge({ time }: { time: string }) {
+  const timing = useSyncExternalStore(subscribe, () => classifyScheduleTime(time, localMinutes()))
+  return <TimeBadge time={time} timing={timing} />
+}
+
+export function TimeBadge({ time, timing }: { time: string; timing?: ReturnType<typeof classifyScheduleTime> }) {
+  const suffix = timing === 'past' ? '（已过）' : timing === 'soon' ? '（即将开始）' : ''
+  return <time dateTime={time} className="time-badge" data-testid="todo-time-badge" data-timing={timing} title={`计划时间 ${time}${suffix}`}>
     <Clock size={11} />{time}
   </time>
 }

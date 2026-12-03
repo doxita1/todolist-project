@@ -60,6 +60,49 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 52 Android template timing and digest fit ${theme}`, async ({ page }) => {
+    const today = getTodayKey()
+    const otherDay = getWeekRange(today).dates.find(date => date !== today)!
+    const top = '阅读与摘录：' + '记录今天读到的段落与联想'.repeat(6)
+    await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
+      version: 1, settings: { theme }, todos: [{ title: '整理笔记', date: today, dueTime: '00:01', focusSeconds: 900 },
+        { title: top, date: otherDay, focusSeconds: 2700 }],
+    })
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await id('template-add-input').fill('晨间听写 08:30 ~20m #学习 !')
+    await id('template-add-btn').tap()
+    const template = page.locator('.template-row').filter({ hasText: '晨间听写' })
+    await expect(template.getByTestId('todo-time-badge')).toHaveText('08:30')
+    await expect(template.getByText('~20分', { exact: true })).toBeVisible()
+    await expectFitsPhone(template)
+    await noOverflow()
+    await id('template-sync-today-btn').tap()
+    await page.getByRole('button', { name: '关闭弹窗' }).tap()
+    const task = id('todo-row').filter({ hasText: '晨间听写' })
+    await expect(task.getByTestId('todo-time-badge')).toHaveText('08:30')
+    await expect(task.getByTestId('todo-estimate-badge')).toHaveText('~20分')
+    await expect(id('todo-row').filter({ hasText: '整理笔记' }).getByTestId('todo-time-badge')).toHaveAttribute('data-timing', 'past')
+    await expect(id('day-estimate-pill')).toHaveText('预计剩 20分')
+    await noOverflow()
+    await id('mobile-nav-history').tap()
+    const block = id('digest-top-focused')
+    const entries = block.getByTestId('digest-focus-row')
+    await expect(entries).toHaveText([top + '45分钟', '整理笔记15分钟'])
+    await expectFitsPhone(block)
+    await noOverflow()
+    if (theme === 'miku-dark') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      await page.screenshot({ path: '.tmp/screenshots/iter52-android-digest-focus-miku-dark.png', scale: 'css', animations: 'disabled' })
+    }
+    await entries.first().tap()
+    await expect(id('todo-title')).toHaveText([top])
+  })
+
   test(`Iteration 51 Android list filter and parent completion fit ${theme}`, async ({ page }) => {
     const date = getTodayKey()
     await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {

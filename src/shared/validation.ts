@@ -134,7 +134,10 @@ export function normalizeTemplateSchedule(value: unknown): TemplateSchedule {
 }
 
 function normalizeTemplate(row: Fields, id: string, title: string): DailyTemplate {
+  const estimateMinutes = normalizeEstimateMinutes(row.estimateMinutes);
   return {
+    ...(estimateMinutes !== undefined && { estimateMinutes }),
+    ...(isValidTimeKey(row.dueTime) && { dueTime: row.dueTime }),
     schedule: normalizeTemplateSchedule(row.schedule),
     id, title, tags: tags(row.tags),
     priority: row.priority === 'high' ? 'high' : 'normal',
