@@ -4,6 +4,13 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it.each(['small', 'normal', 'large', 'huge', undefined, null])('normalizes backup font scale %j', fontScale => {
+    const imported = parseImportedBackup(JSON.stringify({ version: 1, todos: [], settings: { fontScale } }));
+    expect(imported).toMatchObject({ ok: true, data: { settings: {
+      fontScale: fontScale === 'small' || fontScale === 'large' ? fontScale : 'normal',
+    } } });
+    expect(createEmptyAppData().settings.fontScale).toBe('normal');
+  });
   it('round-trips canonical time keys and omits malformed or missing times from v1 backups', () => {
     const valid = ['00:00', '09:00', '14:30', '23:59'];
     const invalid = ['9:00', '14：30', '24:00', '14:60', ' 09:00', '09:00\n', null, undefined, 930, ''];

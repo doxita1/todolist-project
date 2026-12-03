@@ -31,7 +31,7 @@
   padding: 5px 0;
   resize: vertical;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px + var(--font-adjust));
   line-height: 1.6;
   color: var(--ink);
   background: transparent;

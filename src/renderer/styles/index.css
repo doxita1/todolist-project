@@ -1,16 +1,21 @@
 :root {
+  --font-adjust: 0px;
   --row-padding-adjust: 0px;
-  --task-font-size: 1rem;
+  --task-base-size: 1rem;
+  --task-font-size: calc(var(--task-base-size) + var(--font-adjust));
   --task-line-height: 24px;
 }
+:root[data-font-scale='small'] { --font-adjust: -1px; }
+:root[data-font-scale='large'] { --font-adjust: 1.5px; }
+body { font-size: calc(1rem + var(--font-adjust)); }
 :root[data-density='compact'] {
   --row-padding-adjust: -3px;
-  --task-font-size: 13.5px;
+  --task-base-size: 13.5px;
   --task-line-height: 20px;
 }
 :root[data-density='spacious'] {
   --row-padding-adjust: 4px;
-  --task-font-size: 15.5px;
+  --task-base-size: 15.5px;
   --task-line-height: 28px;
 }
 /* Let the native window canvas show through until the settings snapshot arrives. */
@@ -549,7 +554,7 @@
 .notes-grid label {
   display: grid;
   gap: 7px;
-  font-size: 12px;
+  font-size: calc(12px + var(--font-adjust));
   color: var(--soft);
 }
 .notes-grid textarea {
@@ -678,7 +683,7 @@
   width: 100%;
 }
 .week-preview {
-  font-size: 12px;
+  font-size: calc(12px + var(--font-adjust));
   color: var(--soft);
   padding: 12px 0;
 }
@@ -722,7 +727,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 6px 0;
-  font-size: 12px;
+  font-size: calc(12px + var(--font-adjust));
 }
 .history-day .row-buttons {
   justify-content: flex-end;
@@ -739,7 +744,7 @@
 .search-field input {
   color: var(--ink);
   outline: none;
-  font-size: 16px;
+  font-size: calc(16px + var(--font-adjust));
 }
 .search-results {
   overflow: auto;
@@ -895,7 +900,24 @@ mark {
   padding-bottom: 16px;
   margin-bottom: 16px;
 }
-.sync-code-section p { margin: 6px 0 10px; font-size: 13px; color: var(--soft); }
+.sync-code-section .report-actions { flex-wrap: wrap; }
+.sync-code-section p { margin: 6px 0 10px; font-size: calc(13px + var(--font-adjust)); color: var(--soft); }
+.sync-qr-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: #111827;
+  text-align: center;
+}
+.sync-qr-card svg { display: block; max-width: 100%; height: auto; }
+.sync-qr-card figcaption { max-width: 32em; font-size: calc(12px + var(--font-adjust)); line-height: 1.6; text-wrap: balance; }
+.sync-qr-card .quiet-btn { color: #475569; background: #f1f5f9; }
 .sync-code-section textarea {
   width: 100%;
   padding: 8px 10px;
@@ -903,7 +925,7 @@ mark {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--side);
-  font-size: 13px;
+  font-size: calc(13px + var(--font-adjust));
   resize: vertical;
 }
 .sync-code-section .sync-feedback { margin: 8px 0 0; color: var(--green); }

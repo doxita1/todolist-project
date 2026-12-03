@@ -21,6 +21,7 @@ export type Command =
   | { type: 'edit'; id: string; patch: Omit<TodoPatch, 'tags'> }
   | { type: 'edit'; id: string; tag: string; action: 'add' | 'remove' }
   | { type: 'sub-add'; id: string; title: string }
+  | { type: 'sub-batch-add'; id: string; items: Array<{ title: string; completed?: boolean }> }
   | { type: 'subtask-reorder'; id: string; orderedIds: string[] }
   | { type: 'subtask-clear-completed'; id: string }
   | { type: 'sub-toggle' | 'sub-delete' | 'sub-promote'; id: string; subId: string }

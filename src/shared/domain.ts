@@ -383,9 +383,17 @@ export function reorderTodos(data: AppData, scope: TodoScope, orderedIds: string
 }
 
 export function addSubtask(data: AppData, todoId: string, title: string, now = new Date()): AppData {
+  return batchAddSubtasks(data, todoId, [{ title }], now.toISOString())
+}
+
+export function batchAddSubtasks(data: AppData, todoId: string, items: Array<{ title: string; completed?: boolean }>,
+  now = new Date().toISOString()): AppData {
+  if (!items.length) return data
   return changeTodo(data, todoId, todo => {
-    const subtask = { id: createId('sub'), title: requireTitle(title), completed: false }
-    return { ...todo, subtasks: [...todo.subtasks, subtask], updatedAt: now.toISOString() }
+    const subtasks = items.map(item => ({
+      id: createId('sub'), title: requireTitle(item.title), completed: item.completed === true,
+    }))
+    return { ...todo, subtasks: [...todo.subtasks, ...subtasks], updatedAt: now }
   })
 }
 

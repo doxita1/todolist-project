@@ -70,6 +70,50 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 40 shows a scannable sync card and retains large type after restart', async ({ desktop }) => {
+  const { page } = desktop
+  await change(page, { type: 'settings', patch: { theme: 'miku-dark' } })
+  await page.getByTestId('btn-settings-open').click()
+  await page.getByRole('button', { name: '数据备份' }).click()
+  await page.getByTestId('sync-qr-btn').click()
+  const card = page.getByTestId('sync-qr-card'), svg = card.getByTestId('sync-qr-svg')
+  await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(svg).toHaveAttribute('shape-rendering', 'crispEdges')
+  await expect(svg.locator('rect')).toHaveAttribute('fill', '#FFFFFF')
+  await expect(svg.locator('path')).toHaveAttribute('fill', '#111827')
+  const version = Number((await card.innerText()).match(/版本 V(\d+)/)?.[1])
+  const extent = 25 + 4 * version
+  await expect(svg).toHaveAttribute('viewBox', `-4 -4 ${extent} ${extent}`)
+  await shot(page, 'iter40-desktop-sync-qr-miku-dark')
+  await card.getByRole('button', { name: '收起二维码' }).click()
+  await expect(card).toHaveCount(0)
+  await change(page, { type: 'summary-upsert', date: getTodayKey(),
+    note: Array.from({ length: 800 }, (_, i) => '笔记' + i).join(' ') })
+  await page.getByTestId('sync-qr-btn').click()
+  await expect(page.getByRole('alert')).toContainText(/当前数据同步码约 \d+\.\d KB，超出二维码容量/)
+  await expect(card).toHaveCount(0)
+  await page.getByRole('button', { name: '通用设置' }).click()
+  await page.getByTestId('font-scale-large').click()
+  await expect(page.locator('html')).toHaveAttribute('data-font-scale', 'large')
+  const restarted = await desktop.restart()
+  await expect(restarted.locator('html')).toHaveAttribute('data-font-scale', 'large')
+})
+
+test('Iteration 40 pastes and undoes a checklist as one task edit', async ({ desktop: { page } }) => {
+  await add(page, '准备出发')
+  const row = rows(page, '准备出发')
+  await row.getByTestId('todo-expand-btn').click()
+  const input = row.getByTestId('subtask-input')
+  expect(await dispatchPaste(input, '单行文字')).toBe(true)
+  expect(await dispatchPaste(input, '- [x] 第一步\n- [ ] 第二步\n3. 第三步')).toBe(false)
+  await expect(row.locator('.sub-line label')).toHaveText(['第一步', '第二步', '第三步'])
+  await expect(row.getByTestId('subtask-checkbox').first()).toBeChecked()
+  await expect(page.locator('.notice')).toHaveText('已拆分添加 3 条子任务')
+  await page.keyboard.press('Control+z')
+  await expect(row.getByTestId('subtask-checkbox')).toHaveCount(0)
+  await expect(page.locator('.notice')).toHaveText('已撤销：批量添加子任务')
+})
+
 test('Iteration 38 sorts soft times, edits them in place and keeps them across restart', async ({ desktop }) => {
   const { page } = desktop
   const id = (name: string) => page.getByTestId(name)

@@ -12,6 +12,7 @@ const commandLabels = {
   drop: '放弃待办', restore: '恢复待办', order: '调整排序', duplicate: '复制待办',
   'sub-add': '子任务变更', 'sub-edit': '子任务变更', 'sub-toggle': '子任务变更', 'sub-delete': '子任务变更',
   'sub-promote': '子任务变更', 'subtask-reorder': '子任务变更', 'subtask-clear-completed': '子任务变更',
+  'sub-batch-add': '批量添加子任务',
   'tag-rename': '重命名标签', 'tag-delete': '移除标签', 'batch-tag': '批量打标签',
   'template-add': '模板变更', 'template-update': '模板变更', 'template-delete': '模板变更', 'materialize-templates': '模板变更',
   'template-from-todo': '存为每日模板',
@@ -216,6 +217,8 @@ function applyEdit(data: AppData, command: Command): AppData {
       return domain.restoreTodo(data, command.id)
     case 'sub-add':
       return domain.addSubtask(data, command.id, command.title)
+    case 'sub-batch-add':
+      return domain.batchAddSubtasks(data, command.id, command.items)
     case 'subtask-reorder':
       return domain.reorderSubtasks(data, command.id, command.orderedIds)
     case 'subtask-clear-completed':

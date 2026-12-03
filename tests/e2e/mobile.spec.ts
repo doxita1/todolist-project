@@ -52,6 +52,53 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 40 Android large type and QR fit all themes at 390×844', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await id('quick-add-input').fill('整理行李')
+  await id('quick-add-submit').tap()
+  await button('设置').tap()
+  await button('通用设置').tap()
+  for (const [scale, size] of [['small', '13px'], ['normal', '14px']]) {
+    await id('font-scale-' + scale).tap()
+    await expect(id('font-scale-' + scale)).toHaveAttribute('aria-pressed', 'true')
+    await expect(id('todo-title')).toHaveCSS('font-size', size)
+  }
+  await id('font-scale-large').tap()
+  await expect(page.locator('html')).toHaveAttribute('data-font-scale', 'large')
+  await button('关闭弹窗').tap()
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await button('切换主题').tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(id('todo-title')).toHaveCSS('font-size', '15.5px')
+    for (const region of ['html', '.scroll', '.todo']) await expectFitsPhone(page.locator(region))
+    await button('设置').tap()
+    await button('数据备份').tap()
+    await id('sync-qr-btn').tap()
+    for (const region of ['html', '.settings-modal', '.sync-code-section .report-actions', '.sync-qr-card']) {
+      await expectFitsPhone(page.locator(region))
+    }
+    for (const region of ['.settings-tabs', '.settings-content', '.sync-code-section']) {
+      expect(await page.locator(region).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await expect(id('sync-qr-svg')).toBeInViewport({ ratio: 1 })
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter40-android-sync-qr-large-font.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await button('关闭弹窗').tap()
+  }
+  await id('todo-expand-btn').tap()
+  expect(await dispatchPaste(id('subtask-input'), '- [x] 第一步\n- [ ] 第二步\n3. 第三步')).toBe(false)
+  await expect(page.locator('.sub-line label')).toHaveText(['第一步', '第二步', '第三步'])
+  await expect(id('subtask-checkbox').first()).toBeChecked()
+  await expect(id('subtask-checkbox').nth(1)).not.toBeChecked()
+  await expect(page.locator('.notice')).toHaveText('已拆分添加 3 条子任务')
+  await page.keyboard.press('Control+z')
+  await expect(id('subtask-checkbox')).toHaveCount(0)
+})
+
 test('Iteration 38 Android time sorting and touch controls fit every theme at 390×844', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
   await page.goto(origin + '/?platform=android')

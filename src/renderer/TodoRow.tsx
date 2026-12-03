@@ -22,7 +22,7 @@ import { addDays, formatTimeShort, getNextMonday, getTodayKey, RECURRENCE_LABELS
 import { hasTemplateTitle } from '../shared/domain'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
 import { NoteLinks } from './NoteLinks'
-import { normalizeTagInput } from '../shared/parser'
+import { normalizeTagInput, parseBulkSubtaskLines } from '../shared/parser'
 import { TASK_RECURRENCES, type TodoItem } from '../shared/types'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { DetailTime, TimeBadge } from './TaskTime'
@@ -577,6 +577,19 @@ export const TodoRow = memo(function TodoRow({
           >
             <input
               data-testid="subtask-input"
+              onPaste={async event => {
+                const raw = event.clipboardData.getData('text/plain')
+                if (!raw.includes('\n')) return
+                const items = parseBulkSubtaskLines(raw)
+                if (items.length < 2) return
+                event.preventDefault()
+                const input = event.currentTarget
+                if (await change({ type: 'sub-batch-add', id, items })) {
+                  notify(`已拆分添加 ${items.length} 条子任务`)
+                  // Return keyboard shortcuts to the row after committing a checklist.
+                  if (document.activeElement === input && !input.value) swipe.row.current?.focus({ preventScroll: true })
+                }
+              }}
               placeholder="＋ 添加子任务，按 Enter 继续"
               value={sub}
               onChange={(event) => setSub(event.target.value)}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { buildMonthlySummaryReport, formatEstimateDuration, formatFocusDuration, getDayStatsByDate } from '../../src/shared/reports'
 import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
-  batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
+  batchAddSubtasks, batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, createTemplateFromTodo, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
@@ -20,6 +20,29 @@ const tomorrow = '2026-12-03'
 const afterTomorrow = '2026-12-04'
 const now = new Date('2026-12-02T08:15:30.000Z')
 const later = new Date('2026-12-02T09:45:00.000Z')
+
+it('appends an ordered checklist in one save and one undo step', async () => {
+  const data = validateAndNormalizeAppData({ todos: [{ id: 'parent', title: '排练',
+    subtasks: [{ id: 'existing', title: '准备', completed: true }] }] })
+  const items = [{ title: ' 第一步 ', completed: true }, { title: '第二步' }]
+  const next = batchAddSubtasks(data, 'parent', items, later.toISOString())
+  expect(next.todos[0].updatedAt).toBe(later.toISOString())
+  expect(next.todos[0].subtasks).toMatchObject([data.todos[0].subtasks[0],
+    { title: '第一步', completed: true }, { title: '第二步', completed: false }])
+  expect(new Set(next.todos[0].subtasks.map(item => item.id)).size).toBe(3)
+  expect(data.todos[0].subtasks).toHaveLength(1)
+  expect(batchAddSubtasks(data, 'parent', [])).toBe(data)
+  expect(batchAddSubtasks(data, 'missing', items)).toBe(data)
+  const history = new CommandHistory()
+  const save = vi.fn(async (value: AppData) => value)
+  const saved = await history.commit(data, { type: 'sub-batch-add', id: 'parent', items }, save)
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(history.getState().undoLabel).toBe('批量添加子任务')
+  const undone = await history.commit(saved, { type: 'history-undo' }, save)
+  expect(undone).toEqual(data)
+  expect(history.getState().canUndo).toBe(false)
+  expect(await history.commit(undone, { type: 'history-redo' }, save)).toEqual(saved)
+})
 
 it('ranks frequent tags by distinct active or completed tasks and breaks ties by name', () => {
   const data = validateAndNormalizeAppData({ todos: [

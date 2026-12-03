@@ -99,8 +99,10 @@ export interface DailySummaryPatch {
 }
 
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
+export type FontScale = 'small' | 'normal' | 'large';
 
 export interface AppSettings {
+  fontScale: FontScale;
   density: UiDensity;
   theme: 'light' | 'dark' | 'miku' | 'miku-dark' | 'system';
   alwaysOnTop: boolean;

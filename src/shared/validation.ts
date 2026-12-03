@@ -6,6 +6,7 @@ import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedul
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   theme: 'system',
   density: 'comfortable',
+  fontScale: 'normal',
   alwaysOnTop: false,
   compactMode: false,
   minimizeToTray: true,
@@ -169,11 +170,16 @@ function isDensity(value: unknown): value is AppSettings['density'] {
   return value === 'compact' || value === 'comfortable' || value === 'spacious';
 }
 
+function isFontScale(value: unknown): value is AppSettings['fontScale'] {
+  return value === 'small' || value === 'normal' || value === 'large';
+}
+
 function normalizeSettings(value: unknown): AppSettings {
   const settings = { ...DEFAULT_SETTINGS };
   if (!isRecord(value)) return settings;
   if (isTheme(value.theme)) settings.theme = value.theme;
   if (isDensity(value.density)) settings.density = value.density;
+  if (isFontScale(value.fontScale)) settings.fontScale = value.fontScale;
   for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'] as const) {
     if (typeof value[key] === 'boolean') settings[key] = value[key];
   }
@@ -227,7 +233,7 @@ function hasDayClearData(raw: Fields): boolean {
   const settings = raw.settings;
   if (!isRecord(settings)) return false;
   if (typeof settings.globalQuickAddShortcut === 'string') return true;
-  if (versioned && (isTheme(settings.theme) || isDensity(settings.density))) return true;
+  if (versioned && (isTheme(settings.theme) || isDensity(settings.density) || isFontScale(settings.fontScale))) return true;
   const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'];
   return flags.filter(key => typeof settings[key] === 'boolean').length >= (versioned ? 1 : 2);
 }

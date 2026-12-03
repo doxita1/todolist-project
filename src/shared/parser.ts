@@ -176,8 +176,8 @@ export interface ParsedBulkLine extends ParsedQuickInput {
 }
 
 // Require a boundary so a title such as "1.5 公斤" keeps its prefix.
-const bullet = /^(?:[-*+•·]|\d+[.)])(?:\s+|$)|^\d+、\s*/u;
-const checkbox = /^(\[[xX✓]\]|✓|✅|\[ \]|☐|○)(?:\s+|$)/u;
+const bullet = /^(?:[-*+•·]|\d+[.)])(?:\s+|$)|^(?:\d+、|[①-⑳])\s*/u;
+const checkbox = /^(?:(?:\[[xX✓]\]|✓|✅|\[ \]|○)(?:\s+|$)|[☑☐]\uFE0F?\s*)/u;
 
 function* checklistLines(raw: string) {
   for (const line of raw.split(/\r?\n/u)) {
@@ -185,7 +185,7 @@ function* checklistLines(raw: string) {
     const marker = checkbox.exec(unbulleted);
     const text = unbulleted.slice(marker?.[0].length ?? 0);
     if (!text || /^(?:-{3,}|={3,})$/u.test(text)) continue;
-    yield { text, completed: !!marker && /[xX✓✅]/u.test(marker[1]) };
+    yield { text, completed: !!marker && /[xX✓✅☑]/u.test(marker[0]) };
   }
 }
 
@@ -197,4 +197,13 @@ export function parseBulkTodoLines(raw: string, referenceDate = getTodayKey(), o
 
 export function mergeBulkTodoText(raw: string): string {
   return Array.from(checklistLines(raw), line => line.text).join(' ');
+}
+
+export function parseBulkSubtaskLines(raw: string): Array<{ title: string; completed: boolean }> {
+  const items = [];
+  for (const { text, completed } of checklistLines(raw)) {
+    items.push({ title: text, completed });
+    if (items.length === 50) break;
+  }
+  return items;
 }

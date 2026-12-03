@@ -744,7 +744,7 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px + var(--font-adjust));
   overflow-wrap: anywhere;
 }
 .details input[type='checkbox'] {
@@ -754,7 +754,7 @@ h1 {
 .details textarea {
   width: 100%;
   padding: 6px;
-  font-size: 12px;
+  font-size: calc(12px + var(--font-adjust));
 }
 .details textarea {
   border-top: 1px solid var(--line);

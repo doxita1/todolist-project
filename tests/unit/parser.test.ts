@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
+import { applyQuickDateToken, mergeBulkTodoText, parseBulkSubtaskLines, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
+
+it('splits checklist titles literally, preserves completion, and caps nonempty items', () => {
+  const raw = ' - [X] 明天 09:00 #原文  \r\n- [ ] 第二步\n3. 第三步\n① ☑ 第四步\n1) 五\n• 六\n* 七\n- [ ]\n\n1.5 公斤';
+  expect(parseBulkSubtaskLines(raw)).toEqual(['明天 09:00 #原文', '第二步', '第三步', '第四步', '五', '六', '七', '1.5 公斤']
+    .map((title, i) => ({ title, completed: i === 0 || i === 3 })));
+  const numbered = Array.from({ length: 55 }, (_, i) => `${i}. step ${i}`);
+  expect(parseBulkSubtaskLines('☑️完成\n☐待办')).toEqual([
+    { title: '完成', completed: true }, { title: '待办', completed: false },
+  ]);
+  expect(parseBulkSubtaskLines(numbered.join('\n\n')).map(item => item.title)).toEqual(numbered.slice(0, 50).map((_, i) => 'step ' + i));
+});
 
 describe('soft schedule time', () => {
   const reference = '2026-12-02';

@@ -8,6 +8,7 @@ import {
   GitMerge,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   Settings2,
   Star,
@@ -18,6 +19,7 @@ import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../shared/export'
 import { getWorkspaceStats } from '../shared/reports'
+import { encodeQrMatrix, type QrMatrix } from '../shared/qr'
 import type { MergeStats } from '../shared/merge'
 import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
@@ -161,14 +163,45 @@ function mergeMessage(stats: MergeStats) {
   return changes.length ? '合并完成：' + changes.join('、') : '数据已是最新，无需合并'
 }
 
+function SyncQrCard({ matrix, kb, close }: { matrix: QrMatrix; kb: string; close: () => void }) {
+  const extent = matrix.size + 8
+  const pixels = extent * Math.floor(320 / extent)
+  const path = useMemo(() => matrix.modules.map((row, y) =>
+    row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : '').join('')).join(''), [matrix])
+  return <figure className="sync-qr-card" data-testid="sync-qr-card">
+    <svg data-testid="sync-qr-svg" role="img" aria-label="同步码二维码" shapeRendering="crispEdges"
+      viewBox={`-4 -4 ${extent} ${extent}`} width={pixels} height={pixels}>
+      <rect x={-4} y={-4} width={extent} height={extent} fill="#FFFFFF" />
+      <path d={path} fill="#111827" />
+    </svg>
+    <figcaption>扫码获取同步码（版本 V{matrix.version} · {kb} KB），复制后在另一端「粘贴并智能合并」</figcaption>
+    <button className="quiet-btn" onClick={close}>收起二维码</button>
+  </figure>
+}
+
 function SyncCodeSection({ notify }: { notify: Notify }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [qr, setQr] = useState<{ matrix: QrMatrix; kb: string }>()
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>()
 
-  async function run(action: 'copy' | 'merge') {
+  async function run(action: 'copy' | 'merge' | 'qr') {
     setBusy(true)
     try {
+      if (action !== 'copy') setQr(undefined)
+      if (action === 'qr') {
+        const result = await getPlatformRuntime().generateSyncCode()
+        if (!result.ok) return setFeedback({ message: result.error, error: true })
+        const kb = (result.bytes / 1024).toFixed(1)
+        const matrix = encodeQrMatrix(result.code)
+        if (!matrix) return setFeedback({
+          message: `当前数据同步码约 ${kb} KB，超出二维码容量，请直接使用「复制同步码」或「导出 JSON 备份」跨端合并。`,
+          error: true,
+        })
+        setFeedback(undefined)
+        setQr({ matrix, kb })
+        return
+      }
       let message: string
       if (action === 'copy') {
         const copied = await copySyncCode()
@@ -205,8 +238,12 @@ function SyncCodeSection({ notify }: { notify: Notify }) {
       <button className="quiet-btn" data-testid="sync-code-merge-btn" disabled={busy} onClick={() => run('merge')}>
         <GitMerge size={15} />粘贴并智能合并
       </button>
+      <button className="quiet-btn" data-testid="sync-qr-btn" aria-expanded={!!qr} disabled={busy} onClick={() => run('qr')}>
+        <QrCode size={15} />同步二维码
+      </button>
     </div>
     {feedback && <p className="sync-feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+    {qr && <SyncQrCard {...qr} close={() => setQr(undefined)} />}
   </section>
 }
 
@@ -477,6 +514,15 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
                 {densityOptions.map(([density, label]) => (
                   <button key={density} aria-pressed={settings.density === density}
                     data-testid={'density-' + density} onClick={() => prefs({ density })}>{label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="preference">
+              <span id="font-scale-label">字号大小</span>
+              <div role="group" aria-labelledby="font-scale-label" className="density-options">
+                {([['small', '小'], ['normal', '标准'], ['large', '大']] as const).map(([fontScale, label]) => (
+                  <button key={fontScale} aria-pressed={settings.fontScale === fontScale}
+                    data-testid={'font-scale-' + fontScale} onClick={() => prefs({ fontScale })}>{label}</button>
                 ))}
               </div>
             </div>
