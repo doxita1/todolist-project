@@ -101,7 +101,8 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
             <div className="badges">
               {todo.dueTime && <TimeBadge time={todo.dueTime} />}
               {todo.priority === 'high' && <span className="gold" aria-label="重要">★</span>}
-              {todo.tags.map(value => <span className="tag" key={value}>#{value}</span>)}
+              {todo.tags.map(value => <button type="button" className="tag tag-filter-btn" key={value} data-testid="upcoming-tag-chip"
+                aria-pressed={activeTag === value} onClick={() => setTag(activeTag === value ? '' : value)}>#{value}</button>)}
               {todo.estimateMinutes && <span className="subbadge" data-testid="todo-estimate-badge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
               {todo.recurrence && <RecurrenceBadge kind={todo.recurrence} />}
               {todo.subtasks.length > 0 && <span className="subbadge"><ListChecks size={12} />

@@ -71,6 +71,73 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 48 rapid entries persist in order and row chips filter without changing the copied checklist', async ({ desktop }) => {
+  let page = desktop.page
+  const id = (name: string) => page.getByTestId(name)
+  const drafts = ['校对排练计划 #工作', '归还图书', '确认演出场地 #工作']
+  const titles = drafts.map(text => text.split(' ')[0])
+  const releaseFirstWrite = await desktop.app.evaluateHandle(() => {
+    const files = process.getBuiltinModule('node:fs/promises')
+    const rename = files.rename
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    files.rename = async (...args: Parameters<typeof rename>) => {
+      files.rename = rename
+      await gate
+      return rename(...args)
+    }
+    return release
+  })
+  for (const draft of drafts) {
+    await id('quick-add-input').fill(draft)
+    await id('quick-add-input').press('Enter')
+  }
+  await releaseFirstWrite.evaluate(release => release())
+  await releaseFirstWrite.dispose()
+  await expect(id('todo-title')).toHaveText(titles)
+  page = await desktop.restart()
+  await expect(id('todo-title')).toHaveText(titles)
+  await change(page, { type: 'settings', patch: { theme: 'miku' } })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  const work = id('todo-tag-chip').filter({ hasText: '#工作' }).first()
+  await work.click()
+  await expect(work).toHaveAttribute('aria-pressed', 'true')
+  await expect(id('todo-title')).toHaveText([titles[0], titles[2]])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await mkdir('.tmp/screenshots', { recursive: true })
+  await page.screenshot({ path: '.tmp/screenshots/iter48-desktop-tag-filter-miku.png', animations: 'disabled' })
+  await page.keyboard.press('Control+k')
+  await id('search-input').fill('> 复制当前日清单')
+  await id('command-action-hit').click()
+  await expect.poll(async () => (await clipboard(page)).split(/\r?\n/)).toEqual(drafts.map(text => '- [ ] ' + text))
+  await work.click()
+  await expect(work).toHaveAttribute('aria-pressed', 'false')
+  await expect(id('todo-title')).toHaveText(titles)
+  for (const text of drafts.slice(0, 2)) await change(page, { type: 'add', text, date: addDays(getTodayKey(), 1), important: false })
+  await id('nav-upcoming').click()
+  const chip = id('upcoming-tag-chip')
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.upcoming-title')).toHaveText([titles[0]])
+  await chip.click()
+  await expect(page.locator('.upcoming-title')).toHaveText(titles.slice(0, 2))
+  for (const text of drafts.slice(0, 2)) await change(page, { type: 'add', text, date: null, important: false })
+  await id('nav-inbox').click()
+  await work.click()
+  await expect(work).toHaveAttribute('aria-pressed', 'true')
+  await expect(id('todo-title')).toHaveText([titles[0]])
+  await work.click()
+  await expect(id('todo-title')).toHaveText(titles.slice(0, 2))
+  await id('btn-bulk-mode').click()
+  await expect(id('todo-tag-chip')).toHaveCount(0)
+  await id('todo-row').first().locator('span.tag').click()
+  await expect(id('bulk-selected-count')).toHaveText('已选 1 项')
+})
+
 test('Iteration 47 extracts whole or selected scratchpad lines with one-step undo', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const note = '- 整理周报 #工作 ~20m\n- 预约牙医'
@@ -546,6 +613,7 @@ test('Iteration 38 sorts soft times, edits them in place and keeps them across r
   await input.fill(review + ' 下午3点半 ~45m #工作')
   await expect(id('parsed-time-pill')).toHaveText('15:30')
   await input.press('Enter')
+  await expect(id('todo-title')).toHaveText([review])
   await expect(sort).toHaveCount(0)
   await add(page, morning + ' 09:00 #工作')
   await add(page, notes)
@@ -1643,7 +1711,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(25)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(26)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)

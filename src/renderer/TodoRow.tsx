@@ -166,7 +166,7 @@ export const TodoRow = memo(function TodoRow({
   expandSignal,
   openFocus,
   notify,
-  bulk,
+  bulk, activeTag, onToggleTag,
   selected,
   toggleSelection,
   change,
@@ -191,6 +191,8 @@ export const TodoRow = memo(function TodoRow({
   openFocus: (id: string) => void
   notify: (message: string) => void
   bulk: boolean
+  activeTag?: string
+  onToggleTag?: (tag: string) => void
   selected: boolean
   toggleSelection: (id: string, shift: boolean) => void
   change: ReturnType<typeof useStore>['change']
@@ -381,11 +383,10 @@ export const TodoRow = memo(function TodoRow({
           <div className="badges">
             {todo.dueTime && <TimeBadge time={todo.dueTime} />}
             {important && <Star size={12} className="gold" fill="currentColor" />}
-            {(!open || bulk) && todo.tags.map((tag) => (
-              <span className="tag" key={tag}>
-                #{tag}
-              </span>
-            ))}
+            {(!open || bulk) && todo.tags.map(tag => !bulk && onToggleTag ? (
+              <button type="button" className="tag tag-filter-btn" key={tag} data-testid="todo-tag-chip"
+                aria-pressed={activeTag === tag} onClick={() => onToggleTag(tag)}>#{tag}</button>
+            ) : <span className="tag" key={tag}>#{tag}</span>)}
             {!!todo.subtasks.length && (
               <SubtaskPill completed={completedSubs} total={todo.subtasks.length} open={open}
                 toggle={bulk ? undefined : () => setOpen(!open)} />

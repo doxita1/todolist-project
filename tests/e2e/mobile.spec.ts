@@ -60,6 +60,40 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 48 Android row chips and checklist palette fit ${theme}`, async ({ page }) => {
+    const data = upcomingSchedule(getTodayKey())
+    data.settings.theme = theme
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), data)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('quick-add-input').fill('练习合奏 #音乐')
+    await id('quick-add-submit').tap()
+    const music = id('todo-tag-chip').filter({ hasText: '#音乐' })
+    await music.tap()
+    await expect(music).toHaveAttribute('aria-pressed', 'true')
+    await expect(id('todo-title')).toHaveText(['练习合奏'])
+    await expectFitsPhone(id('todo-row'))
+    await expectFitsPhone(page.locator('html'))
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter48-android-tag-filter-miku-dark.png', scale: 'css', animations: 'disabled' })
+    await music.tap()
+    await expect(music).toHaveAttribute('aria-pressed', 'false')
+    await expect(id('todo-title')).toHaveText(['整理今日笔记', '练习合奏'])
+    await id('btn-search-open').tap()
+    await id('search-input').fill('> 复制当前日清单')
+    await id('command-action-hit').tap()
+    await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).split(/\r?\n/)))
+      .toEqual(['- [ ] 整理今日笔记', '- [ ] 练习合奏 #音乐'])
+    await id('mobile-nav-upcoming').tap()
+    const design = id('upcoming-tag-chip').filter({ hasText: '#设计' }).first()
+    await design.tap()
+    await expect(design).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.upcoming-title')).toHaveText(['校对展册初稿', '确认纸样与装订'])
+    await expectFitsPhone(page.locator('html'))
+    await design.tap()
+    await expect(id('upcoming-todo-row')).toHaveCount(4)
+  })
+
   test(`Iteration 47 Android extracts scratchpad tasks and opens Inbox planning by touch in ${theme}`, async ({ page }) => {
     const data = createEmptyAppData()
     data.settings.theme = theme
@@ -1662,7 +1696,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(21)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(22)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

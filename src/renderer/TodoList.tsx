@@ -22,7 +22,8 @@ export function TodoList({
   items,
   date,
   removed,
-  tag = '',
+  activeTag: tag = '',
+  onToggleTag,
   important = false,
   carried = false,
   sortMode = 'manual',
@@ -42,7 +43,8 @@ export function TodoList({
   date: string | null
   removed: (id: string, count?: number) => void
   highlight?: { id: string }
-  tag?: string
+  activeTag?: string
+  onToggleTag?: (tag: string) => void
   important?: boolean
   carried?: boolean
   sortMode?: TodoSortMode
@@ -246,6 +248,8 @@ export function TodoList({
     list.map((todo, index) => (
       <TodoRow
         key={todo.id}
+        activeTag={tag}
+        onToggleTag={onToggleTag}
         {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
           change, theme, completionSound, soundStyle, reschedule, expandSignal }}
         reorderLocked={sortMode !== 'manual'}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Ref } from 'react'
+import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
 import { Inbox } from 'lucide-react'
 import { formatEstimateDuration, getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
@@ -40,6 +40,7 @@ export function InboxView({
   const pendingCount = pending.length
   const pendingMinutes = pending.reduce((sum, todo) => sum + (todo.estimateMinutes ?? 0), 0)
   const [tag, setTag] = useState('')
+  const toggleTag = useCallback((value: string) => setTag(current => current === value ? '' : value), [])
   const [important, setImportant] = useState(false)
   const [priorityFirst, setPriorityFirst] = useState(false)
   function clearFilters() {
@@ -80,8 +81,8 @@ export function InboxView({
           data-testid="inbox-sort-priority" aria-pressed={priorityFirst}
           onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
       </div>}
-      <TodoList date={null} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
-        tag, important, clearFilters, bulkExitRef, detailsRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
+      <TodoList date={null} activeTag={tag} onToggleTag={toggleTag} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
+        important, clearFilters, bulkExitRef, detailsRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
     </>
   )
 }

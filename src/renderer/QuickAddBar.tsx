@@ -28,7 +28,7 @@ export function QuickAddBar({
     [ignoreRecurrenceParse, setIgnoreRecurrenceParse] = useState(false),
     [paste, setPaste] = useState<{ lines: ParsedBulkLine[]; raw: string; start: number; end: number }>(),
     [splitting, setSplitting] = useState(false),
-    busy = useRef(false),
+    submitQueue = useRef(Promise.resolve()),
     form = useRef<HTMLFormElement>(null),
     pointerDownOutside = useRef(false),
     blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
@@ -106,22 +106,18 @@ export function QuickAddBar({
     requestAnimationFrame(() => input.current?.setSelectionRange(caret, caret))
   }
 
-  async function confirmPaste() {
-    if (!paste || busy.current) return
-    busy.current = true
+  function confirmPaste() {
+    if (!paste || splitting) return
     setSplitting(true)
     const items = paste.lines.map(line => toBatchAddItem(line, date))
-    try {
+    submitQueue.current = submitQueue.current.then(async () => {
       if (await change({ type: 'batch-add', items })) {
         const target = items[0].date
         const jump = target && target !== date && items.every(item => item.date === target) ? target : undefined
         dismissPaste()
         afterAdd(jump, `已拆分添加 ${items.length} 项待办`)
       }
-    } finally {
-      setSplitting(false)
-      busy.current = false
-    }
+    }).finally(() => setSplitting(false))
   }
   return (
       <form
@@ -141,20 +137,21 @@ export function QuickAddBar({
             dismissPaste()
           }
         }}
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault()
-          if (paste || !text.trim() || busy.current) return
-          busy.current = true
-          if (await change({ type: 'add', text, date, important, referenceDate, ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse })) {
-            setText('')
-            setImportant(false)
-            setIgnoreDateParse(false)
-            setIgnoreTimeParse(false)
-            setIgnoreRecurrenceParse(false)
-            input.current?.focus()
-            afterAdd(parsed.date && parsed.date !== date ? parsed.date : undefined)
-          }
-          busy.current = false
+          if (paste || !text.trim()) return
+          const draft = { text, date, referenceDate, important, ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse }
+          const destination = parsed.date && parsed.date !== date ? parsed.date : undefined
+          setText('')
+          setImportant(false)
+          setIgnoreDateParse(false)
+          setIgnoreTimeParse(false)
+          setIgnoreRecurrenceParse(false)
+          input.current?.focus()
+          submitQueue.current = submitQueue.current.then(async () => {
+            if (await change({ type: 'add', ...draft })) afterAdd(destination)
+            else setText(current => current || draft.text)
+          })
         }}
       >
         <div className="entry">

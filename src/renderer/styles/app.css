@@ -41,3 +41,16 @@ html[data-reduced-motion='true'] *::backdrop {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+.badges .tag-filter-btn {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.badges .tag-filter-btn:is(:hover, [aria-pressed='true']) {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--side));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 45%, transparent);
+}

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, ListChecks, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
-import { getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
+import { buildDayChecklistMarkdown, getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
 import { Store, useStore } from './store'
 import type { ResolvedTheme } from './theme'
 import { TitleBar } from './TitleBar'
@@ -80,6 +80,7 @@ function Desktop() {
     setDestination(undefined)
     setDeletion({ id, count })
   }, [])
+  const toggleTag = useCallback((value: string) => setTag(current => current === value ? '' : value), [])
   const clearFilters = useCallback(() => {
     setTag('')
     setImportant(false)
@@ -150,7 +151,7 @@ function Desktop() {
     agenda = useMemo(() => getUpcomingAgenda(data, today), [data, today]),
     stats = useMemo(() => dayStats.get(date) ?? getDayStats(data, date), [dayStats, data, date]),
     tags = useMemo(() => [...new Set(items.flatMap((todo) => todo.tags))], [items]),
-    filter = tags.includes(tag) && !compact ? tag : ''
+    filter = tags.includes(tag) ? tag : ''
   const { priorityTotal, priorityDone, hasCarried, canSort, hasTimedPending } = useMemo(() => {
     const priorities = items.filter(todo => todo.priority === 'high')
     return {
@@ -279,6 +280,13 @@ function Desktop() {
       { id: 'light', title: '切换至暖纸浅色主题', keywords: 'light 浅色 主题', icon: Sun, run: theme('light') },
       { id: 'dark', title: '切换至深岩暗色主题', keywords: 'dark 深色 夜间 主题', icon: Moon, run: theme('dark') },
       { id: 'export', title: '导出 JSON 备份', keywords: 'export backup 导出 备份', icon: Download, run: afterClose(() => exportBackup(notify)) },
+      { id: 'copy-checklist', title: '复制当前日清单（Markdown）', keywords: 'copy checklist markdown 清单 复制', icon: ListChecks,
+        run: afterClose(async () => {
+          try {
+            await getPlatformRuntime().copyText(buildDayChecklistMarkdown(data, date))
+            notify(`已复制 ${date === today ? '今日' : date} 清单`)
+          } catch { notify('复制失败，请重试') }
+        }) },
       { id: 'sync-code', title: '复制同步码（跨端同步）', keywords: 'sync clipboard 剪贴板 备份', icon: Copy,
         run: afterClose(async () => notify((await copySyncCode()).message)) },
     ]
@@ -447,7 +455,8 @@ function Desktop() {
                   date={date}
                   items={items}
                   highlight={highlight}
-                  tag={filter}
+                  activeTag={filter}
+                  onToggleTag={toggleTag}
                   important={important}
                   carried={!compact && carried}
                   sortMode={daySort}
