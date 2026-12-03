@@ -28,6 +28,7 @@ export function QuickAddBar({
     [ignoreRecurrenceParse, setIgnoreRecurrenceParse] = useState(false),
     [paste, setPaste] = useState<{ lines: ParsedBulkLine[]; raw: string; start: number; end: number }>(),
     [splitting, setSplitting] = useState(false),
+    [pendingSubmits, setPendingSubmits] = useState(0),
     submitQueue = useRef(Promise.resolve()),
     form = useRef<HTMLFormElement>(null),
     pointerDownOutside = useRef(false),
@@ -110,6 +111,7 @@ export function QuickAddBar({
     if (!paste || splitting) return
     setSplitting(true)
     const items = paste.lines.map(line => toBatchAddItem(line, date))
+    setPendingSubmits(count => count + 1)
     submitQueue.current = submitQueue.current.then(async () => {
       if (await change({ type: 'batch-add', items })) {
         const target = items[0].date
@@ -117,12 +119,16 @@ export function QuickAddBar({
         dismissPaste()
         afterAdd(jump, `已拆分添加 ${items.length} 项待办`)
       }
-    }).finally(() => setSplitting(false))
+    }).finally(() => {
+      setSplitting(false)
+      setPendingSubmits(count => count - 1)
+    })
   }
   return (
       <form
         ref={form}
         className="quick"
+        data-submitting={pendingSubmits > 0 ? 'true' : 'false'}
         onFocus={() => {
           clearTimeout(blurTimer.current)
           setFocused(true)
@@ -148,10 +154,11 @@ export function QuickAddBar({
           setIgnoreTimeParse(false)
           setIgnoreRecurrenceParse(false)
           input.current?.focus()
+          setPendingSubmits(count => count + 1)
           submitQueue.current = submitQueue.current.then(async () => {
             if (await change({ type: 'add', ...draft })) afterAdd(destination)
             else setText(current => current || draft.text)
-          })
+          }).finally(() => setPendingSubmits(count => count - 1))
         }}
       >
         <div className="entry">

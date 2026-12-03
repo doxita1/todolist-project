@@ -2045,6 +2045,7 @@ async function add(page: Page, text: string, inbox = false) {
   await input.fill(text)
   await input.press('Enter')
   await expect(input).toHaveValue('')
+  await expect(page.locator('.quick')).toHaveAttribute('data-submitting', 'false')
 }
 async function shot(page: Page, name: string, compact = false, notice?: string, prepare?: () => Promise<void>) {
   const folder = resolve('.tmp/screenshots')
@@ -3040,7 +3041,9 @@ test('settings exports a real backup and restores both windows atomically', asyn
   await expect(page.locator('.data-path')).toContainText(dir)
   await page.getByTestId('settings-export-json-btn').click()
   await expect
-    .poll(async () => JSON.parse(await readFile(path, 'utf8').catch(() => 'null')))
+    .poll(async () => {
+      try { return JSON.parse(await readFile(path, 'utf8')) } catch { return null }
+    })
     .toEqual(initial.data)
   await change(page, { type: 'delete', id: initial.data.todos[0].id })
   await expect(rows(page, '备份时的清单')).toHaveCount(0)

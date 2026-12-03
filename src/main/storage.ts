@@ -1,5 +1,6 @@
-import { constants, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { constants, copyFile, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { AppData } from '../shared/types';
 import { mergeAppData, type MergeResult } from '../shared/merge';
 import { decodeSyncCode } from '../shared/syncCode';
@@ -116,7 +117,16 @@ export class JsonFileStorage {
   }
 
   async exportJson(targetPath: string, data: AppData): Promise<void> {
-    await writeFile(targetPath, serialize(validateAndNormalizeAppData(data)), 'utf8');
+    const json = serialize(validateAndNormalizeAppData(data));
+    const temp = join(dirname(targetPath), `.dayclear-${randomUUID()}.tmp`);
+    const handle = await open(temp, 'wx', 0o600);
+    try {
+      try { await handle.writeFile(json, 'utf8'); } finally { await handle.close(); }
+      await rename(temp, targetPath);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
   }
 
   importJson(sourcePath: string): Promise<ImportResult> {

@@ -167,6 +167,17 @@ describe('JsonFileStorage', () => {
     expect(JSON.parse(await readFile(join(directory, 'data.json.bak'), 'utf8'))).toEqual(good);
   });
 
+  it('preserves the previous export and cleans up when publishing a replacement fails', async () => {
+    const path = join(directory, 'export.json');
+    const previous = snapshot('previous');
+    await storage.exportJson(path, previous);
+    const files = await readdir(directory);
+    vi.mocked(rename).mockRejectedValueOnce(new Error('rename failed'));
+    await expect(storage.exportJson(path, snapshot('replacement'))).rejects.toThrow('rename failed');
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(previous);
+    expect(await readdir(directory)).toEqual(files);
+  });
+
   it('exports a readable backup and atomically imports it over existing data', async () => {
     const path = join(directory, '备份.json');
     const exported = snapshot('导出的内容');
