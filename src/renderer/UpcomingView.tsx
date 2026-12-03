@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { ArrowRight, CalendarRange, ListChecks } from 'lucide-react'
 import { addDays, formatChineseDateLabel } from '../shared/date'
 import { compareDueTime, formatEstimateDuration } from '../shared/reports'
 import type { DateKey, TodoItem, UpcomingAgenda } from '../shared/types'
 import { QuickAddBar } from './QuickAddBar'
+import { ListFilterBar, ListFilterToggle, matchesListFilters, useListFilter } from './ListFilter'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { TimeBadge } from './TaskTime'
 import { useStore } from './store'
@@ -11,7 +12,8 @@ import { startTodoDrag } from './useDateDrop'
 import { chime } from './utils/sound'
 import './styles/upcoming.css'
 
-export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify, openPlan, isMobile }: {
+export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify, openPlan, isMobile, filterShortcut }: {
+  filterShortcut: Ref<() => void>
   agenda: UpcomingAgenda
   today: DateKey
   select: (date: DateKey, taskId?: string) => void
@@ -27,6 +29,10 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
   const [tag, setTag] = useState('')
   const [important, setImportant] = useState(false)
   const [sortTime, setSortTime] = useState(false)
+  const keyword = useListFilter(today)
+  const { listQuery, filterOpen } = keyword
+  useImperativeHandle(filterShortcut, () => keyword.toggle)
+  const showKeyword = agenda.totalPending >= 2 || filterOpen || !!listQuery
   const { tags, hasImportant, hasDueTime } = useMemo(() => {
     const items = agenda.groups.flatMap(group => group.items)
     return {
@@ -38,7 +44,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
   const activeTag = tags.includes(tag) ? tag : ''
   const onlyImportant = hasImportant && important
   const groups = agenda.groups.map(({ date, items }) => {
-    const visible = items.filter(todo => (!activeTag || todo.tags.includes(activeTag)) && (!onlyImportant || todo.priority === 'high'))
+    const visible = items.filter(todo => matchesListFilters(todo, listQuery, activeTag, onlyImportant))
     if (sortTime) visible.sort(compareDueTime)
     return { date, items: visible, minutes: visible.reduce((sum, todo) => sum + (todo.estimateMinutes ?? 0), 0) }
   }).filter(group => group.items.length > 0)
@@ -55,6 +61,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
     else afterAdd(undefined, `已排入 ${destination ?? tomorrow}`)
   }
   function clearFilters() {
+    keyword.clear()
     setTag('')
     setImportant(false)
   }
@@ -73,14 +80,16 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
       <div className="sun-art" aria-hidden="true"><CalendarRange strokeWidth={1} /></div>
     </div>
     <QuickAddBar date={tomorrow} afterAdd={scheduled} placeholder="安排未来待办，如「周五」「下周一」" />
-    {(tags.length > 0 || hasImportant || hasDueTime) && <div className="filters" role="group" aria-label="筛选近期日程">
-      <button aria-pressed={!activeTag && !onlyImportant} onClick={clearFilters}>全部</button>
+    {(showKeyword || tags.length > 0 || hasImportant || hasDueTime) && <div className="filters" role="group" aria-label="筛选近期日程">
+      <button aria-pressed={!activeTag && !onlyImportant && !listQuery} onClick={clearFilters}>全部</button>
+      {showKeyword && <ListFilterToggle filter={keyword} />}
       {tags.map(value => <button key={value} aria-pressed={activeTag === value} onClick={() => setTag(value)}>#{value}</button>)}
       {hasImportant && <button data-testid="upcoming-filter-important" aria-pressed={onlyImportant}
         onClick={() => setImportant(!onlyImportant)}>★ 重要</button>}
       {hasDueTime && <button className="sort-time" data-testid="upcoming-sort-time" aria-pressed={sortTime}
         onClick={() => setSortTime(current => !current)}>按时间</button>}
     </div>}
+    {filterOpen && <ListFilterBar filter={keyword} count={groups.reduce((sum, group) => sum + group.items.length, 0)} />}
     {groups.map(group => {
       const label = formatChineseDateLabel(group.date, today)
       const relative = group.date === dayAfterTomorrow ? '后天' : label.relative

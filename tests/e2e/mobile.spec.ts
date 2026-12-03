@@ -60,6 +60,36 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 56 Android review pages and upcoming keyword filter fit ${theme}`, async ({ page }) => {
+    const today = getTodayKey(), seed = upcomingSchedule(today)
+    seed.settings.theme = theme
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), seed)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('mobile-nav-summary').tap()
+    await id('summary-reflection-input').fill('整理展册笔记。')
+    await id('summary-prev-day').tap()
+    const sheet = id('summary-modal')
+    await expect(sheet.locator('h2')).toContainText(formatChineseDateLabel(addDays(today, -1)).full)
+    await expect(id('summary-reflection-input')).toHaveValue('')
+    await expectFitsPhone(sheet.locator('header'))
+    await id('summary-next-day').tap()
+    await expect(id('summary-reflection-input')).toHaveValue('整理展册笔记。')
+    await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+    await id('mobile-nav-upcoming').tap()
+    await id('list-filter-toggle').tap()
+    await id('list-filter-input').fill('选纸')
+    await expect(id('upcoming-day-group')).toHaveAttribute('data-date', addDays(today, 3))
+    await expect(id('upcoming-todo-row')).toHaveCount(1)
+    await expectFitsPhone(id('list-filter-bar'))
+    expect(await page.locator('html').evaluate(el => el.scrollWidth <= innerWidth)).toBe(true)
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter56-android-upcoming-filter-miku-dark.png', animations: 'disabled' })
+    await page.getByRole('group', { name: '筛选近期日程' }).getByRole('button', { name: '全部' }).tap()
+    await expect(id('list-filter-bar')).toHaveCount(0)
+    await expect(id('upcoming-todo-row')).toHaveCount(4)
+  })
+
   test('Iteration 55 Android dates, effort and weekly spacing in ' + theme, async ({ page }) => {
     const today = getTodayKey(), week = getWeekRange(today)
     await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
@@ -1384,6 +1414,7 @@ test('Iteration 25 Android fits habit history in four themes and downloads both 
     await expectFitsPhone(page.locator('.workspace-exports'))
   }
   for (const name of ['sync-code-input', 'settings-export-json-btn', ...archiveFiles.map(file => file.id)]) {
+    await page.getByTestId(name).scrollIntoViewIfNeeded()
     await expect(page.getByTestId(name)).toBeInViewport({ ratio: 1 })
   }
   const png = await page.screenshot({ path: '.tmp/screenshots/iter25-android-backup-exports.png', animations: 'disabled' })

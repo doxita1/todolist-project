@@ -1,9 +1,9 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Printer, Sprout, StickyNote, Sun, Waves } from 'lucide-react'
+import { BatteryLow, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ListChecks, NotebookPen, Printer, Sprout, StickyNote, Sun, Waves } from 'lucide-react'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
 import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, formatFocusDuration, MOOD_LABELS } from '../shared/reports'
-import { DAILY_MOODS, type TodoItem } from '../shared/types'
+import { DAILY_MOODS, type DateKey, type TodoItem } from '../shared/types'
 import { hasPendingDuplicateTitle } from '../shared/domain'
 import { Modal, ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
@@ -42,8 +42,10 @@ export default function DailySummaryModal({
   close,
   notify,
   beforeLeave,
+  onChangeDate,
 }: {
-  date: string
+  date: DateKey
+  onChangeDate?: (nextDate: DateKey) => void
   close: () => void
   notify: Notify
   beforeLeave: RefObject<(() => Promise<boolean>) | null>
@@ -135,6 +137,9 @@ export default function DailySummaryModal({
       close()
     }
   }
+  async function turnPage(delta: -1 | 1) {
+    if (await flush()) onChangeDate?.(addDays(date, delta))
+  }
   async function copyChecklist() {
     try {
       await getPlatformRuntime().copyText(buildDayChecklistMarkdown(data, date))
@@ -154,6 +159,10 @@ export default function DailySummaryModal({
         <div className="eyebrow kicker">
           <NotebookPen size={14} />
           每日复盘
+          {onChangeDate && <div className="summary-page-controls">
+            <button type="button" data-testid="summary-prev-day" aria-label="前一天复盘" onClick={() => void turnPage(-1)}><ChevronLeft size={16} /></button>
+            <button type="button" data-testid="summary-next-day" aria-label="后一天复盘" onClick={() => void turnPage(1)}><ChevronRight size={16} /></button>
+          </div>}
         </div>
         <h2>
           {label.full} · {label.weekday} · 每日总结

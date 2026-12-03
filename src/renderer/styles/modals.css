@@ -132,3 +132,7 @@
   .weekly-plan-modal .sheet-head { column-gap: 12px; }
   .plan-days { gap: 3px; }
 }
+.backup-overview-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.summary-page-controls { display: inline-flex; gap: 4px; }
+.summary-page-controls button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: transparent; }
+.summary-page-controls button:hover { background: var(--tint); }

@@ -369,7 +369,7 @@ function Desktop() {
           }
           return
         }
-        if (letter === 'f' && (view === 'inbox' || view === 'day')) {
+        if (letter === 'f' && (view === 'inbox' || view === 'day' || view === 'upcoming')) {
           event.preventDefault()
           if (!event.repeat) toggleListFilter()
           return
@@ -431,7 +431,7 @@ function Desktop() {
               <InboxView {...{ today, reschedule, bulkExitRef, detailsRef, filterShortcut }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} openPlan={() => open('weekly-plan')} />
             ) : view === 'upcoming' && !compact ? (
-              <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
+              <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify, filterShortcut }}
                 isMobile={mobile} openPlan={() => open('weekly-plan')} goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }}
@@ -528,6 +528,7 @@ function Desktop() {
           <DailySummaryModal
             key={summaryDate}
             date={summaryDate}
+            onChangeDate={setSummaryDate}
             {...{ beforeLeave, notify }}
             close={() => open('')}
           />

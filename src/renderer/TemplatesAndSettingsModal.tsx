@@ -352,8 +352,10 @@ function WorkspaceStats({ lastBackupAt }: { lastBackupAt: string | null }) {
   const { data } = useStore()
   const stats = useMemo(() => getWorkspaceStats(data), [data])
   return <div className="workspace-stats" data-testid="settings-data-stats">
-    <strong>本地数据概览</strong>
-    <span className="pill" data-testid="backup-freshness" role="status">{formatBackupFreshness(lastBackupAt)}</span>
+    <div className="backup-overview-head">
+      <strong>本地数据概览</strong>
+      <span className="pill" data-testid="backup-freshness" role="status">{formatBackupFreshness(lastBackupAt)}</span>
+    </div>
     <span>共 {stats.totalTodos} 条待办（已完成 {stats.completedTodos}） · {stats.summaryCount} 篇复盘 · {stats.templateCount} 个模板 · {(stats.estimatedBytes / 1024).toFixed(1)} KB</span>
   </div>
 }
