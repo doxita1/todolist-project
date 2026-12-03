@@ -343,7 +343,7 @@ function Desktop() {
         void open(modal === next ? '' : next)
         return
       }
-      if ((!modal || modal === 'weekly-plan') && mod && !editing && !event.altKey) {
+      if ((!modal || modal === 'weekly-plan' || modal === 'overdue') && mod && !editing && !event.altKey) {
         const undo = letter === 'z' && !event.shiftKey
         const redo = (letter === 'z' && event.shiftKey) || (letter === 'y' && !event.shiftKey)
         if ((undo && history.canUndo) || (redo && history.canRedo)) {
@@ -537,7 +537,7 @@ function Desktop() {
           initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
         {modal === 'weekly-plan' && <WeeklyPlanModal date={view === 'day' ? date : today} {...{ today, notify, jump }}
           goToInbox={() => showView('inbox')} close={() => open('')} />}
-        {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
+        {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent, notify }} close={() => open('')} />}
         {modal === 'search' && <CommandSearchModal {...{ today, jump, initialQuery, choose }} isMobile={mobile} actions={paletteActions()} close={() => open('')} />}
         {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       </Suspense>

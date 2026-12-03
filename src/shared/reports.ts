@@ -427,6 +427,15 @@ export function searchTokens(query: string): string[] {
   return [...new Set(query.trim().toLowerCase().split(/\s+/u).filter(Boolean))];
 }
 
+export function matchesHistoryDayQuery(todos: readonly TodoItem[], summary: DailySummary | undefined, query: string): boolean {
+  const tokens = searchTokens(query);
+  if (!tokens.length) return true;
+  const text = [summary?.reflection, summary?.nextDayFocus, summary?.note, summary?.mood && MOOD_LABELS[summary.mood],
+    ...todos.flatMap(todo => [todo.title, todo.note, ...todo.tags.map(tag => '#' + tag),
+      ...todo.subtasks.map(subtask => subtask.title)])].join(' ').toLowerCase();
+  return tokens.every(token => text.includes(token));
+}
+
 export function matchesTodoQuery(todo: TodoItem, query: string): boolean {
   const tokens = searchTokens(query);
   if (!tokens.length) return true;

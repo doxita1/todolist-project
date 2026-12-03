@@ -20,21 +20,23 @@ export function useListFilter(scope: string, highlight?: { id: string }) {
 
 type Filter = ReturnType<typeof useListFilter>
 
-export function ListFilterToggle({ filter }: { filter: Filter }) {
-  return <button ref={filter.toggleRef} data-testid="list-filter-toggle" aria-pressed={filter.filterOpen || !!filter.listQuery}
+export function ListFilterToggle({ filter, scope = 'list' }: { filter: Filter; scope?: 'list' | 'history' }) {
+  return <button ref={filter.toggleRef} data-testid={scope + '-filter-toggle'} aria-expanded={filter.filterOpen} aria-pressed={filter.filterOpen || !!filter.listQuery}
     onClick={filter.toggle}><Search size={13} aria-hidden="true" /> 筛选</button>
 }
 
-export function ListFilterBar({ filter, count }: { filter: Filter; count: number }) {
+export function ListFilterBar({ filter, count, scope = 'list' }: { filter: Filter; count: number; scope?: 'list' | 'history' }) {
   if (!filter.filterOpen && !filter.listQuery) return null
   const close = () => { filter.toggleRef.current?.focus(); filter.clear() }
-  return <div className="list-filter-bar" data-testid="list-filter-bar">
-    <input autoFocus data-testid="list-filter-input" aria-label="筛选当前清单" placeholder="按关键词筛选当前清单…"
+  const history = scope === 'history'
+  return <div className="list-filter-bar" data-testid={scope + '-filter-bar'}>
+    <input autoFocus data-testid={scope + '-filter-input'} aria-label={history ? '筛选历史复盘' : '筛选当前清单'}
+      placeholder={history ? '按关键词筛选复盘、便签或任务…' : '按关键词筛选当前清单…'}
       value={filter.listQuery} onChange={event => filter.setQuery(event.target.value)} onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         event.preventDefault(); event.stopPropagation(); close()
       }} />
-    <span role="status">{filter.listQuery.trim() && `匹配 ${count} 项`}</span>
-    <button data-testid="list-filter-clear" aria-label="清除清单筛选" onClick={close}><X size={15} /></button>
+    <span role="status">{(history || filter.listQuery.trim()) && `匹配 ${count} ${history ? '天' : '项'}`}</span>
+    <button data-testid={scope + '-filter-clear'} aria-label={history ? '清除历史筛选' : '清除清单筛选'} onClick={close}><X size={15} /></button>
   </div>
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { quickDateCases, invalidOffsets } from './quick-date-cases'
-import { matchesTodoQuery, parseSearchDateJump, searchAll } from '../../src/shared/reports'
+import { matchesHistoryDayQuery, matchesTodoQuery, parseSearchDateJump, searchAll } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03' // Thursday
@@ -33,6 +33,13 @@ describe('global search', () => {
     const todo = { ...data.todos[0], dueTime: '09:00' }
     for (const query of ['', '  ', '架构', 'API #架构 缓存 评审 09:00']) expect(matchesTodoQuery(todo, query)).toBe(true)
     expect(matchesTodoQuery(todo, '评审 missing')).toBe(false)
+  })
+  it('matches all history tokens across a review and its tasks', () => {
+    const summary = { ...data.summaries[today], note: '取件码 4816' }
+    expect(matchesHistoryDayQuery([], undefined, '  ')).toBe(true)
+    for (const query of ['复盘接口', '缓存验证', '4816', '充实', '接口评审', '架构', '#架构', 'rEvIeW',
+      '复盘接口 #运营 api 核对缓存']) expect(matchesHistoryDayQuery(data.todos, summary, query)).toBe(true)
+    expect(matchesHistoryDayQuery(data.todos, summary, '接口 missing')).toBe(false)
   })
   it('requires every token, across fields and in any order', () => {
     const hits = searchAll(data, ' #架构  缓存\tApi 评审 12-03 ')

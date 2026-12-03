@@ -2132,6 +2132,60 @@ test('desktop trash restores a deleted Today task intact and opens from the pale
   await expect(page.getByTestId('settings-tab-trash')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('Iteration 57 desktop: overdue actions undo atomically and digest tasks open their day', async ({ desktop: { page } }) => {
+  const today = '2026-12-03', recent = addDays(today, -1), older = addDays(today, -2)
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.reload()
+  await change(page, { type: 'settings', patch: { theme: 'miku' } })
+  await change(page, { type: 'batch-add', items: [
+    { title: '核对演出曲目', date: recent, recurrence: 'weekly' as const }, { title: '整理场地笔记', date: older }, { title: '寄出节目单', date: older },
+  ].map(task => ({ ...task, priority: 'high', bucket: 'day', tags: ['音乐'] })) })
+  await change(page, { type: 'summary-upsert', date: recent, reflection: '彩排顺利', mood: 'smooth' })
+  await change(page, { type: 'summary-upsert', date: older, reflection: '场地确认' })
+  const id = (name: string) => page.getByTestId(name)
+  await id('overdue-triage-btn').click()
+  await expect(id('overdue-complete-btn')).toHaveCount(3)
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('overdue-modal'), id('overdue-modal').locator('.sheet-body')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter57-desktop-overdue-complete-miku')
+  await id('overdue-complete-btn').first().click()
+  await expect(page.locator('.notice')).toContainText('已自动安排下次')
+  await expect(id('overdue-complete-btn')).toHaveCount(2)
+  await id('overdue-inbox-all-btn').click()
+  await expect(id('overdue-complete-btn')).toHaveCount(0)
+  const stored = (await snapshot(page)).data.todos
+  expect(stored.find(todo => todo.date === recent)?.status).toBe('completed')
+  expect(stored.filter(todo => todo.bucket === 'inbox')).toHaveLength(2)
+  await page.keyboard.press('Control+z')
+  await expect(id('overdue-complete-btn')).toHaveCount(2)
+  expect((await snapshot(page)).data.todos.filter(todo => todo.date === older && todo.status === 'pending')).toHaveLength(2)
+  await page.keyboard.press('Control+z')
+  await expect(id('overdue-complete-btn')).toHaveCount(3)
+  await id('overdue-modal').getByRole('button', { name: '关闭弹窗' }).click()
+  await id('nav-history').click()
+  await id('history-filter-toggle').click()
+  await id('history-filter-input').fill('彩排 曲目')
+  await expect(id('history-day')).toHaveAttribute('data-date', recent)
+  await expect(id('history-filter-bar')).toContainText('匹配 1 天')
+  await id('history-filter-clear').click()
+  await expect(id('history-day')).toHaveCount(2)
+  await id('history-mood-badge').click()
+  await expect(id('history-day')).toHaveAttribute('data-date', recent)
+  await id('history-mood-badge').click()
+  await id('history-day').filter({ hasText: '彩排顺利' }).getByTestId('history-day-details-toggle').click()
+  await id('history-day-details').getByRole('button', { name: '#音乐' }).click()
+  await expect(id('search-input')).toHaveValue('#音乐')
+  await page.keyboard.press('Escape')
+  await page.getByText('查看分类清单', { exact: true }).click()
+  await id('digest-preview-item').filter({ hasText: '节目单' }).click()
+  await expect(id('todo-title')).toHaveText(['整理场地笔记', '寄出节目单'])
+})
+
 test('desktop Miku Night triage carries, returns and drops tasks from multiple days', async ({ desktop: { page } }) => {
   const today = '2026-12-03', yesterday = addDays(today, -1), monday = addDays(today, -3)
   await page.clock.setFixedTime(new Date(today + 'T12:00:00'))

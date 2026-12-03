@@ -711,6 +711,8 @@ body { font-size: calc(1rem + var(--font-adjust)); }
   margin: 4px 0;
   overflow-wrap: anywhere;
 }
+.week-preview li button { max-width: 100%; text-align: start; overflow-wrap: anywhere; padding: 4px 6px; color: inherit; }
+.history-day .mood-badge[aria-pressed="true"] { outline: 1px solid currentColor; }
 .week-preview time {
   margin-right: 10px;
   color: var(--muted);
@@ -724,6 +726,8 @@ body { font-size: calc(1rem + var(--font-adjust)); }
 .timeline-heading .filters {
   margin: 0;
 }
+.mobile-layout .timeline-heading, .mobile-layout .timeline-heading .filters { gap: 3px; }
+.mobile-layout .timeline-heading .filters button { padding-inline: 4px; }
 .history-day + .history-day {
   margin-top: 8px;
 }

@@ -136,3 +136,6 @@
 .summary-page-controls { display: inline-flex; gap: 4px; }
 .summary-page-controls button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: transparent; }
 .summary-page-controls button:hover { background: var(--tint); }
+.catch-up-bulk, .catch-up-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; }
+.catch-up-title span { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
+.catch-up-group .recovery-actions { max-width: 100%; }

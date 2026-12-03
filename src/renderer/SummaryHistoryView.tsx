@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, formatChineseDateLabel, shiftMonth } from '../shared/date'
-import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, formatFocusDuration, getDayStats, MOOD_LABELS, STATUS_LABELS } from '../shared/reports'
+import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, formatFocusDuration, getDayStats, matchesHistoryDayQuery, MOOD_LABELS, STATUS_LABELS } from '../shared/reports'
+import { ListFilterBar, ListFilterToggle, useListFilter } from './ListFilter'
 import { DAILY_MOODS, type DailyMood, type TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
@@ -28,6 +29,7 @@ export default function SummaryHistoryView({
   const currentMonth = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }
   const [month, setMonth] = useState(currentMonth)
   const [filter, setFilter] = useState('全部记录')
+  const keyword = useListFilter('history')
   const [moodFilter, setMoodFilter] = useState<DailyMood | null>(null)
   const report = useMemo(() => mode === 'week'
     ? buildWeeklySummaryReport(data, anchor)
@@ -61,7 +63,7 @@ export default function SummaryHistoryView({
   }, [days])
   const activeMood = moodFilter && moods.includes(moodFilter) ? moodFilter : null
   const visible = days.filter(
-    ({ stats, note }) => (!activeMood || note?.mood === activeMood) && (
+    ({ stats, note, todos }) => matchesHistoryDayQuery(todos, note, keyword.listQuery) && (!activeMood || note?.mood === activeMood) && (
       filter === '全部记录' ||
       (filter === '含未完成项'
         ? stats.total > stats.completed
@@ -156,8 +158,9 @@ export default function SummaryHistoryView({
                 <ul>
                   {items.map((todo) => (
                     <li key={todo.id}>
-                      <time>{todo.date?.slice(5)}</time>
-                      {todo.title}
+                      <button data-testid="digest-preview-item" onClick={() => todo.date && select(todo.date)}>
+                        <time>{todo.date?.slice(5)}</time>{todo.title}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -181,6 +184,7 @@ export default function SummaryHistoryView({
         <div className="section-head timeline-heading">
           <h2>历史每日复盘</h2>
           <div className="filters">
+            {(days.length >= 2 || keyword.filterOpen || keyword.listQuery) && <ListFilterToggle filter={keyword} scope="history" />}
             {['全部记录', '含未完成项', '已写复盘'].map((key) => (
               <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
                 {key}
@@ -188,6 +192,7 @@ export default function SummaryHistoryView({
             ))}
           </div>
         </div>
+        <ListFilterBar filter={keyword} scope="history" count={visible.length} />
         {moods.length > 0 && (
           <div className="filters history-moods" role="group" aria-label="按状态筛选">
             <span>状态</span>
@@ -207,7 +212,8 @@ export default function SummaryHistoryView({
                 {formatChineseDateLabel(date).full} <small>{formatChineseDateLabel(date).weekday}</small>
               </h3>
               <div className="history-day-badges">
-                {note?.mood && <span className="pill mood-badge" data-testid="history-mood-badge">{MOOD_LABELS[note.mood]}</span>}
+                {note?.mood && <button className="pill mood-badge" data-testid="history-mood-badge" aria-pressed={activeMood === note.mood}
+                  onClick={() => setMoodFilter(activeMood === note.mood ? null : note.mood ?? null)}>{MOOD_LABELS[note.mood]}</button>}
                 <span className="pill">{stats.completed}/{stats.total} · {stats.completionRate}%</span>
               </div>
             </div>
@@ -237,7 +243,7 @@ export default function SummaryHistoryView({
                   </span>
                   <div className="history-day-task">
                     <span>{todo.title}</span>
-                    {todo.tags.map(tag => <span key={tag} className="tag">#{tag}</span>)}
+                    {todo.tags.map(tag => <button key={tag} className="tag tag-btn" onClick={() => searchTag(tag)}>#{tag}</button>)}
                     {!!todo.focusSeconds && <span className="pill">专注 {formatFocusDuration(todo.focusSeconds)}</span>}
                   </div>
                 </li>)}

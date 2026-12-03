@@ -60,6 +60,43 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 57 Android: overdue actions and live history fit ${theme}`, async ({ page }) => {
+    const recent = addDays(getTodayKey(), -1), older = addDays(recent, -1)
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
+      version: 1, settings: { theme }, summaries: { [recent]: { reflection: '排练结束' } }, todos: [
+        { title: '核对演出曲目', priority: 'high', tags: ['音乐'], date: recent }, { title: '寄出节目单', date: older },
+      ],
+    })
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('overdue-triage-btn').tap()
+    const sheet = id('overdue-modal')
+    for (const region of [page.locator('html'), sheet, sheet.locator('.sheet-body'), id('overdue-inbox-all-btn'), id('overdue-complete-btn').first()]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter57-android-overdue-complete-miku-dark.png', animations: 'disabled' })
+    await id('overdue-inbox-all-btn').tap()
+    await expect(sheet.getByRole('listitem')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('dayclear:v1:data')!).todos)).toEqual([
+      expect.objectContaining({ bucket: 'inbox', date: null }), expect.objectContaining({ bucket: 'inbox', date: null }),
+    ])
+    await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+    await page.locator('.mobile-tools').getByTestId('topbar-undo-btn').tap()
+    await id('overdue-triage-btn').tap()
+    await id('overdue-complete-btn').first().tap()
+    await expect(sheet.getByRole('listitem')).toHaveCount(1)
+    await expect(id('overdue-inbox-all-btn')).toHaveCount(0)
+    await sheet.getByRole('button', { name: '关闭弹窗' }).tap()
+    await id('mobile-nav-history').tap()
+    await id('history-filter-toggle').tap()
+    await id('history-filter-input').fill('排练 曲目')
+    await expect(id('history-day')).toHaveAttribute('data-date', recent)
+    await id('history-filter-bar').scrollIntoViewIfNeeded()
+    for (const region of [page.locator('html'), id('history-filter-bar')]) await expectFitsPhone(region)
+    await id('history-filter-input').press('Escape')
+    await expect(id('history-filter-bar')).toHaveCount(0)
+    await expect(id('history-day')).toHaveCount(2)
+  })
+
   test(`Iteration 56 Android review pages and upcoming keyword filter fit ${theme}`, async ({ page }) => {
     const today = getTodayKey(), seed = upcomingSchedule(today)
     seed.settings.theme = theme
