@@ -1,16 +1,17 @@
 import { getPlatformRuntime } from './platform/runtime'
 import { useLayoutEffect, useRef, type KeyboardEventHandler, type ReactNode } from 'react'
 import { Copy, Download, X } from 'lucide-react'
+import { recordLastBackupAt } from '../shared/backupMeta'
 
 export type Notify = (message: string) => void
 
-export async function copySyncCode() {
+export async function copySyncCode(): Promise<{ ok: true; backupAt: string; message: string } | { ok: false; message: string }> {
   const runtime = getPlatformRuntime()
   try {
     const result = await runtime.generateSyncCode()
     if (!result.ok) return { ok: false, message: result.error }
     await runtime.copyText(result.code)
-    return { ok: true, message: `已复制同步码（${(result.bytes / 1024).toFixed(1)} KB）` }
+    return { ok: true, backupAt: recordLastBackupAt(), message: `已复制同步码（${(result.bytes / 1024).toFixed(1)} KB）` }
   } catch {
     return { ok: false, message: '复制同步码失败，请检查剪贴板权限后重试。' }
   }
@@ -18,8 +19,12 @@ export async function copySyncCode() {
 
 export async function exportBackup(notify: Notify) {
   const result = await getPlatformRuntime().exportJson()
-  if (result.ok) notify('已导出 JSON 备份')
-  else if (!result.canceled) notify(result.error || '操作失败，请重试')
+  if (result.ok) {
+    const backupAt = recordLastBackupAt()
+    notify('已导出 JSON 备份')
+    return backupAt
+  }
+  if (!result.canceled) notify(result.error || '操作失败，请重试')
 }
 
 export function Modal({

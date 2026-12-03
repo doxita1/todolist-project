@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarArrowDown, CalendarDays, Check, Forward, Inbox, Tag, Trash2, X } from 'lucide-react'
+import { CalendarArrowDown, CalendarDays, Check, Forward, Inbox, Star, Tag, Trash2, X } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { createId, getFrequentTags, normalizeTagInput } from '../shared/domain'
 import type { Command } from '../shared/ipc'
@@ -47,7 +47,10 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
   closing: boolean
   onClosed: () => void
 }) {
+  const { data } = useStore()
   const count = ids.length
+  const selected = new Set(ids)
+  const allHigh = count > 0 && data.todos.filter(todo => todo.priority === 'high' && selected.has(todo.id)).length === count
   const disabled = busy || !count
   const [tagOpen, setTagOpen] = useState(false)
   const tagButton = useRef<HTMLButtonElement>(null)
@@ -87,6 +90,19 @@ export function BulkActionBar({ ids, date, busy, submit, cancel, closing, onClos
           </button>
           {complete}
         </>}
+        <button disabled={disabled} aria-pressed={allHigh} data-testid="bulk-priority-btn"
+          onClick={() => submit({ type: 'batch-priority', ids, priority: allHigh ? 'normal' : 'high' },
+            allHigh ? `已取消 ${count} 项重要标记` : `已标记 ${count} 项为重要`)}>
+          <Star fill={allHigh ? 'currentColor' : 'none'} />重要
+        </button>
+        <label className="row-date-picker" data-testid="bulk-move-date-btn">
+          <CalendarDays />选日期
+          <input type="date" aria-label="排至指定日期" data-testid="bulk-move-date-input" disabled={disabled} value=""
+            onChange={event => {
+              const pickedDate = event.currentTarget.value
+              if (pickedDate) submit({ type: 'batch-move', ids, date: pickedDate }, `已排入 ${pickedDate} ${count} 项`)
+            }} />
+        </label>
         <button disabled={disabled} ref={tagButton} aria-expanded={tagOpen} aria-controls="bulk-tag-popover"
           data-testid="bulk-tag-btn" onClick={() => setTagOpen(value => !value)}><Tag />标签</button>
         <button className="bulk-delete" disabled={disabled} data-testid="bulk-delete-btn"

@@ -71,6 +71,106 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 53 bulk priority undoes both stars and schedules both tasks for the chosen date', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const titles = ['校对音乐会节目单', '确认合奏时间']
+  for (const title of titles) await add(page, title)
+  await id('btn-bulk-mode').click()
+  await id('btn-bulk-select-all').click()
+  await expect(id('bulk-priority-btn')).toHaveAttribute('aria-pressed', 'false')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const selector of ['html', '.scroll', '.bulk-bar', '.bulk-actions']) {
+      expect(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await id('bulk-priority-btn').click()
+  await expect(page.locator('.notice')).toHaveText('已标记 2 项为重要')
+  for (const title of titles) {
+    await expect(rows(page, title).getByLabel('标记重要')).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.keyboard.press('Control+z')
+  for (const title of titles) {
+    await expect(rows(page, title).getByLabel('标记重要')).toHaveAttribute('aria-pressed', 'false')
+  }
+  await id('btn-bulk-mode').click()
+  await id('btn-bulk-select-all').click()
+  const target = addDays(getTodayKey(), 9)
+  await id('bulk-move-date-input').fill(target)
+  await expect(page.locator('.notice')).toHaveText(`已排入 ${target} 2 项`)
+  await expect(id('todo-title')).toHaveCount(0)
+  await id('nav-upcoming').click()
+  const day = page.locator(`[data-testid="upcoming-day-group"][data-date="${target}"]`)
+  await expect(day.locator('.upcoming-title')).toHaveText(titles)
+})
+
+test('Iteration 53 opens a historical checklist inline in manual order', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const yesterday = addDays(getTodayKey(), -1)
+  const noteOnly = addDays(yesterday, -1)
+  const titles = ['试听合奏录音', '整理排练笔记', '给下次合奏留一份曲谱', '重录备用版本']
+  const { data } = await change(page, { type: 'batch-add', items: titles.map((title, index) => ({
+    title, date: yesterday, bucket: 'day', priority: 'normal', completed: index === 0,
+    tags: index === 0 ? ['合奏', '录音'] : [],
+  })) })
+  const [done, pending, carried, dropped] = data.todos
+  await change(page, { type: 'log-focus', id: done.id, seconds: 1500 })
+  await change(page, { type: 'carry', id: carried.id, date: getTodayKey() })
+  await change(page, { type: 'drop', id: dropped.id })
+  await change(page, { type: 'order', date: yesterday, ids: [done.id, carried.id, pending.id, dropped.id] })
+  await change(page, { type: 'summary-upsert', date: yesterday, mood: 'fulfilled', reflection: '听完录音，记下了需要再磨合的两小节。' })
+  await change(page, { type: 'summary-upsert', date: noteOnly, reflection: '周中歇一天，留点时间听歌。' })
+  await id('nav-history').click()
+  const cardAt = (date: string) => page.locator(`[data-testid="history-day"][data-date="${date}"]`)
+  const card = cardAt(yesterday)
+  const details = card.getByTestId('history-day-details')
+  const toggle = details.getByTestId('history-day-details-toggle')
+  await expect(cardAt(noteOnly)).toBeVisible()
+  await expect(cardAt(noteOnly).getByTestId('history-day-details')).toHaveCount(0)
+  await expect(details).toHaveJSProperty('open', false)
+  await expect(toggle).toHaveText('查看当日清单（4）')
+  await toggle.click()
+  await expect(details.getByRole('listitem')).toHaveText([
+    '✓试听合奏录音#合奏#录音专注 25分钟', '→给下次合奏留一份曲谱', '○整理排练笔记', '×重录备用版本',
+  ])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.scroll'), card, details, details.getByRole('list')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter53-desktop-history-details-miku', false, undefined, async () => {
+    await page.getByRole('heading', { name: '历史每日复盘' }).evaluate(el => el.scrollIntoView({ block: 'start' }))
+    await expect(card).toBeInViewport({ ratio: 1 })
+  })
+  await toggle.click()
+  await expect(details).toHaveJSProperty('open', false)
+})
+
+test('Iteration 53 updates the backup time after copying a sync code or exporting a file', async ({ desktop: { page, app, dir } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey()
+  await page.clock.setFixedTime(new Date(today + 'T14:30:00'))
+  await id('btn-settings-open').click()
+  await page.getByRole('button', { name: '数据备份' }).click()
+  const freshness = id('backup-freshness')
+  await expect(freshness).toHaveText('尚未导出过备份')
+  await page.getByRole('button', { name: '复制同步码', exact: true }).click()
+  await expect(freshness).toHaveText('上次备份：今天 14:30')
+  for (const [button, file, time] of [
+    ['settings-export-json-btn', 'backup.json', '14:31'],
+    ['settings-export-csv-btn', 'tasks.csv', '14:32'],
+    ['settings-export-archive-md-btn', 'archive.md', '14:33'],
+  ]) {
+    await page.clock.setFixedTime(new Date(`${today}T${time}:00`))
+    await saveDialog(app, join(dir, file))
+    await id(button).click()
+    await expect(freshness).toHaveText(`上次备份：今天 ${time}`)
+  }
+})
+
 test('Iteration 52 template timing and weekly focus breakdown', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const today = getTodayKey()

@@ -746,6 +746,40 @@ body { font-size: calc(1rem + var(--font-adjust)); }
   justify-content: flex-end;
 }
 .history-note { color: var(--soft); }
+.history-day-details {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: calc(13px + var(--font-adjust));
+}
+.history-day-details summary {
+  padding-block: 9px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.mobile-layout .history-day-details summary { padding-block: 13px; }
+.history-day-details summary:focus-visible { outline: 2px solid var(--blue); }
+.history-day-details ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.history-day-details li {
+  display: grid;
+  grid-template-columns: 1.2em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 7px;
+  padding-block: 5px;
+}
+.history-day-status { text-align: center; color: var(--soft); }
+.history-day-status[data-status='completed'] { color: var(--green); }
+.history-day-task {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  overflow-wrap: anywhere;
+}
+.history-day-task .tag { font-size: 11px; color: var(--soft); }
 .search-modal,
 .settings-modal {
   width: min(600px, calc(100vw - 32px));
@@ -988,6 +1022,7 @@ mark {
 .habit-streak { padding: 1px 6px; border-radius: 8px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .workspace-exports { border-top: 1px solid var(--line); padding-top: 14px; }
 .workspace-exports .report-actions { flex-wrap: wrap; margin-top: 8px; }
+.mobile-layout .workspace-exports { padding-bottom: 8px; }
 .mobile-layout .workspace-exports button { min-height: 40px; }
 .density-options {
   display: inline-flex;

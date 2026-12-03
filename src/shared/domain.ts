@@ -159,6 +159,14 @@ export function batchAddTag(data: AppData, ids: string[], tagRaw: string, now = 
   return todos === data.todos ? data : { ...data, todos }
 }
 
+export function batchSetPriority(data: AppData, ids: string[], priority: TodoPriority, now = new Date()): AppData {
+  const selected = new Set(ids)
+  const updatedAt = now.toISOString()
+  const todos = mapChanged(data.todos, todo => selected.has(todo.id) && todo.priority !== priority
+    ? { ...todo, priority, updatedAt } : todo)
+  return todos === data.todos ? data : { ...data, todos }
+}
+
 function nextOrder(data: AppData, bucket: TodoBucket, date: DateKey | null): number {
   let maxOrder = -1
   for (const todo of data.todos) {

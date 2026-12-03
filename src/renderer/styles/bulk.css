@@ -67,12 +67,21 @@
   font-size: 12px;
 }
 .bulk-count b { color: var(--ink); font-size: 14px; }
-.bulk-actions { display: flex; align-items: center; gap: 2px; }
-.bulk-bar button { gap: 5px; padding: 0 8px; min-height: 34px; font-size: 12px; }
+.bulk-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-width: 0; gap: 2px; }
+.bulk-bar button, .bulk-actions .row-date-picker { gap: 5px; padding: 0 8px; min-height: 34px; font-size: 12px; }
+.bulk-actions .row-date-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--soft);
+  background: transparent;
+}
+.bulk-actions .row-date-picker:has(:disabled) { opacity: .4; }
+.bulk-actions .row-date-picker input:enabled::-webkit-calendar-picker-indicator { cursor: pointer; }
 .bulk-bar svg { width: 15px; height: 15px; }
 .bulk-actions button:disabled { background: transparent; }
 .bulk-tag-popover .primary:disabled { background: var(--side); border-color: var(--line); color: var(--soft); opacity: 1; }
-.bulk-actions button:enabled:hover { background: var(--tint); color: var(--blue); }
+.bulk-actions button:enabled:hover, .bulk-actions .row-date-picker:has(:enabled):hover { background: var(--tint); color: var(--blue); }
 .bulk-actions .bulk-delete:enabled:hover {
   background: color-mix(in srgb, #df5679 15%, var(--card));
   color: color-mix(in srgb, #df5679 65%, var(--ink));
@@ -123,11 +132,11 @@
 :is(.mobile-layout, .compact) .bulk-actions {
   grid-column: span 2;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
   border-top: 1px solid var(--line);
   padding-top: 4px;
 }
-:is(.mobile-layout, .compact) .bulk-actions button { flex-direction: column; gap: 3px; min-height: 44px; padding: 3px 1px; }
+:is(.mobile-layout, .compact) .bulk-actions > * { flex-direction: column; gap: 3px; min-height: 44px; padding: 3px 0; font-size: 11.5px; }
 .mobile-layout .bulk-tag-popover { width: 100%; }
 .mobile-layout .bulk-tag-popover button { min-height: 36px; }
 @media (prefers-reduced-motion: no-preference) {

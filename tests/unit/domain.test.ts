@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { buildMonthlySummaryReport, formatEstimateDuration, formatFocusDuration, getDayStatsByDate } from '../../src/shared/reports'
 import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
-  batchAddSubtasks, batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
+  batchAddSubtasks, batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos, batchSetPriority,
   carryOverAllPending, carryOverTodoToDate, createId, createTemplateFromTodo, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
   getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, hasPendingDuplicateTitle,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
@@ -459,6 +459,36 @@ describe('atomic batch triage', () => {
     })
     for (const id of [b, c]) expect(findTodo(completed, id)).toBe(findTodo(data, id))
     expect(batchCompleteTodos(completed, ids)).toBe(completed)
+  })
+
+  it('changes priority and updatedAt only for selected todos with a different priority', () => {
+    const { data, a, b, c, inbox } = fixture()
+    const mixed = frozen(updateTodo(data, a, { priority: 'high' }, now))
+    const ids = [a, b, c, b, 'missing']
+    const marked = batchSetPriority(mixed, ids, 'high', later)
+    for (const id of [b, c]) expect(findTodo(marked, id)).toEqual({
+      ...findTodo(mixed, id), priority: 'high', updatedAt: later.toISOString(),
+    })
+    for (const id of [a, inbox]) expect(findTodo(marked, id)).toBe(findTodo(mixed, id))
+    expect(batchSetPriority(marked, ids, 'high')).toBe(marked)
+  })
+
+  it('sets and clears priority in one undo step per batch, skipping repeated commands', async () => {
+    const { data, a, b } = fixture()
+    const history = new CommandHistory()
+    const save = vi.fn(async (value: AppData) => value)
+    const ids = [a, b]
+    const command = { type: 'batch-priority', ids, priority: 'high' } as const
+    const marked = await history.commit(data, command, save)
+    expect(ids.map(id => findTodo(marked, id).priority)).toEqual(['high', 'high'])
+    expect(await history.commit(marked, command, save)).toBe(marked)
+    expect(save).toHaveBeenCalledTimes(1)
+    const cleared = await history.commit(marked, { ...command, priority: 'normal' }, save)
+    expect(ids.map(id => findTodo(cleared, id).priority)).toEqual(['normal', 'normal'])
+    const previous = await history.commit(cleared, { type: 'history-undo' }, save)
+    expect(previous).toEqual(marked)
+    expect(await history.commit(previous, { type: 'history-undo' }, save)).toEqual(data)
+    expect(history.getState().canUndo).toBe(false)
   })
 
   it('carries pending day rows in list order after existing rows and retains links on retry', () => {

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { findDuplicatePendingIds, findStaleClosedIds, formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, STALE_CLOSED_DAYS, TRASH_RETENTION_DAYS } from '../shared/domain'
 import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
+import { formatBackupFreshness, loadLastBackupAt, recordLastBackupAt } from '../shared/backupMeta'
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
 import { buildFullArchiveMarkdown, buildTodosCsv, EXPORT_RANGE_LABELS, type ExportRange } from '../shared/export'
 import { formatEstimateDuration, getWorkspaceStats } from '../shared/reports'
@@ -185,7 +186,7 @@ function SyncQrCard({ matrix, kb, close }: { matrix: QrMatrix; kb: string; close
   </figure>
 }
 
-function SyncCodeSection({ notify }: { notify: Notify }) {
+function SyncCodeSection({ notify, onCopied }: { notify: Notify; onCopied: (at: string) => void }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [qr, setQr] = useState<{ matrix: QrMatrix; kb: string }>()
@@ -212,6 +213,7 @@ function SyncCodeSection({ notify }: { notify: Notify }) {
       if (action === 'copy') {
         const copied = await copySyncCode()
         if (!copied.ok) return setFeedback({ message: copied.message, error: true })
+        onCopied(copied.backupAt)
         message = copied.message
       } else {
         const runtime = getPlatformRuntime()
@@ -346,11 +348,12 @@ function TrashPanel() {
   </section>
 }
 
-function WorkspaceStats() {
+function WorkspaceStats({ lastBackupAt }: { lastBackupAt: string | null }) {
   const { data } = useStore()
   const stats = useMemo(() => getWorkspaceStats(data), [data])
   return <div className="workspace-stats" data-testid="settings-data-stats">
     <strong>本地数据概览</strong>
+    <span className="pill" data-testid="backup-freshness" role="status">{formatBackupFreshness(lastBackupAt)}</span>
     <span>共 {stats.totalTodos} 条待办（已完成 {stats.completedTodos}） · {stats.summaryCount} 篇复盘 · {stats.templateCount} 个模板 · {(stats.estimatedBytes / 1024).toFixed(1)} KB</span>
   </div>
 }
@@ -379,6 +382,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
   const { settings } = data
   const [tab, setTab] = useState(initialTab)
   const [exportRange, setExportRange] = useState<ExportRange>('all')
+  const [lastBackupAt, setLastBackupAt] = useState(() => loadLastBackupAt())
   const archiveLabel = exportRange === 'all' ? '全量' : EXPORT_RANGE_LABELS[exportRange]
   const [mergeStatus, setMergeStatus] = useState('')
   const [text, setText] = useState('')
@@ -430,8 +434,10 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
       const result = format === 'csv'
         ? await api.exportCsv(`日清待办${suffix}-${today}.csv`, buildTodosCsv(data, { range: exportRange, todayKey: today }))
         : await api.exportMarkdown(`日清归档${suffix}-${today}.md`, buildFullArchiveMarkdown(data, today, exportRange))
-      if (result.ok) notify(format === 'csv' ? '已导出 CSV 表格' : `已导出${archiveLabel} Markdown 归档`)
-      else if (!result.canceled) notify(result.error || '导出失败，请重试')
+      if (result.ok) {
+        setLastBackupAt(recordLastBackupAt())
+        notify(format === 'csv' ? '已导出 CSV 表格' : `已导出${archiveLabel} Markdown 归档`)
+      } else if (!result.canceled) notify(result.error || '导出失败，请重试')
     } catch {
       notify('导出失败，请重试')
     }
@@ -610,7 +616,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
         )}
         {tab === '数据备份' && (
           <>
-          <SyncCodeSection notify={notify} />
+          <SyncCodeSection notify={notify} onCopied={setLastBackupAt} />
           <section>
             <h3>本地数据与备份</h3>
             <p>纯本地原子 JSON 存储，自动维护 .bak 备份</p>
@@ -627,7 +633,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
                   }
                 }}>打开目录</button>}
             </div>
-            <WorkspaceStats />
+            <WorkspaceStats lastBackupAt={lastBackupAt} />
             <WorkspaceHygiene notify={notify} />
             <button className="primary" data-testid="settings-merge-json-btn"
               aria-describedby="merge-help" onClick={mergeBackup}>
@@ -638,7 +644,10 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
               <button
                 className="quiet-btn"
                 data-testid="settings-export-json-btn"
-                onClick={() => exportBackup(notify)}
+                onClick={async () => {
+                  const at = await exportBackup(notify)
+                  if (at) setLastBackupAt(at)
+                }}
               >
                 <Download size={14} />
                 导出 JSON 备份

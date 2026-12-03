@@ -7,6 +7,7 @@ export type Command =
   | { type: 'tag-rename'; oldTag: string; newTag: string }
   | { type: 'tag-delete'; tag: string }
   | { type: 'batch-tag'; ids: string[]; tag: string }
+  | { type: 'batch-priority'; ids: string[]; priority: TodoPriority }
   | { type: 'log-focus'; id: string; seconds: number }
   | { type: 'batch-add'; items: BatchAddItem[] }
   | { type: 'batch-complete' | 'batch-inbox'; ids: string[] }

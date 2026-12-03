@@ -14,6 +14,7 @@ const commandLabels = {
   'sub-promote': '子任务变更', 'subtask-reorder': '子任务变更', 'subtask-clear-completed': '子任务变更',
   'sub-batch-add': '批量添加子任务',
   'tag-rename': '重命名标签', 'tag-delete': '移除标签', 'batch-tag': '批量打标签',
+  'batch-priority': '批量调整重要标记',
   'template-add': '模板变更', 'template-update': '模板变更', 'template-delete': '模板变更', 'materialize-templates': '模板变更',
   'template-from-todo': '存为每日模板',
   'cleanup-duplicates': '整理重复待办', 'cleanup-stale-closed': '清理历史顺延/放弃记录',
@@ -158,6 +159,8 @@ function applyEdit(data: AppData, command: Command): AppData {
       return domain.deleteTagGlobally(data, command.tag)
     case 'batch-tag':
       return domain.batchAddTag(data, command.ids, command.tag)
+    case 'batch-priority':
+      return domain.batchSetPriority(data, command.ids, command.priority)
     case 'duplicate':
       return domain.duplicateTodo(data, command.id).data
     case 'sub-promote':

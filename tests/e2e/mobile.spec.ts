@@ -60,6 +60,77 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 53 Android bulk actions, history checklist and backup freshness fit ${theme}`, async ({ page }) => {
+    const today = getTodayKey(), yesterday = addDays(today, -1), target = addDays(today, 3)
+    const titles = ['整理访谈摘录', '排练周末的曲目']
+    const longTitle = '校对录音文件 ' + 'RehearsalNotes'.repeat(8)
+    await page.clock.setFixedTime(new Date(today + 'T10:45:00'))
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
+      version: 1, settings: { theme }, todos: [
+        { title: titles[0], date: today, tags: ['手记'] }, { title: titles[1], date: today, tags: ['音乐'] },
+        { title: longTitle, date: yesterday, status: 'completed', focusSeconds: 900, tags: ['录音'] },
+      ],
+    })
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    const bar = id('bulk-action-bar'), priority = id('bulk-priority-btn'), picker = id('bulk-move-date-btn')
+    const selectBoth = async () => {
+      await id('btn-bulk-mode').tap()
+      await id('btn-bulk-select-all').tap()
+      await expect(id('bulk-selected-count')).toHaveText('已选 2 项')
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await selectBoth()
+    await expect(priority).toHaveAttribute('aria-pressed', 'false')
+    await expect(picker).toHaveText('选日期')
+    for (const region of [page.locator('html'), bar, priority, picker]) await expectFitsPhone(region)
+    for (const control of await bar.locator('.bulk-actions > *').all()) {
+      await expect(control).toBeInViewport({ ratio: 1 })
+      const box = (await control.boundingBox())!
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+    }
+    const nav = page.getByRole('navigation', { name: '主导航' })
+    const barBox = (await bar.boundingBox())!
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual((await nav.boundingBox())!.y)
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({
+        path: '.tmp/screenshots/iter53-android-bulk-priority-miku-dark.png', scale: 'css', animations: 'disabled',
+      })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await priority.tap()
+    await expect(bar).toHaveCount(0)
+    await expect(id('day-priority-pill')).toHaveText('重点 0/2')
+    await selectBoth()
+    await expect(priority).toHaveAttribute('aria-pressed', 'true')
+    await picker.tap()
+    await id('bulk-move-date-input').fill(target)
+    await expect(id('todo-title')).toHaveCount(0)
+
+    await id('mobile-nav-history').tap()
+    const day = (date: string) => page.locator(`article.history-day[data-date="${date}"]`)
+    await day(target).getByTestId('history-day-details-toggle').tap()
+    const moved = day(target).getByRole('listitem')
+    await expect(moved).toHaveCount(2)
+    for (const [index, title] of titles.entries()) await expect(moved.nth(index)).toContainText(title)
+    const details = day(yesterday).getByTestId('history-day-details')
+    await details.getByTestId('history-day-details-toggle').tap()
+    const item = details.getByRole('listitem')
+    for (const text of ['✓', longTitle, '#录音', '15分钟']) await expect(item).toContainText(text)
+    await details.scrollIntoViewIfNeeded()
+    for (const region of [page.locator('html'), details, item]) await expectFitsPhone(region)
+
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await page.getByRole('button', { name: '数据备份', exact: true }).tap()
+    const freshness = id('backup-freshness')
+    await expect(freshness).toHaveText('尚未导出过备份')
+    await id('sync-code-copy-btn').tap()
+    await expect(freshness).toHaveText('上次备份：今天 10:45')
+    await freshness.scrollIntoViewIfNeeded()
+    for (const region of [page.locator('html'), id('settings-modal'), freshness]) await expectFitsPhone(region)
+  })
+
   test(`Iteration 52 Android template timing and digest fit ${theme}`, async ({ page }) => {
     const today = getTodayKey()
     const otherDay = getWeekRange(today).dates.find(date => date !== today)!
@@ -1243,10 +1314,13 @@ test('Iteration 25 Android fits habit history in four themes and downloads both 
   }
   const png = await page.screenshot({ path: '.tmp/screenshots/iter25-android-backup-exports.png', animations: 'disabled' })
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
-  for (const file of archiveFiles) {
+  for (const [index, file] of archiveFiles.entries()) {
+    const time = `12:0${index}`
+    await page.clock.setFixedTime(new Date(`${habitToday}T${time}:00`))
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId(file.id).tap()])
     expect(download.suggestedFilename()).toBe(file.filename)
     await expect(page.locator('.notice')).toHaveText(file.toast)
+    await expect(page.getByTestId('backup-freshness')).toHaveText('上次备份：今天 ' + time)
     checkArchiveFile(file.filename, await readFile((await download.path())!))
   }
 })
@@ -2150,6 +2224,7 @@ test('touch journey: plan, review, archive and restore a daily journal', async (
   await button('数据备份').tap()
   const [download] = await Promise.all([page.waitForEvent('download'), id('settings-export-json-btn').tap()])
   const backup = await readFile((await download.path())!); expect(JSON.parse(backup.toString()).settings.theme).toBe('miku')
+  await expect(id('backup-freshness')).toHaveText(/^上次备份：今天 \d{2}:\d{2}$/)
   await button('关闭弹窗').tap(); await expect(id('todo-title').filter({hasText:'晨间速写'})).toBeVisible()
   await add('备份后的临时条目'); await button('设置').tap(); await button('数据备份').tap()
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), id('settings-import-json-btn').tap()])

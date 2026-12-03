@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, formatChineseDateLabel, shiftMonth } from '../shared/date'
-import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, formatFocusDuration, getDayStats, MOOD_LABELS } from '../shared/reports'
+import { buildInsightsReport, buildMonthlySummaryReport, buildWeeklySummaryReport, formatFocusDuration, getDayStats, MOOD_LABELS, STATUS_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type DailyMood, type TodoItem } from '../shared/types'
 import { ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
 import { InsightsCard } from './InsightsCard'
+
+const statusMarkers = { completed: '✓', pending: '○', carried_over: '→', dropped: '×' } as const
 
 export default function SummaryHistoryView({
   today,
@@ -44,12 +46,12 @@ export default function SummaryHistoryView({
       if (!group) groups.set(todo.date, (group = []))
       group.push(todo)
     }
-    return [...groups.keys()]
-      .sort()
-      .reverse()
-      .map((date) => ({
+    return [...groups]
+      .sort(([first], [second]) => second.localeCompare(first))
+      .map(([date, todos]) => ({
         date,
-        stats: getDayStats({ ...data, todos: groups.get(date)! }, date),
+        todos: todos.sort((a, b) => a.order - b.order),
+        stats: getDayStats({ ...data, todos }, date),
         note: data.summaries[date],
       }))
   }, [data])
@@ -198,7 +200,7 @@ export default function SummaryHistoryView({
           </div>
         )}
         {!visible.length && <p className="empty">暂无符合条件的记录</p>}
-        {visible.map(({ date, stats, note }) => (
+        {visible.map(({ date, todos, stats, note }) => (
           <article className="history-day" key={date} data-testid="history-day" data-date={date}>
             <div className="section-head">
               <h3>
@@ -226,6 +228,21 @@ export default function SummaryHistoryView({
             {note?.reflection && <p>今日小结　{note.reflection}</p>}
             {note?.note?.trim() && <p className="history-note" data-testid="history-day-note">便签：{note.note.trim()}</p>}
             {note?.nextDayFocus && <p>明日重点　{note.nextDayFocus}</p>}
+            {todos.length > 0 && <details className="history-day-details" data-testid="history-day-details">
+              <summary data-testid="history-day-details-toggle">查看当日清单（{todos.length}）</summary>
+              <ul>
+                {todos.map(todo => <li key={todo.id}>
+                  <span className="history-day-status" data-status={todo.status} role="img" aria-label={STATUS_LABELS[todo.status]}>
+                    {statusMarkers[todo.status]}
+                  </span>
+                  <div className="history-day-task">
+                    <span>{todo.title}</span>
+                    {todo.tags.map(tag => <span key={tag} className="tag">#{tag}</span>)}
+                    {!!todo.focusSeconds && <span className="pill">专注 {formatFocusDuration(todo.focusSeconds)}</span>}
+                  </div>
+                </li>)}
+              </ul>
+            </details>}
             <div className="row-buttons">
               <button onClick={() => select(date)}>查看该日待办</button>
               <button onClick={() => review(date)}>打开总结</button>
