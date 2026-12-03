@@ -22,7 +22,7 @@ Windows 桌面版、Android 版和离线 PWA 共用同一套清单与复盘。�
 
 | 单任务专注 | 每日总结 | 历史洞察 |
 | :---: | :---: | :---: |
-| [![按任务估时开启的 30 分钟专注](docs/screenshots/desktop-focus.png)](docs/screenshots/desktop-focus.png) | [![完成时间线、未完成项与今日便签摘录](docs/screenshots/desktop-summary.png)](docs/screenshots/desktop-summary.png) | [![历史总结中的完成热力图与标签统计](docs/screenshots/desktop-insights.png)](docs/screenshots/desktop-insights.png) |
+| [![专注面板里的任务备注与 25 分钟倒计时](docs/screenshots/desktop-focus.png)](docs/screenshots/desktop-focus.png) | [![每日总结里的完成时间线与次日重点](docs/screenshots/desktop-summary.png)](docs/screenshots/desktop-summary.png) | [![历史洞察里的完成热力图、星期节奏与标签统计](docs/screenshots/desktop-insights.png)](docs/screenshots/desktop-insights.png) |
 
 ### Android · 390 × 844
 
@@ -36,13 +36,15 @@ Windows 桌面版、Android 版和离线 PWA 共用同一套清单与复盘。�
 
 ## 从记录到复盘
 
+**本周规划**　先看七天各有多少任务和工时，再把待定池里的事点选到合适的一天。见[桌面截图](docs/screenshots/desktop-weekly-plan.png) · [手机截图](docs/screenshots/android-weekly-plan.png)。桌面也可直接把任务拖到侧栏的「今天」或「待定池」。
+
 | 场景 | 操作 |
 | --- | --- |
 | 随手记 | 输入「明天」「下周一」或「12-10」排期，用 `#标签` 分类、`!` 标重要、`~30m` 或 `~1.5h` 记估时。输入框会预览解析结果，也可点选日期和标签。粘贴多行 Markdown 清单后，预览并拆成多条待办。 |
 | 看今天，也看以后 | 桌面侧栏有「今天 / 近期日程 / 待定池 / 历史总结」。手机底栏有「今天 / 近期 / 待定池 / 总结 / 复盘」，可直接写每日总结。近期日程按天显示待办数与预计工时；有计划时间时，可点「按时间」，未定时任务排在最后。七日周览支持桌面拖放改期，月历可直接选月份。 |
 | 接上昨天的思路 | 昨晚写下的次日重点会出现在「昨日定下的重点」，点一下即可加入今天。「今日便签」随写随存，HTTP 和 HTTPS 链接可点开。历史页保留便签摘录。 |
 | 整理清单 | 详情里可改日期、估时和标签，调整子步骤顺序、清理已完成步骤，或把一步提升为独立任务。清单可选三档显示密度。今天和待定池都支持筛选与重要优先排序，多选后可批量整理、加标签。桌面右键或手机长按任务可打开操作菜单。 |
-| 重复做的事 | 把待办存为模板，按每天、工作日、周末或自选星期生成。模板旁的 14 天记录条可逐日查看执行情况。 |
+| 重复做的事 | 单项任务可设每天、工作日、每周或每月重复，完成后生成下一项。固定清单也可存为模板，按每天、工作日、周末或自选星期生成，回看近 14 天执行记录。 |
 | 专心做一件事 | 单任务专注（Focus Spotlight）可选 15、25、45 分钟倒计时、自定 1–180 分钟，或正计时。任务估时在 1–180 分钟内时，首次进入专注会带入这个时长。可直接写任务备注、打开备注链接。收起面板后，浮动计时条和桌面任务栏标题继续显示时间。倒计时结束会发出桌面通知，可点「+5 分继续」开始新一轮，两轮实际时长都计入任务和摘要。 |
 | 收尾 | 在每日总结里看完成时间线、选心情、引用今日便签，写下反思与次日重点。未完成项可顺延到明天、下周一或自选日期。遗漏数日时，可集中整理前 7 天的未完成项。日报可复制清单、导出 Markdown，在桌面打印或存为 PDF。 |
 | 回看 | 历史总结提供周度、月度智能摘要，可按心情筛选复盘。从 28 天热力图点进某一天，或点击常用 `#标签` 搜索相关记录。`Ctrl+K` 支持多关键词、日期跳转和以 `>` 开头的动作搜索。 |
@@ -50,6 +52,10 @@ Windows 桌面版、Android 版和离线 PWA 共用同一套清单与复盘。�
 | 换设备与归档 | 复制压缩同步码（`DAYCLEAR1:...`），或导出 JSON，在另一端选择智能合并。两边新增的记录都会保留，同一待办按修改时间取较新版本，本机偏好保留。整份还原可选「完全覆盖恢复」。待办可导出为带 UTF-8 BOM、处理了公式前缀的 CSV，在 Excel 中查看。完整文字归档可导出为 Markdown。 |
 | Windows 随手记 | 设置中可录制全局快记快捷键、切换开机启动或打开数据目录。快记浮窗可开「连记」，用 `Alt+1/2` 切换今天与待定池。主窗口记住位置和大小，350 × 540 紧凑便签可置顶、翻看相邻日期。托盘提示随今日进度更新。 |
 | Android 单手用 | 右滑切换完成状态，左滑将当天任务顺延或把待定项排入今天。长按打开底部操作面板。滚过输入框后，点悬浮的加号可回到快记。系统返回键逐层收起界面，原生版支持触感反馈、系统分享及状态栏随主题切换。 |
+
+快记支持连续提交和重名提示；便签可提取为待办，子步骤可一次粘贴多行。点任务上的 `#标签` 筛选，或在命令面板复用最近搜索、复制清单。复盘时可将次日重点加入明天，按 `Ctrl+Enter` 收尾；历史页可查看连续复盘天数与星期节奏。
+
+设置里可调整三档字号、减少动画或试听完成提示音。备份支持离线同步二维码、重复待办整理，以及按日期范围导出 CSV / Markdown。
 
 ## 本地存储
 
@@ -70,21 +76,14 @@ pnpm dev
 
 ### 构建与验证
 
-以下结果来自本轮 Windows x64 本机验证。移动端用例使用 Chromium 触屏布局。
+| 平台 | 本地命令 | 产物与验证 |
+| --- | --- | --- |
+| Windows x64 | `pnpm build:win`，再运行 `pnpm test:win` | 便携版 `release/日清 0.1.0.exe`，解包版 `release/win-unpacked/日清.exe`（保留整个目录）。冒烟测试分别检查启动、写盘和重启恢复。 |
+| Android | `pnpm build:android` | 自动同步最新离线页面并生成 `release/日清-0.1.0-android.apk`。检查清单、DEX、首页和 `sw.js`；安装 Build Tools 36.0.0 后还会验签。此包使用调试签名，不用于商店发布。 |
 
-| 命令 | 验证结果 |
-| --- | --- |
-| `pnpm typecheck` | 渲染端与 Node 端 TypeScript 检查通过。 |
-| `pnpm test:unit` | 19 个文件，445 个单元测试通过。 |
-| `pnpm build` | 生成 `dist-electron/` 的主进程与 preload，以及 `dist/` 的共享页面、分块与离线缓存。 |
-| `pnpm android:sync` | 生产页面与 6 个 Capacitor 插件已同步至 Android 工程。 |
-| `pnpm build:win` | 生成解包目录与单文件便携版。 |
-| `pnpm test:win` | 两种 EXE 分别用临时数据目录启动、写入待办、重启并恢复窗口，均正常退出。 |
-| `pnpm test:e2e` | 94 个用例通过，其中 Electron 桌面 53 个，移动 Chromium 41 个。首次运行前执行 `pnpm exec playwright install chromium`。 |
+Android 需要 JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0。可设置 `JAVA_HOME` 和 `ANDROID_HOME`，或将工具链放在 `.tmp/toolchain/jdk/<JDK 目录>/` 与 `.tmp/toolchain/android-sdk/`。首次构建需要能访问 Gradle 和 Maven 仓库；支持 `HTTP_PROXY` / `HTTPS_PROXY`。
 
-**Windows**　在 Windows 上依次执行 `pnpm build:win` 和 `pnpm test:win`。单文件分发使用 `release/日清 0.1.0.exe`。直接运行解包版时，保留整个 `release/win-unpacked/`，打开其中的 `日清.exe`。
-
-**Android**　安装 JDK 21 和 Android SDK 36。执行 `pnpm android:sync` 后，在 Android Studio 打开 `android/`，或进入该目录运行 `.\gradlew.bat assembleDebug`（macOS / Linux 使用 `./gradlew assembleDebug`）。调试 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。GitHub Actions 成功构建后可在该次运行记录中下载便携 EXE 与调试 APK。[构建工作流](.github/workflows/ci-build.yml)
+开发检查：`pnpm typecheck`、`pnpm test:unit`、`pnpm build`。首次运行端到端测试前执行 `pnpm exec playwright install chromium`；用 `pnpm test:e2e:desktop` 测 Electron，用 `pnpm test:e2e:mobile` 测 Chromium 触屏布局（非真机）。参见[构建工作流](.github/workflows/ci-build.yml)。
 
 ## 桌面快捷键与鼠标
 
@@ -97,6 +96,7 @@ pnpm dev
 | `Ctrl+N` 或 `/` | 聚焦快记输入框。 |
 | `Ctrl+K` 或 `Ctrl+F` | 打开搜索面板。按 `>` 可直接查找动作。 |
 | `Ctrl+E` | 打开每日总结。 |
+| `Alt+E` | 展开 / 收起全部任务详情。 |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | 撤销 / 重做。光标在文本框中时沿用文字编辑的撤销行为。 |
 | `J` / `K` 或 `↓` / `↑` | 在任务间向下 / 向上选择。 |
 | `Space` 或 `X`、`S` | 切换选中任务的完成状态，`S` 切换重要标记。 |

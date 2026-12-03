@@ -19,6 +19,7 @@
     "test:e2e:desktop": "playwright test tests/e2e/app.spec.ts",
     "test:e2e:mobile": "playwright test tests/e2e/mobile.spec.ts",
     "android:sync": "pnpm build:renderer && cap sync android",
+    "build:android": "node scripts/build-android.mjs",
     "build:win": "pnpm build && electron-builder --win dir portable",
     "test:win": "node scripts/smoke-win.mjs"
   },
