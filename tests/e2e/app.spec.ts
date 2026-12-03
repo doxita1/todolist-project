@@ -71,6 +71,52 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 55 quick dates persist and month end is searchable', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey(), week = getWeekRange(today)
+  const monthEnd = getTodayKey(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0))
+  for (const [title, token, date, suffix] of [
+    ['整理月度复盘', '月底', monthEnd, ' ~30m'], ['买弦', '3天后', addDays(today, 3), ''],
+    ['看演出', '本周末', today === week.end ? today : week.dates[5], ''],
+  ]) {
+    await id('quick-add-input').fill(title + ' ' + token + suffix)
+    await expect(id('parsed-date-pill')).toHaveText(token + ' · ' + date.slice(5))
+    await id('quick-add-input').press('Enter')
+    await expect.poll(async () => (await snapshot(page)).data.todos.find(todo => todo.title === title)?.date).toBe(date)
+  }
+  await page.keyboard.press('Control+k')
+  await id('search-input').fill('月底')
+  await expect(id('search-date-jump')).toContainText(monthEnd)
+})
+
+test('Iteration 55 focus effort and desktop workspace shortcuts', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  await change(page, { type: 'settings', patch: { theme: 'miku' } })
+  await add(page, '整理月度复盘 ~30m')
+  const todo = (await snapshot(page)).data.todos[0]
+  await change(page, { type: 'log-focus', id: todo.id, seconds: 1500 })
+  await id('todo-row').hover()
+  await id('todo-focus-btn').click()
+  const effort = id('focus-modal').getByTestId('focus-effort-progress')
+  await expect(effort).toHaveText('已专注 25分钟 / 预计 30分')
+  await shot(page, 'iter55-desktop-focus-effort-miku', false, undefined, async () => { await expect(effort).toBeInViewport({ ratio: 1 }) })
+  await page.keyboard.press('Escape')
+  await id('nav-inbox').click()
+  await page.keyboard.press('Alt+n')
+  await expect(id('day-note-input')).toBeFocused()
+  await page.keyboard.press('Alt+w')
+  await expect(id('week-strip')).toHaveCount(0)
+  await id('day-note-input').blur()
+  await page.keyboard.press('Alt+n')
+  await expect(id('day-note-input')).toHaveCount(0)
+  await page.keyboard.press('Alt+w')
+  await expect(id('week-strip')).toBeVisible()
+  await page.keyboard.press('Alt+w')
+  await expect(id('week-strip')).toHaveCount(0)
+  await page.keyboard.press('Alt+p')
+  await expect(id('weekly-plan-modal')).toBeVisible()
+})
+
 test('Iteration 53 bulk priority undoes both stars and schedules both tasks for the chosen date', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const titles = ['校对音乐会节目单', '确认合奏时间']

@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { quickDateCases, invalidOffsets } from './quick-date-cases'
 import { matchesTodoQuery, parseSearchDateJump, searchAll } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03' // Thursday
+
+it.each(quickDateCases)('offers an exact jump for %s from %s', (token, reference, date) => {
+  expect(parseSearchDateJump(token, reference)).toEqual({ date, label: token + ' · ' + date.slice(5) })
+})
+
+it.each(invalidOffsets)('rejects invalid jump %s', token => {
+  expect(parseSearchDateJump(token, today)).toBeNull()
+})
 
 describe('global search', () => {
   it('returns a scratchpad snippet around the matched code or URL', () => {

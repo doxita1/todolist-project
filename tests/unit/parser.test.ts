@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { quickDateCases, invalidOffsets } from './quick-date-cases';
 import { applyQuickDateToken, extractNoteLinesToBatchItems, mergeBulkTodoText, parseBulkSubtaskLines, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
 
 describe('scratchpad extraction', () => {
@@ -274,4 +275,14 @@ describe('standalone quick dates', () => {
       vi.useRealTimers();
     }
   });
+});
+it.each(quickDateCases)('schedules %s from %s', (token, reference, date) => {
+  const raw = '计划 ' + token;
+  expect(parseQuickInput(raw, reference)).toMatchObject({ title: '计划', date });
+  expect(parseQuickInput(raw, reference, { ignoreDateParse: true }).title).toBe(raw);
+});
+
+it.each(invalidOffsets)('keeps invalid offset %s literal', token => {
+  const raw = '计划 ' + token;
+  expect(parseQuickInput(raw)).toEqual({ title: raw, priority: 'normal', tags: [] });
 });

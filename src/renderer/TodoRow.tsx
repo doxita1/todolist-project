@@ -20,6 +20,7 @@ import {
 import { addDays, formatTimeShort, getNextMonday, getTodayKey, RECURRENCE_LABELS } from '../shared/date'
 import { hasTemplateTitle } from '../shared/domain'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
+import { FocusEffortProgress } from './FocusEffortProgress'
 import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput, parseBulkSubtaskLines } from '../shared/parser'
 import { TASK_RECURRENCES, type SoundStyle, type TodoItem } from '../shared/types'
@@ -486,6 +487,7 @@ export const TodoRow = memo(function TodoRow({
       </div>}
       {!bulk && open && (
         <div className="details">
+          <FocusEffortProgress minutes={todo.estimateMinutes} seconds={todo.focusSeconds ?? 0} />
           <DetailTagsEditor todo={todo} />
           {active && <DetailReschedule {...{ todo, today, reschedule }} />}
           {!inbox && <DetailTime time={todo.dueTime} set={dueTime => void change({ type: 'edit', id, patch: { dueTime } })} />}

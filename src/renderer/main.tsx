@@ -64,6 +64,7 @@ function Desktop() {
     [sortMode, setSortMode] = useState<TodoSortMode>('manual'),
     [weekOpen, setWeekOpen] = useState(false),
     [noteOpen, setNoteOpen] = useState(false),
+    focusNoteOnOpen = useRef(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
     [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus' | 'weekly-plan'>(''),
     [focusId, setFocusId] = useState(''),
@@ -106,6 +107,12 @@ function Desktop() {
     if (compact) select(getTodayKey())
   }, [compact, select])
   const [mobile, setMobile] = useState(runtime.isMobileLayout)
+  useLayoutEffect(() => {
+    if (focusNoteOnOpen.current && noteOpen && view === 'day') {
+      document.querySelector<HTMLTextAreaElement>('.day-note-card textarea')?.focus()
+      focusNoteOnOpen.current = false
+    }
+  }, [date, noteOpen, view])
   const [initialQuery, setInitialQuery] = useState('')
   const openFocus = useCallback((id: string) => {
     setFocusId(id)
@@ -347,6 +354,21 @@ function Desktop() {
       }
       if (modal) return
       if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
+        if (letter === 'n' || letter === 'w' || letter === 'p') {
+          event.preventDefault()
+          if (event.repeat) return
+          if (letter === 'p') void open('weekly-plan')
+          else if (letter === 'n') {
+            const opening = view !== 'day' || date !== today || !noteOpen
+            focusNoteOnOpen.current = opening
+            if (view !== 'day' || date !== today) select(today)
+            setNoteOpen(opening)
+          } else {
+            if (view !== 'day') select(today)
+            setWeekOpen(view !== 'day' || !weekOpen)
+          }
+          return
+        }
         if (letter === 'f' && (view === 'inbox' || view === 'day')) {
           event.preventDefault()
           if (!event.repeat) toggleListFilter()
@@ -393,7 +415,7 @@ function Desktop() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, date, today, view, compact, mobile, history, applyHistory, select, notify, toggleListFilter])
+  }, [modal, date, today, view, compact, mobile, noteOpen, weekOpen, history, applyHistory, select, notify, toggleListFilter])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
       {mobile ? <MobileTopBar date={date} select={select} open={open} undo={undo} /> :

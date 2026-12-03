@@ -1,4 +1,4 @@
-import { addDays, getTodayKey, isValidDateKey, mondayOffset } from './date';
+import { addDays, getMonthEnd, getTodayKey, isValidDateKey, mondayOffset } from './date';
 import type { BatchAddItem, DateKey, ParsedQuickInput, TaskRecurrence } from './types';
 import { isValidTimeKey, normalizeEstimateMinutes } from './validation';
 
@@ -7,6 +7,7 @@ const offsets = new Map([
 ]);
 
 const urlToken = /^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu;
+const quickTokens = (text: string) => text.match(/(?<!\S)(?:\d+[^\S\r\n]+天后|\+\d+[^\S\r\n]+天)(?!\S)|\S+/gu) ?? [];
 const tagPattern = /#([\p{L}\p{N}_-]+)/gu;
 const helperDates = ['今天', '明天', '下周一'];
 const recurrenceTokens = new Map<string, TaskRecurrence>([
@@ -22,7 +23,7 @@ export function normalizeTagInput(raw: string): string | null {
 
 export function applyQuickDateToken(text: string, token: string, currentDateToken?: string | null): string {
   if (!helperDates.includes(token)) return text;
-  const words = text.trim().split(/\s+/u);
+  const words = quickTokens(text);
   const active = currentDateToken === undefined ? words.find(word => helperDates.includes(word)) : currentDateToken;
   const rest = words.filter(word => word && word !== active && word !== token);
   return (active === token ? rest : [token, ...rest]).join(' ');
@@ -42,6 +43,13 @@ export function toggleTagInQuickInput(text: string, tag: string): string {
 }
 
 function parseDateToken(token: string, reference: DateKey): DateKey | undefined {
+  if (token === '月底') return getMonthEnd(reference);
+  if (token === '本周末') return addDays(reference, Math.max(0, 5 - mondayOffset(reference)));
+  const offset = /^(?:(\d{1,3})[^\S\r\n]*天后|\+(\d{1,3})[^\S\r\n]*天)$/u.exec(token);
+  if (offset) {
+    const count = Number(offset[1] ?? offset[2]);
+    return count >= 1 && count <= 365 ? addDays(reference, count) : undefined;
+  }
   let days = offsets.get(token);
   const weekday = /^(下)?(?:周|星期)([一二三四五六日天])$/u.exec(token);
   if (weekday) {
@@ -118,7 +126,7 @@ export function parseQuickDraft(
   let estimateMinutes: number | undefined;
   let recurrence: TaskRecurrence | undefined;
 
-  for (const token of raw.trim().split(/\s+/u)) {
+  for (const token of quickTokens(raw)) {
     if (/^[!！](?:重要|高)?$/u.test(token)) {
       priority = 'high';
       continue;

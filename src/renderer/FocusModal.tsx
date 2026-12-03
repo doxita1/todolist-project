@@ -5,6 +5,7 @@ import { getTodayKey } from '../shared/date'
 import { formatFocusDuration, getDayTodos, getInboxTodos } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
+import { FocusEffortProgress } from './FocusEffortProgress'
 import { NoteLinks } from './NoteLinks'
 import { recurrenceNotice } from './TaskRecurrence'
 import { isTextEntry } from './keyboard'
@@ -136,10 +137,11 @@ function LiveFocus({ todo, timer, showPill, open, pause }: {
   </div>, canvas)
 }
 
-function TimerControls({ session, logged, save }: { session: FocusSession; logged: number; save: (edit: TimerEdit) => void }) {
+function TimerControls({ session, logged, estimate, save }: { session: FocusSession; logged: number; estimate?: number; save: (edit: TimerEdit) => void }) {
   const { timer } = session
   const { theme } = useStore()
   const { seconds, fraction, finished, running, now } = useTimerClock(timer)
+  const actual = logged + Math.floor(unloggedTime(session, now) / 1000)
   const [customOpen, setCustomOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const minutes = clampCustomFocusMinutes(draft)
@@ -195,9 +197,8 @@ function TimerControls({ session, logged, save }: { session: FocusSession; logge
         <button data-testid="focus-timer-reset" onClick={() => save(() => newTimer(timer.preset))}><RotateCcw />重置</button>
       </div>
       {finished && <p role="status" className="focus-finished">本轮专注已完成</p>}
-      {logged > 0 && <span className="pill" data-testid="focus-logged-badge">
-        本项已专注 {formatFocusDuration(logged + Math.floor(unloggedTime(session, now) / 1000))}
-      </span>}
+      {logged > 0 && (estimate && estimate > 0 ? <FocusEffortProgress minutes={estimate} seconds={actual} /> :
+        <span className="pill" data-testid="focus-logged-badge">本项已专注 {formatFocusDuration(actual)}</span>)}
     </div>
   </section>
 }
@@ -329,7 +330,7 @@ export default function FocusModal({ id, next, close, notify }: {
       </header>
       <div className="focus-work">
         <div><Checklist todo={todo} /><FocusNote todo={todo} notify={notify} flushRef={flushNote} /></div>
-        {session && <TimerControls session={session} logged={todo.focusSeconds ?? 0} save={update => void edit(id, update)} />}
+        {session && <TimerControls session={session} logged={todo.focusSeconds ?? 0} estimate={todo.estimateMinutes} save={update => void edit(id, update)} />}
       </div>
       {error && <p role="alert">{error}</p>}
       <footer><button className="primary focus-primary" data-testid="focus-complete-btn" disabled={completing}

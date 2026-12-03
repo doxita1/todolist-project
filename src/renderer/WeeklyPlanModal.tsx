@@ -62,7 +62,7 @@ export default function WeeklyPlanModal({ date, today, jump, goToInbox, close, n
         <h3>待定池 <small>{inbox.length} 项</small></h3>
         <form className="plan-quick-add" data-testid="weekly-plan-quick-form" onSubmit={quickAdd}>
           <input ref={input} value={draft} onChange={event => setDraft(event.target.value)} data-testid="weekly-plan-quick-add"
-            aria-label="快速记入待定池" placeholder="顺手记一条新想法到待定池（支持 #标签、~30m、!）…" />
+            aria-label="快速记入待定池" placeholder="记一条想法（支持 #标签、~30m、!）" />
           <button type="submit" data-testid="weekly-plan-quick-submit" aria-label="添加到待定池" disabled={!draft.trim() || saving}>+</button>
         </form>
         {inbox.length ? <ul>{inbox.map(todo => <li key={todo.id} data-testid="weekly-plan-item">

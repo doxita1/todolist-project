@@ -103,11 +103,15 @@ function monthStart(year: number, month: number): DateKey {
   return dateKeyFromParts(year, month, 1);
 }
 
+export function getMonthEnd(dateKey: DateKey): DateKey {
+  const last = calendarDate(dateKey);
+  last.setUTCMonth(last.getUTCMonth() + 1, 0);
+  return dateKeyFromParts(last.getUTCFullYear(), last.getUTCMonth() + 1, last.getUTCDate());
+}
+
 export function getMonthRange(year: number, month: number) {
   const start = monthStart(year, month);
-  const last = calendarDate(start);
-  last.setUTCMonth(month, 0);
-  const days = last.getUTCDate();
+  const days = Number(getMonthEnd(start).slice(8));
   const dates = Array.from({ length: days }, (_, i) => dateKeyFromParts(year, month, i + 1));
   return { year, month, start, end: dates[days - 1]!, dates, label: `${year}年${month}月` };
 }

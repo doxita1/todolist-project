@@ -100,7 +100,7 @@
 .plan-days [aria-current='date'] { border-color: var(--blue); background: var(--tint); }
 .plan-days [aria-current='date'] b, .plan-assign [aria-current='date'] { color: var(--blue); }
 .plan-inbox { margin-top: 24px; }
-.plan-quick-add { display: flex; gap: 6px; align-items: stretch; }
+.plan-quick-add { display: flex; gap: 6px; align-items: stretch; margin: 10px 0 8px; }
 .plan-quick-add input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); text-overflow: ellipsis; }
 .plan-quick-add button { min-width: 40px; border-radius: 8px; background: var(--tint); color: var(--blue); font-size: 18px; }
 .mobile-layout .plan-quick-add button { min-width: 44px; min-height: 44px; }

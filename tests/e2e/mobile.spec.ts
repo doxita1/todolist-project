@@ -60,6 +60,53 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test('Iteration 55 Android dates, effort and weekly spacing in ' + theme, async ({ page }) => {
+    const today = getTodayKey(), week = getWeekRange(today)
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
+      version: 1, settings: { theme }, todos: [{ title: '整理月度复盘', date: today, estimateMinutes: 30, focusSeconds: 2100 }],
+    })
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const quick = id('quick-add-input')
+    for (const [token, date] of [['3天后', addDays(today, 3)], ['本周末', today === week.end ? today : week.dates[5]],
+      ['月底', getTodayKey(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0))]]) {
+      await quick.tap()
+      await quick.fill('买弦 ' + token)
+      await expect(id('parsed-date-pill')).toHaveText(token + ' · ' + date.slice(5))
+      await expectFitsPhone(id('parsed-date-pill'))
+    }
+    await quick.fill('')
+    await id('todo-expand-btn').tap()
+    const checkEffort = async (parent: Locator) => {
+      const effort = parent.getByTestId('focus-effort-progress')
+      await expect(effort).toHaveText('已专注 35分钟 / 预计 30分')
+      await expect(effort).toHaveAttribute('data-over', 'true')
+      await effort.scrollIntoViewIfNeeded()
+      await expectFitsPhone(effort)
+      expect(await page.locator('html').evaluate(el => el.scrollWidth <= innerWidth)).toBe(true)
+    }
+    await checkEffort(id('todo-row'))
+    await id('todo-focus-btn').tap()
+    await checkEffort(id('focus-modal'))
+    await id('focus-modal').getByRole('button', { name: '关闭弹窗' }).tap()
+    await id('week-strip-toggle').tap()
+    await id('week-plan-open').tap()
+    const field = id('weekly-plan-quick-add')
+    await field.tap()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAttribute('placeholder', '记一条想法（支持 #标签、~30m、!）')
+    const heading = (await id('weekly-plan-inbox').locator('h3').boundingBox())!
+    expect((await field.boundingBox())!.y - heading.y - heading.height).toBeGreaterThanOrEqual(10)
+    expect(await field.evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input), measure = document.createElement('canvas').getContext('2d')!
+      measure.font = style.fontSize + ' ' + style.fontFamily
+      return measure.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    })).toBe(true)
+    await expectFitsPhone(field)
+    await expectFitsPhone(id('weekly-plan-modal'))
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter55-android-weekly-polish-miku-dark.png', scale: 'css', animations: 'disabled' })
+  })
   test(`Iteration 54 weekly quick-add fits Android in ${theme}`, async ({ page }) => {
     const id = (name: string) => page.getByTestId(name)
     await page.addInitScript(theme => localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1, settings: { theme } })), theme)
