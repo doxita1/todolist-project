@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
+import { ListFilterBar, ListFilterToggle, matchesListFilters, useListFilter } from './ListFilter'
 import { Inbox } from 'lucide-react'
 import { formatEstimateDuration, getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
@@ -15,6 +16,7 @@ export function InboxView({
   modalOpen,
   bulkExitRef,
   detailsRef,
+  filterShortcut,
   openFocus,
   openPlan,
   notify,
@@ -28,6 +30,7 @@ export function InboxView({
   modalOpen: boolean
   bulkExitRef: Ref<() => boolean>
   detailsRef: Ref<SetListDetails>
+  filterShortcut: Ref<() => void>
   openFocus: (id: string) => void
   openPlan: () => void
   notify: (message: string) => void
@@ -43,7 +46,11 @@ export function InboxView({
   const toggleTag = useCallback((value: string) => setTag(current => current === value ? '' : value), [])
   const [important, setImportant] = useState(false)
   const [priorityFirst, setPriorityFirst] = useState(false)
+  const keyword = useListFilter(today, highlight)
+  const { listQuery, filterOpen } = keyword
+  useImperativeHandle(filterShortcut, () => keyword.toggle)
   function clearFilters() {
+    keyword.clear()
     setTag('')
     setImportant(false)
   }
@@ -51,7 +58,7 @@ export function InboxView({
     if (tag && !tags.includes(tag)) setTag('')
   }, [tags, tag])
   useEffect(() => {
-    if (highlight) clearFilters()
+    if (highlight) { setTag(''); setImportant(false) }
   }, [highlight])
   return (
     <>
@@ -71,8 +78,9 @@ export function InboxView({
         </div>
       </div>
       <QuickAddBar date={null} afterAdd={afterAdd} />
-      {(tags.length > 0 || hasImportant || pendingCount >= 2) && <div className="filters">
-        <button aria-pressed={!tag && !important} onClick={clearFilters}>全部</button>
+      {(tags.length > 0 || hasImportant || items.length >= 2 || filterOpen || listQuery) && <div className="filters">
+        <button aria-pressed={!tag && !important && !listQuery} onClick={clearFilters}>全部</button>
+        {(items.length >= 2 || filterOpen || listQuery) && <ListFilterToggle filter={keyword} />}
         {tags.map(value => <button key={value} data-testid={'inbox-filter-tag-' + value}
           aria-pressed={tag === value} onClick={() => setTag(value)}>#{value}</button>)}
         {(hasImportant || important) && <button data-testid="inbox-filter-important" aria-pressed={important}
@@ -81,7 +89,8 @@ export function InboxView({
           data-testid="inbox-sort-priority" aria-pressed={priorityFirst}
           onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
       </div>}
-      <TodoList date={null} activeTag={tag} onToggleTag={toggleTag} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
+      {filterOpen && <ListFilterBar filter={keyword} count={items.filter(todo => matchesListFilters(todo, listQuery, tag, important)).length} />}
+      <TodoList query={listQuery} date={null} activeTag={tag} onToggleTag={toggleTag} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
         important, clearFilters, bulkExitRef, detailsRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
     </>
   )

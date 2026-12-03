@@ -594,6 +594,12 @@ export const TodoRow = memo(function TodoRow({
               )}
             </div>
           ))}
+          {active && !bulk && completedSubs > 0 && completedSubs === todo.subtasks.length && (
+            <div className="subtasks-complete-parent" data-testid="subtasks-complete-parent">
+              <span>全部 {completedSubs} 个子步骤已完成</span>
+              <button data-testid="subtasks-complete-parent-btn" onClick={toggle}>完成此待办</button>
+            </div>
+          )}
           <form
             onSubmit={async (event) => {
               event.preventDefault()

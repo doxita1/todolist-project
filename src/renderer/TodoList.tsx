@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
 import type { DayStats, TodoItem } from '../shared/types'
 import { compareDueTime } from '../shared/reports'
+import { matchesListFilters } from './ListFilter'
 import { EmptyState, AllCleared } from './EmptyState'
 import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
@@ -25,6 +26,7 @@ export function TodoList({
   activeTag: tag = '',
   onToggleTag,
   important = false,
+  query = '',
   carried = false,
   sortMode = 'manual',
   clearFilters,
@@ -46,6 +48,7 @@ export function TodoList({
   activeTag?: string
   onToggleTag?: (tag: string) => void
   important?: boolean
+  query?: string
   carried?: boolean
   sortMode?: TodoSortMode
   clearFilters?: () => void
@@ -76,9 +79,7 @@ export function TodoList({
     })
   }, [])
   const { active, done, old } = useMemo(() => {
-    const visible = items.filter(todo => (!tag || todo.tags.includes(tag)) &&
-      (!important || todo.priority === 'high') &&
-      (!carried || (todo.status === 'pending' && todo.carryOverCount > 0)))
+    const visible = items.filter(todo => matchesListFilters(todo, query, tag, important, carried))
     const pending = visible.filter(todo => todo.status === 'pending')
     if (sortMode === 'priority') pending.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high'))
     if (sortMode === 'time') pending.sort(compareDueTime)
@@ -87,8 +88,8 @@ export function TodoList({
       done: visible.filter(todo => todo.status === 'completed'),
       old: visible.filter(todo => todo.status === 'dropped' || todo.status === 'carried_over'),
     }
-  }, [items, tag, important, carried, sortMode])
-  const noMatches = items.length > 0 && (tag || important || carried) && !active.length && !done.length && !old.length
+  }, [items, query, tag, important, carried, sortMode])
+  const noMatches = items.length > 0 && (tag || important || carried || query.trim()) && !active.length && !done.length && !old.length
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [closingIds, setClosingIds] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -193,7 +194,7 @@ export function TodoList({
         event.shiftKey || isTextEntry(event.target) || document.querySelector('dialog[open]')) return
       const key = event.key.toLowerCase()
       if ((key === 'enter' || key === ' ') && event.target instanceof Element &&
-        event.target.closest('button.subtask-pill, .detail-chips button, .editorial-card button, .actions button, .sub-tools button, .subtask-heading button, .calendar button')) return
+        event.target.closest('button.subtask-pill, .detail-chips button, .editorial-card button, .actions button, .sub-tools button, .subtask-heading button, .subtasks-complete-parent button, .filters button, .list-filter-bar button, .calendar button')) return
       const next = key === 'j' || key === 'arrowdown'
       if (next || key === 'k' || key === 'arrowup') {
         if (!ids.length) return
@@ -286,11 +287,11 @@ export function TodoList({
       {rows(active)}
       {noMatches ? (
         <div className="empty"><ListTodo size={20} />
-          <span>当前筛选无匹配 · <button onClick={clearFilters}>清除筛选</button></span>
+          <span>没有符合筛选条件的待办 · <button onClick={clearFilters}>显示全部</button></span>
         </div>
       ) : !items.length ? (
         <EmptyState day={date !== null} isToday={date === today} today={today} goToInbox={daily?.goToInbox} notify={notify} />
-      ) : daily && date && !tag && !important && !carried && daily.stats.total > 0 && daily.stats.pending === 0 ? (
+      ) : daily && date && !tag && !important && !carried && !query.trim() && daily.stats.total > 0 && daily.stats.pending === 0 ? (
         <AllCleared stats={daily.stats} isToday={date === today} reviewed={!!summaries[date]?.reviewedAt}
           review={daily.review} />
       ) : null}

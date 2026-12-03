@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSearchDateJump, searchAll } from '../../src/shared/reports'
+import { matchesTodoQuery, parseSearchDateJump, searchAll } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03' // Thursday
@@ -19,6 +19,11 @@ describe('global search', () => {
       { id: 'other', date: today, title: '接口评审', tags: ['运营'], note: '核对缓存' },
     ],
     summaries: { [today]: { reflection: '复盘接口设计', nextDayFocus: '缓存验证', mood: 'fulfilled' } },
+  })
+  it('matches empty or conjunctive list queries across task fields', () => {
+    const todo = { ...data.todos[0], dueTime: '09:00' }
+    for (const query of ['', '  ', '架构', 'API #架构 缓存 评审 09:00']) expect(matchesTodoQuery(todo, query)).toBe(true)
+    expect(matchesTodoQuery(todo, '评审 missing')).toBe(false)
   })
   it('requires every token, across fields and in any order', () => {
     const hits = searchAll(data, ' #架构  缓存\tApi 评审 12-03 ')

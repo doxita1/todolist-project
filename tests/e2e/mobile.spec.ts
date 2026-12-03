@@ -60,6 +60,35 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 51 Android list filter and parent completion fit ${theme}`, async ({ page }) => {
+    const date = getTodayKey()
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
+      version: 1, settings: { theme }, todos: [{ title: '春日合奏', date, subtasks: [{ title: '校准节拍' }] }, { title: '整理资料', date }],
+    })
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('list-filter-toggle').tap()
+    await id('list-filter-input').fill('节拍')
+    await expect(id('todo-title')).toHaveText(['春日合奏'])
+    await expectFitsPhone(id('list-filter-bar'))
+    await id('list-filter-clear').tap()
+    await expect(id('todo-title')).toHaveCount(2)
+    await id('list-filter-toggle').tap()
+    await id('list-filter-input').fill('合奏')
+    await id('todo-subtask-pill').tap()
+    await id('subtask-checkbox').tap()
+    const finish = id('subtasks-complete-parent-btn')
+    await id('list-filter-bar').evaluate(bar => bar.scrollIntoView({ block: 'start' }))
+    await expect(id('list-filter-bar')).toBeInViewport({ ratio: 1 })
+    await expect(finish).toBeInViewport({ ratio: 1 })
+    await expectFitsPhone(finish)
+    await expectFitsPhone(page.locator('html'))
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter51-android-filter-subdone-miku-dark.png', scale: 'css', animations: 'disabled' })
+    await finish.tap()
+    await expect(id('todo-checkbox')).toBeChecked()
+  })
+
   test(`Iteration 48 Android row chips and checklist palette fit ${theme}`, async ({ page }) => {
     const data = upcomingSchedule(getTodayKey())
     data.settings.theme = theme

@@ -15,6 +15,7 @@ import { useEventCallback } from './useEventCallback'
 import { densityOptions } from './density'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
+import { ListFilterBar, ListFilterToggle, matchesListFilters, useListFilter } from './ListFilter'
 import { TodoList, type SetListDetails, type TodoSortMode } from './TodoList'
 import { DateToast, Toast } from './Toast'
 import type { DeletionNotice } from './Toast'
@@ -81,11 +82,16 @@ function Desktop() {
     setDeletion({ id, count })
   }, [])
   const toggleTag = useCallback((value: string) => setTag(current => current === value ? '' : value), [])
+  const keyword = useListFilter(`${view}:${date}`, highlight)
+  const { listQuery, filterOpen, clear: clearKeyword } = keyword
+  const filterShortcut = useRef<(() => void) | null>(null)
+  const toggleListFilter = useEventCallback(() => view === 'day' ? keyword.toggle() : filterShortcut.current?.())
   const clearFilters = useCallback(() => {
+    clearKeyword()
     setTag('')
     setImportant(false)
     setCarried(false)
-  }, [])
+  }, [clearKeyword])
   const clear = useCallback(() => setDeletion(undefined), []),
     select = useCallback((value: string, taskId?: string) => {
       setDate(value)
@@ -341,6 +347,11 @@ function Desktop() {
       }
       if (modal) return
       if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
+        if (letter === 'f' && (view === 'inbox' || view === 'day')) {
+          event.preventDefault()
+          if (!event.repeat) toggleListFilter()
+          return
+        }
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
           select(addDays(date, event.key === 'ArrowLeft' ? -1 : 1))
@@ -382,7 +393,7 @@ function Desktop() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, date, today, view, compact, mobile, history, applyHistory, select, notify])
+  }, [modal, date, today, view, compact, mobile, history, applyHistory, select, notify, toggleListFilter])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
       {mobile ? <MobileTopBar date={date} select={select} open={open} undo={undo} /> :
@@ -395,7 +406,7 @@ function Desktop() {
         <main className="scroll" id="main-canvas">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView {...{ today, reschedule, bulkExitRef, detailsRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
+              <InboxView {...{ today, reschedule, bulkExitRef, detailsRef, filterShortcut }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} openPlan={() => open('weekly-plan')} />
             ) : view === 'upcoming' && !compact ? (
               <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
@@ -430,9 +441,10 @@ function Desktop() {
                   />
                 )}
                 <QuickAddBar date={date} afterAdd={afterAdd} />
-                {(tags.length > 0 || priorityTotal > 0 || hasCarried || canSortTime) && !compact && (
+                {(tags.length > 0 || priorityTotal > 0 || hasCarried || items.length >= 2 || filterOpen || listQuery) && !compact && (
                   <div className="filters">
-                    <button aria-pressed={!filter && !important && !carried} onClick={clearFilters}>全部</button>
+                    <button aria-pressed={!filter && !important && !carried && !listQuery} onClick={clearFilters}>全部</button>
+                    {(items.length >= 2 || filterOpen || listQuery) && <ListFilterToggle filter={keyword} />}
                     {tags.map((value) => (
                       <button key={value} aria-pressed={value === filter} onClick={() => setTag(value)}>
                         #{value}
@@ -448,7 +460,9 @@ function Desktop() {
                       aria-pressed={sortMode === 'time'} onClick={() => setSortMode(mode => mode === 'time' ? 'manual' : 'time')}>按时间</button>}
                   </div>
                 )}
+                {!compact && filterOpen && <ListFilterBar filter={keyword} count={items.filter(todo => matchesListFilters(todo, listQuery, filter, important, carried)).length} />}
                 <TodoList
+                  query={listQuery}
                   today={today}
                   key={date}
                   daily={{ stats, goToInbox: () => showView('inbox'), review: () => open('summary', date) }}
