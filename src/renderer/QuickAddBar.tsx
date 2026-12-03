@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, type ClipboardEvent } from 'react'
 import { Plus, Star, CornerDownLeft, CalendarDays, Clock, Repeat, X } from 'lucide-react'
 import { getTodayKey, RECURRENCE_LABELS } from '../shared/date'
-import { getFrequentTags } from '../shared/domain'
+import { getFrequentTags, hasPendingDuplicateTitle } from '../shared/domain'
 import { formatEstimateDuration } from '../shared/reports'
 import type { BatchAddItem, DateKey } from '../shared/types'
 import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, toggleTagInQuickInput, type ParsedBulkLine } from '../shared/parser'
@@ -36,6 +36,9 @@ export function QuickAddBar({
   const referenceDate = getTodayKey(),
     { parsed, dateToken } = parseQuickDraft(text, referenceDate, { ignoreDateParse, ignoreTimeParse, ignoreRecurrenceParse }),
     high = important || parsed.priority === 'high'
+  const targetDate = parsed.date ?? date
+  const targetBucket = targetDate === null ? 'inbox' : 'day'
+  const isDuplicate = !paste && hasPendingDuplicateTitle(data.todos, parsed.title, targetBucket, targetDate)
   const frequentTags = useMemo(() => getFrequentTags(data.todos), [data.todos])
 
   function deferBlur() {
@@ -217,8 +220,8 @@ export function QuickAddBar({
             ))}
           </div>
         )}
-        {!paste && (parsed.date || parsed.dueTime || parsed.recurrence || parsed.estimateMinutes || high || parsed.tags.length > 0) && (
-          <div className="preview">
+        {!paste && (focused || text.trim() || high) && (
+          <div className="preview quick-preview">
             {parsed.date && (
               <button type="button" className="date-pill" data-testid="parsed-date-pill"
                 aria-label={'忽略日期：' + parsed.dateLabel}
@@ -243,6 +246,9 @@ export function QuickAddBar({
               <span key={tag}>#{tag}</span>
             ))}
             {high && <span className="gold">★ 重要</span>}
+            {isDuplicate && <span className="duplicate-hint" data-testid="quick-duplicate-hint" role="status">
+              {targetBucket === 'inbox' ? '待定池已有同名未完成待办' : '该日已有同名未完成待办'}
+            </span>}
           </div>
         )}
       </form>

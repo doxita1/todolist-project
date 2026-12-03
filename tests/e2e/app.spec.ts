@@ -70,6 +70,84 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 42 hints at duplicates and recalls searches without changing keyboard navigation', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理演出曲目'
+  await id('btn-theme-miku').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await add(page, title + ' #音乐')
+  const quick = id('quick-add-input')
+  await quick.fill(title)
+  await expect(id('quick-duplicate-hint')).toHaveText('该日已有同名未完成待办')
+  await expect(id('quick-add-submit')).toBeEnabled()
+  await shot(page, 'iter42-desktop-quick-duplicate-miku')
+  await quick.press('Enter')
+  await expect(rows(page, title)).toHaveCount(2)
+  const search = id('search-input')
+  await page.keyboard.press('Control+k')
+  await search.fill('今天')
+  await search.press('Enter')
+  await expect(id('search-modal')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await search.fill('演出曲目')
+  await id('search-hit').first().click()
+  await expect(id('search-modal')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await expect(id('recent-searches')).toBeVisible()
+  await expect(id('recent-search-chip')).toHaveText(['演出曲目', '今天'])
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('search-modal'), id('recent-searches')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await search.press('ArrowDown')
+  await expect(id('command-action-hit').nth(1)).toHaveAttribute('aria-selected', 'true')
+  await search.press('ArrowUp')
+  await expect(id('command-action-hit').first()).toHaveAttribute('aria-selected', 'true')
+  await shot(page, 'iter42-desktop-search-recent-miku')
+  await id('recent-search-chip').first().click()
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('演出曲目')
+  await expect(id('search-hit').first()).toHaveAttribute('aria-selected', 'true')
+  await search.fill('')
+  await id('recent-search-clear').click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await expect(id('search-modal')).toBeVisible()
+  await expect(id('recent-searches')).toHaveCount(0)
+})
+
+test('Iteration 42 exports seven-day CSV and Markdown files under the suggested names', async ({ desktop: { page, app, dir } }) => {
+  const today = getTodayKey()
+  await add(page, '排练计划')
+  for (const date of [null, addDays(today, -7)]) {
+    await change(page, { type: 'add', text: '范围以外', date, important: false })
+  }
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showSaveDialog = async (...args: [Electron.SaveDialogOptions] | [Electron.BaseWindow, Electron.SaveDialogOptions]) => {
+      const options = args.length === 2 ? args[1] : args[0]
+      return { canceled: false, filePath: folder + '/' + options.defaultPath }
+    }
+  }, dir)
+  await page.getByTestId('btn-settings-open').click()
+  await page.getByRole('button', { name: '数据备份' }).click()
+  await expect(page.getByTestId('export-range-all')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('export-range-7d').click()
+  for (const [button, filename] of [
+    ['settings-export-csv-btn', `日清待办-近7天-${today}.csv`],
+    ['settings-export-archive-md-btn', `日清归档-近7天-${today}.md`],
+  ]) {
+    await page.getByTestId(button).click()
+    const file = join(dir, filename)
+    await expect(async () => expect(await readFile(file, 'utf8')).toContain('排练计划')).toPass()
+    const content = await readFile(file, 'utf8')
+    expect(content).not.toContain('范围以外')
+    if (filename.endsWith('.md')) expect(content).toContain('# 日清 · 近 7 天复盘与待办归档')
+  }
+})
+
 test('Iteration 40 shows a scannable sync card and retains large type after restart', async ({ desktop }) => {
   const { page } = desktop
   await change(page, { type: 'settings', patch: { theme: 'miku-dark' } })

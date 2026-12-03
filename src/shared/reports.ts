@@ -34,7 +34,7 @@ export function getDayTodos(data: AppData, dateKey: DateKey): TodoItem[] {
   return data.todos.filter(todo => todo.bucket === 'day' && todo.date === dateKey).sort(byOrder);
 }
 
-export function getInboxTodos(data: AppData): TodoItem[] {
+export function getInboxTodos(data: Pick<AppData, 'todos'>): TodoItem[] {
   return data.todos.filter(todo => todo.bucket === 'inbox').sort(byOrder);
 }
 

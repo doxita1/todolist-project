@@ -44,6 +44,12 @@ function cleanTags(tags: string[]): string[] {
   return [...new Set(tags.map(tag => tag.trim()).filter(Boolean))]
 }
 
+export function hasPendingDuplicateTitle(todos: readonly TodoItem[], title: string, bucket: TodoBucket, date: DateKey | null): boolean {
+  const normalized = title.trim().toLowerCase()
+  return normalized !== '' && todos.some(todo => todo.status === 'pending' && todo.bucket === bucket &&
+    (bucket === 'inbox' || todo.date === date) && todo.title.trim().toLowerCase() === normalized)
+}
+
 export function getFrequentTags(todos: TodoItem[], limit = 4): string[] {
   const counts = new Map<string, number>()
   for (const todo of todos) {

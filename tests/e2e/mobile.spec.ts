@@ -52,6 +52,62 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 42 Android duplicate hints, recent searches and export ranges fit all themes', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  const id = (name: string) => page.getByTestId(name)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const quick = id('quick-add-input'), search = id('search-input'), title = '整理演出曲目'
+  await quick.fill(title + ' #音乐')
+  await id('quick-add-submit').tap()
+  await expect(quick).toHaveValue('')
+
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await button('切换主题').tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await quick.fill(title.slice(0, -1))
+    const height = await page.locator('.quick').evaluate(el => el.clientHeight)
+    await quick.fill(title)
+    await expect(id('quick-duplicate-hint')).toHaveText('该日已有同名未完成待办')
+    expect(await page.locator('.quick').evaluate(el => el.clientHeight)).toBe(height)
+    for (const region of [page.locator('html'), page.locator('.quick-preview'), id('quick-duplicate-hint')]) {
+      await expectFitsPhone(region)
+    }
+    await quick.fill('')
+    await id('btn-search-open').tap()
+    for (const query of ['#音乐', '演出曲目']) {
+      await search.fill(query)
+      await id('search-hit').tap()
+      await id('btn-search-open').tap()
+    }
+    await expect(id('recent-search-chip')).toHaveText(['演出曲目', '#音乐'])
+    for (const region of [page.locator('html'), id('search-modal'), id('recent-searches')]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter42-android-search-recent-miku-dark.png',
+        scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await id('recent-search-chip').first().tap()
+    await expect(search).toHaveValue('演出曲目')
+    await expect(search).toBeFocused()
+    await search.fill('')
+    await id('recent-search-clear').tap()
+    await expect(id('recent-searches')).toHaveCount(0)
+    await button('关闭弹窗').tap()
+    await button('设置').tap()
+    await button('数据备份').tap()
+    for (const range of ['7d', 'month']) {
+      const control = id('export-range-' + range)
+      await control.tap()
+      await expect(control).toHaveAttribute('aria-pressed', 'true')
+      for (const region of [page.locator('html'), id('settings-modal'), page.getByRole('group', { name: '导出时间范围' })]) {
+        await expectFitsPhone(region)
+      }
+    }
+    await button('关闭弹窗').tap()
+  }
+})
+
 test('Iteration 41 Android weekday rhythm fits all themes at 390×844', async ({ page }) => {
   const today = getTodayKey()
   await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), insightsHistory(today))

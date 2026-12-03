@@ -4,6 +4,36 @@ import { buildDailyMarkdownReport, buildDayChecklistMarkdown } from '../../src/s
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03'
+const archiveDates = ['2026-11-03', '2026-11-04', '2026-11-26', '2026-11-27', today, '2026-12-31', '2027-01-01']
+
+it.each([
+  ['all', '全量', archiveDates],
+  ['7d', '近 7 天', ['2026-11-27', today]],
+  ['30d', '近 30 天', ['2026-11-04', '2026-11-26', '2026-11-27', today]],
+  ['month', '本月', [today, '2026-12-31']],
+] as const)('scopes %s CSV rows, archive entries and counters to the same dates', (range, label, dates) => {
+  const data = validateAndNormalizeAppData({
+    todos: [
+      ...archiveDates.map(date => ({ title: 'Task ' + date, date, status: 'completed', focusSeconds: 60 })),
+      { title: 'Inbox idea', focusSeconds: 120 },
+    ],
+    summaries: Object.fromEntries(archiveDates.map(date => [date, { reflection: 'Review ' + date, reviewedAt: date + 'T12:00:00Z' }])),
+  })
+  const csv = buildTodosCsv(data, { todayKey: today, range })
+  const md = buildFullArchiveMarkdown(data, today, range)
+  const allowed = new Set<string>(dates)
+  for (const date of archiveDates) {
+    expect(csv.includes('Task ' + date)).toBe(allowed.has(date))
+    expect(md.includes('Task ' + date)).toBe(allowed.has(date))
+    expect(md.includes('Review ' + date)).toBe(allowed.has(date))
+  }
+  const inbox = range === 'all'
+  expect(csv.includes('Inbox idea')).toBe(inbox)
+  expect(md.includes('## 待定池')).toBe(inbox)
+  expect(md.split('\n')[0]).toBe(`# 日清 · ${label}复盘与待办归档`)
+  expect(md).toContain(`待办 ${dates.length + Number(inbox)} 项 · 已完成 ${dates.length} 项 · 已复盘 ${dates.length} 天 · 总专注 ${dates.length + (inbox ? 2 : 0)}分钟`)
+})
+
 it.each([undefined, '', ' \n ', '取件码 4816\nhttps://example.com/spec'])(
   'includes a daily and archive scratchpad section only for written notes (%j)', note => {
     const data = validateAndNormalizeAppData({ summaries: { [today]: {} } })

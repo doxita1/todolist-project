@@ -17,7 +17,7 @@ import {
 import { formatTemplateSchedule, getAllTagSummaries, normalizeTagInput, TRASH_RETENTION_DAYS } from '../shared/domain'
 import { DAY_MS, formatLocalDate, formatTimeShort, getTodayKey } from '../shared/date'
 import { buildTemplateHabitReport, type TemplateHabitState } from '../shared/insights'
-import { buildFullArchiveMarkdown, buildTodosCsv } from '../shared/export'
+import { buildFullArchiveMarkdown, buildTodosCsv, EXPORT_RANGE_LABELS, type ExportRange } from '../shared/export'
 import { getWorkspaceStats } from '../shared/reports'
 import { encodeQrMatrix, type QrMatrix } from '../shared/qr'
 import type { MergeStats } from '../shared/merge'
@@ -353,6 +353,8 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
   const { data, change } = useStore()
   const { settings } = data
   const [tab, setTab] = useState(initialTab)
+  const [exportRange, setExportRange] = useState<ExportRange>('all')
+  const archiveLabel = exportRange === 'all' ? '全量' : EXPORT_RANGE_LABELS[exportRange]
   const [mergeStatus, setMergeStatus] = useState('')
   const [text, setText] = useState('')
   const [schedule, setSchedule] = useState<TemplateSchedule>({ kind: 'daily' })
@@ -398,11 +400,12 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
   async function exportWorkspace(format: 'csv' | 'md') {
     const api = getPlatformRuntime()
     const today = getTodayKey()
+    const suffix = exportRange === 'all' ? '' : '-' + archiveLabel.replaceAll(' ', '')
     try {
       const result = format === 'csv'
-        ? await api.exportCsv(`日清待办-${today}.csv`, buildTodosCsv(data))
-        : await api.exportMarkdown(`日清归档-${today}.md`, buildFullArchiveMarkdown(data, today))
-      if (result.ok) notify(format === 'csv' ? '已导出 CSV 表格' : '已导出全量 Markdown 归档')
+        ? await api.exportCsv(`日清待办${suffix}-${today}.csv`, buildTodosCsv(data, { range: exportRange, todayKey: today }))
+        : await api.exportMarkdown(`日清归档${suffix}-${today}.md`, buildFullArchiveMarkdown(data, today, exportRange))
+      if (result.ok) notify(format === 'csv' ? '已导出 CSV 表格' : `已导出${archiveLabel} Markdown 归档`)
       else if (!result.canceled) notify(result.error || '导出失败，请重试')
     } catch {
       notify('导出失败，请重试')
@@ -621,12 +624,18 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
           </section>
           <section className="workspace-exports">
             <h3>表格与文档导出</h3>
+            <div className="density-options export-range" role="group" aria-label="导出时间范围">
+              {(['all', '7d', '30d', 'month'] as const).map(range => (
+                <button key={range} aria-pressed={exportRange === range} data-testid={'export-range-' + range}
+                  onClick={() => setExportRange(range)}>{EXPORT_RANGE_LABELS[range]}</button>
+              ))}
+            </div>
             <div className="report-actions">
               <button className="quiet-btn" data-testid="settings-export-csv-btn" onClick={() => exportWorkspace('csv')}>
                 <Download size={14} />导出 CSV 表格
               </button>
               <button className="quiet-btn" data-testid="settings-export-archive-md-btn" onClick={() => exportWorkspace('md')}>
-                <Download size={14} />导出全量归档 (.md)
+                <Download size={14} />导出{archiveLabel}归档 (.md)
               </button>
             </div>
           </section>

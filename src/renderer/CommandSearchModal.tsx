@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, CalendarDays, CornerDownLeft, Inbox, Search, type LucideIcon } from 'lucide-react'
 import { parseSearchDateJump, searchAll, searchTokens, STATUS_LABELS } from '../shared/reports'
 import type { DateKey, SearchHit } from '../shared/types'
+import { addRecentSearch, clearRecentSearches, loadRecentSearches, saveRecentSearches } from '../shared/recentSearch'
 import { Modal } from './Modal'
 import { useStore } from './store'
 
@@ -63,6 +64,7 @@ export default function CommandSearchModal({
 }) {
   const { data } = useStore()
   const [query, setQuery] = useState(initialQuery)
+  const [recent, setRecent] = useState(() => loadRecentSearches())
   const [index, setIndex] = useState(0)
   const [scope, setScope] = useState<'all' | 'pending' | 'summary'>('all')
   const term = query.trim().toLowerCase()
@@ -86,6 +88,17 @@ export default function CommandSearchModal({
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [active, query, scope])
+  function updateQuery(value: string) {
+    setQuery(value)
+    setScope('all')
+    setIndex(0)
+  }
+  function rememberQuery() {
+    if (!term || actionMode) return
+    const next = addRecentSearch(recent, query)
+    setRecent(next)
+    saveRecentSearches(next)
+  }
   function option(position: number) {
     return { role: 'option', 'aria-selected': position === active, id: 'hit-' + position } as const
   }
@@ -103,11 +116,7 @@ export default function CommandSearchModal({
           data-testid="search-input"
           placeholder="搜索待办、复盘或快捷指令…"
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setScope('all')
-            setIndex(0)
-          }}
+          onChange={e => updateQuery(e.target.value)}
           onKeyDown={(e) => {
             if (!count || e.nativeEvent.isComposing) return
             if (e.key === 'Enter') {
@@ -129,8 +138,24 @@ export default function CommandSearchModal({
             {label} ({total})
           </button>)}
       </div>}
+      {!term && recent.length > 0 && <section className="recent-searches" aria-label="最近搜索" data-testid="recent-searches">
+        <header>
+          <h3>最近搜索</h3>
+          <button data-testid="recent-search-clear" onClick={() => {
+            clearRecentSearches()
+            setRecent([])
+            input.current?.focus()
+          }}>清空</button>
+        </header>
+        <div className="recent-search-chips">
+          {recent.map(item => <button key={item} title={item} data-testid="recent-search-chip" onClick={() => {
+            updateQuery(item)
+            input.current?.focus()
+          }}>{item}</button>)}
+        </div>
+      </section>}
       <div className="search-results" id="search-results" role="listbox" aria-label="搜索结果" ref={list}>
-        {dateJump && <button {...option(0)} data-testid="search-date-jump" onClick={() => jump(dateJump.date)}>
+        {dateJump && <button {...option(0)} data-testid="search-date-jump" onClick={() => { rememberQuery(); jump(dateJump.date) }}>
           <CalendarDays size={17} />跳转至 {dateJump.label}（{dateJump.date}）
         </button>}
         {!!visible.length && <div role="group" aria-label="搜索结果">
@@ -141,7 +166,7 @@ export default function CommandSearchModal({
               key={hit.type + hit.id}
               {...option(hitStart + i)}
               data-testid="search-hit"
-              onClick={() => choose(hit)}
+              onClick={() => { rememberQuery(); choose(hit) }}
             >
               <Icon size={17} />
               <span className="hit-content">

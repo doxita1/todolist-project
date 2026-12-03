@@ -4,7 +4,7 @@ import {
   addDailyTemplate, addFocusSeconds, addSubtask, addTodo, buildDayChecklistMarkdown, buildDailyMarkdownReport, buildDailyReport, buildWeeklySummaryReport,
   batchAddSubtasks, batchAddTodos, batchCompleteTodos, batchCarryOverTodos, batchMoveTodosToDate, batchMoveTodosToInbox, batchDeleteTodos,
   carryOverAllPending, carryOverTodoToDate, createId, createTemplateFromTodo, deleteDailyTemplate, deleteSubtask, deleteTodo, dropTodo,
-  getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending,
+  getAllTags, getFrequentTags, getDayStats, getDayTodos, getInboxTodos, getMonthCalendarIndicators, getUnreviewedYesterdayPending, hasPendingDuplicateTitle,
   materializeTemplatesForDate, moveTodoToDate, moveTodoToInbox, reorderTodos, restoreTodo, searchAll,
   formatTemplateSchedule, templateMatchesDate, toggleSubtask, toggleTodoComplete, updateDailyTemplate, updateSettings, updateSubtask,
   updateTodo, upsertDailySummary, duplicateTodo, promoteSubtask, reorderSubtasks, clearCompletedSubtasks,
@@ -42,6 +42,20 @@ it('appends an ordered checklist in one save and one undo step', async () => {
   expect(undone).toEqual(data)
   expect(history.getState().canUndo).toBe(false)
   expect(await history.commit(undone, { type: 'history-redo' }, save)).toEqual(saved)
+})
+
+it('recognizes a normalized pending title only in the intended destination', () => {
+  const todo = { ...addDay().item, title: '  Review  ' }
+  expect(hasPendingDuplicateTitle([todo], ' reVIEW ', 'day', day)).toBe(true)
+  expect(hasPendingDuplicateTitle([todo], 'review', 'day', tomorrow)).toBe(false)
+  expect(hasPendingDuplicateTitle([todo], 'review', 'inbox', null)).toBe(false)
+  expect(hasPendingDuplicateTitle([{ ...todo, title: ' ' }], ' ', 'day', day)).toBe(false)
+  for (const status of ['completed', 'dropped', 'carried_over'] as const) {
+    expect(hasPendingDuplicateTitle([{ ...todo, status }], 'review', 'day', day)).toBe(false)
+  }
+  const inbox = { ...todo, bucket: 'inbox' as const, date: null }
+  expect(hasPendingDuplicateTitle([inbox], 'review', 'inbox', null)).toBe(true)
+  expect(hasPendingDuplicateTitle([inbox], 'review', 'day', day)).toBe(false)
 })
 
 it('ranks frequent tags by distinct active or completed tasks and breaks ties by name', () => {

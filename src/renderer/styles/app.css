@@ -1,0 +1,9 @@
+.quick-preview {
+  min-height: 33px;
+}
+
+.quick-preview .duplicate-hint {
+  max-width: 100%;
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 10%, var(--card));
+}
