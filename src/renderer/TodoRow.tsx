@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import {
   Check,
   Copy,
@@ -134,6 +134,7 @@ function DetailNote({ todo, change, notify }: {
 }
 
 export type RowShortcuts = { handle(key: string): boolean }
+export type ExpandSignal = { expanded: boolean; nonce: number }
 export const TodoRow = memo(function TodoRow({
   today,
   todo,
@@ -145,6 +146,7 @@ export const TodoRow = memo(function TodoRow({
   isMobile,
   focused,
   shortcuts,
+  expandSignal,
   openFocus,
   notify,
   bulk,
@@ -167,6 +169,7 @@ export const TodoRow = memo(function TodoRow({
   isMobile: boolean
   focused: boolean
   shortcuts?: Ref<RowShortcuts>
+  expandSignal?: ExpandSignal
   openFocus: (id: string) => void
   notify: (message: string) => void
   bulk: boolean
@@ -188,6 +191,14 @@ export const TodoRow = memo(function TodoRow({
     [editingSub, setEditingSub] = useState(''),
     [subTitle, setSubTitle] = useState(''),
     [sub, setSub] = useState('')
+  // A newly visible row starts closed, even if an earlier command expanded its neighbors.
+  const lastNonce = useRef(expandSignal?.nonce)
+  useEffect(() => {
+    if (expandSignal && expandSignal.nonce !== lastNonce.current) {
+      lastNonce.current = expandSignal.nonce
+      setOpen(expandSignal.expanded)
+    }
+  }, [expandSignal])
   const { id } = todo,
     done = todo.status === 'completed',
     active = todo.status === 'pending',

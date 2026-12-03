@@ -5,7 +5,7 @@ import { EmptyState, AllCleared } from './EmptyState'
 import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
 import { MobileQuickAddFab } from './MobileQuickAddFab'
-import { TodoRow, type RowShortcuts } from './TodoRow'
+import { TodoRow, type ExpandSignal, type RowShortcuts } from './TodoRow'
 import type { MenuPosition } from './TaskContextMenu'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
@@ -13,6 +13,7 @@ import type { Reschedule } from './useDateDrop'
 import { useEventCallback } from './useEventCallback'
 
 export type TodoSortMode = 'manual' | 'priority' | 'time'
+export type SetListDetails = (expanded?: boolean) => void
 
 export function TodoList({
   today,
@@ -30,6 +31,7 @@ export function TodoList({
   isMobile,
   modalOpen,
   bulkExitRef,
+  detailsRef,
   openFocus,
   notify,
 }: {
@@ -48,6 +50,7 @@ export function TodoList({
   isMobile: boolean
   modalOpen: boolean
   bulkExitRef: Ref<() => boolean>
+  detailsRef: Ref<SetListDetails>
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
@@ -94,6 +97,13 @@ export function TodoList({
   const closeMenu = useCallback(() => setMenu(null), [])
   const anchor = useRef<string | null>(null)
   const bulk = selection !== null
+  const [expandSignal, setExpandSignal] = useState<ExpandSignal>()
+  useImperativeHandle(detailsRef, () => expanded => {
+    if (bulk || !list.current?.querySelector('[data-expanded]')) return
+    const next = expanded ?? !!list.current.querySelector('[data-expanded="false"]')
+    setExpandSignal(previous => ({ expanded: next, nonce: (previous?.nonce ?? 0) + 1 }))
+    notify(next ? '已展开全部待办详情' : '已收起全部待办详情')
+  })
   const selectedIds = active.filter(todo => selection?.has(todo.id)).map(todo => todo.id)
   const allSelected = active.length > 0 && selectedIds.length === active.length
   const enterBulk = useCallback((id?: string) => {
@@ -235,7 +245,7 @@ export function TodoList({
       <TodoRow
         key={todo.id}
         {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
-          change, theme, completionSound, reschedule }}
+          change, theme, completionSound, reschedule, expandSignal }}
         reorderLocked={sortMode !== 'manual'}
         menuPosition={menu?.id === todo.id ? menu : null}
         {...{ openMenu, closeMenu }}

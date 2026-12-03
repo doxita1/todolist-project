@@ -174,6 +174,25 @@ describe('monthly digest', () => {
 })
 
 describe('28-day insights', () => {
+  it('groups completions Monday through Sunday across four weeks and breaks ties in ISO order', () => {
+    const data = createEmptyAppData()
+    const start = '2024-02-05' // Monday; the fourth week includes leap day.
+    for (let day = 0; day < 28; day++) task(data, addDays(start, day), 'completed')
+    for (let day = 0; day < 7; day++) {
+      for (let extra = 0; extra < day; extra++) task(data, addDays(start, day), 'completed')
+    }
+    task(data, '2024-02-04', 'completed')
+    task(data, '2024-03-04', 'completed')
+    task(data, null, 'completed')
+    task(data, start, 'pending')
+    const anchor = '2024-03-03'
+    expect(buildInsightsReport(data, anchor)).toMatchObject({
+      weekdayCompleted: [4, 5, 6, 7, 8, 9, 10], completedLast28: 49, bestWeekday: 7,
+    })
+    task(data, '2024-03-02', 'completed')
+    expect(buildInsightsReport(data, anchor).bestWeekday).toBe(6)
+  })
+
   it('counts all dated task statuses inside the inclusive focus window', () => {
     const anchor = '2024-03-01'
     const data = createEmptyAppData()
@@ -188,7 +207,8 @@ describe('28-day insights', () => {
     const anchor = '2024-03-01'
     const report = buildInsightsReport(createEmptyAppData(), anchor)
     expect(report).toMatchObject({ anchorDate: anchor, currentStreak: 0, bestStreak: 0,
-      clearedToday: false, completedLast28: 0, focusSecondsLast28: 0, activeDaysLast28: 0, topTags: [] })
+      clearedToday: false, completedLast28: 0, weekdayCompleted: [0, 0, 0, 0, 0, 0, 0], bestWeekday: null,
+      focusSecondsLast28: 0, activeDaysLast28: 0, topTags: [] })
     expect(report.heatmap).toEqual(Array.from({ length: 28 }, (_, i) => ({
       date: addDays('2024-02-03', i), total: 0, completed: 0, pending: 0,
       cleared: false, reviewed: false, completionRate: 0, level: 0,

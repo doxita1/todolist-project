@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type Ref } from 'react'
 import { Inbox } from 'lucide-react'
 import { getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
-import { TodoList } from './TodoList'
+import { TodoList, type SetListDetails } from './TodoList'
 import { useStore } from './store'
 import type { Reschedule } from './useDateDrop'
 export function InboxView({
@@ -14,6 +14,7 @@ export function InboxView({
   isMobile,
   modalOpen,
   bulkExitRef,
+  detailsRef,
   openFocus,
   notify,
 }: {
@@ -25,6 +26,7 @@ export function InboxView({
   isMobile: boolean
   modalOpen: boolean
   bulkExitRef: Ref<() => boolean>
+  detailsRef: Ref<SetListDetails>
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
@@ -73,7 +75,7 @@ export function InboxView({
           onClick={() => setPriorityFirst(value => !value)}>重要置顶</button>}
       </div>}
       <TodoList date={null} {...{ today, reschedule, items, highlight, removed, isMobile, modalOpen, notify, openFocus,
-        tag, important, clearFilters, bulkExitRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
+        tag, important, clearFilters, bulkExitRef, detailsRef }} sortMode={priorityFirst ? 'priority' : 'manual'} />
     </>
   )
 }

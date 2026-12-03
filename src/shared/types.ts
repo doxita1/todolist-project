@@ -183,6 +183,10 @@ export interface InsightsReport {
   bestStreak: number;
   clearedToday: boolean;
   completedLast28: number;
+  /** Completed tasks per ISO weekday, Monday through Sunday. */
+  weekdayCompleted: [number, number, number, number, number, number, number];
+  /** First peak ISO weekday (1–7), or null when the window has no completions. */
+  bestWeekday: number | null;
   focusSecondsLast28: number;
   activeDaysLast28: number;
   heatmap: HeatmapDay[];

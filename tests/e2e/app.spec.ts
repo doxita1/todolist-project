@@ -1216,7 +1216,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(22)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(24)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)
@@ -1839,6 +1839,7 @@ test('Miku History shows the 28-day insights and opens the selected day', async 
   const today = getTodayKey()
   await page.getByTestId('nav-history').click()
   const emptyCard = page.getByTestId('insights-card')
+  await expect(emptyCard.getByTestId('insights-weekday-chart')).toHaveCount(0)
   await expect(emptyCard.getByRole('list')).toHaveCount(0)
   await expect(emptyCard.locator('[data-testid="heatmap-cell"][data-level="0"]')).toHaveCount(28)
   await emptyCard.getByTestId('heatmap-cell').first().click()
@@ -1853,7 +1854,18 @@ test('Miku History shows the 28-day insights and opens the selected day', async 
   await page.getByTestId('nav-history').click()
   await checkInsights(page, today)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  for (const [theme, label] of [['light', '浅色'], ['dark', '深色'], ['miku-dark', '夜场'], ['miku', 'Miku']]) {
+    await page.getByRole('group', { name: '主题外观' }).getByRole('button', { name: label, exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const selector of ['html', '.scroll', '.insights', '.insights-charts', '.weekday-chart']) {
+      expect(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
   await shot(page, 'iter6-desktop-insights-miku')
+  await shot(page, 'iter41-desktop-insights-rhythm-miku', false, undefined, async () => {
+    await expect(page.getByTestId('insights-weekday-chart')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId('insights-tag-btn').last()).toBeInViewport({ ratio: 1 })
+  })
   const target = addDays(today, -25)
   const day = page.getByTestId('insights-heatmap').getByRole('button', {
     name: formatChineseDateLabel(target).full + ' · 已完成 3/3 (100%)', exact: true,
@@ -1862,6 +1874,28 @@ test('Miku History shows the 28-day insights and opens the selected day', async 
   await day.click()
   await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(target).full)
   await expect(page.getByTestId('insights-card')).toHaveCount(0)
+})
+
+test('Iteration 41 Alt+E expands and collapses visible details in Day and Inbox', async ({ desktop: { page } }) => {
+  for (const inbox of [false, true]) {
+    if (inbox) await page.getByTestId('nav-inbox').click()
+    await add(page, '校对周记', inbox)
+    await add(page, '整理提纲', inbox)
+    const rows = page.getByTestId('todo-row')
+    const expanded = rows.and(page.locator('[data-expanded="true"]'))
+    await expect(rows).toHaveCount(2)
+    await page.keyboard.press('Alt+e') // Quick-add still has focus.
+    await expect(expanded).toHaveCount(0)
+    await rows.first().focus()
+    await page.keyboard.press('Alt+e')
+    await expect(expanded).toHaveCount(2)
+    await expect(page.locator('.notice:popover-open')).toHaveText('已展开全部待办详情')
+    await page.keyboard.press('Alt+e')
+    await expect(expanded).toHaveCount(0)
+    await expect(page.locator('.notice:popover-open')).toHaveText('已收起全部待办详情')
+    await rows.first().getByTestId('todo-expand-btn').click()
+    await expect(expanded).toHaveCount(1)
+  }
 })
 
 test('keyboard triage keeps selection across completion, scheduling and undo', async ({ desktop: { page } }) => {

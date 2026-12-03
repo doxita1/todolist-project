@@ -1,4 +1,4 @@
-import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange, RECURRENCE_LABELS } from './date';
+import { addDays, diffDays, getMonthCalendarGrid, getMonthRange, getWeekRange, mondayOffset, RECURRENCE_LABELS } from './date';
 import { DAILY_MOODS } from './types';
 import type {
   AppData, CalendarDayIndicator, DailyMood, DailyReport, DailySummary, DateKey, DayStats, SearchHit,
@@ -157,17 +157,21 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
     previous = date;
   }
   const currentStreak = previous && diffDays(previous, anchorDate) <= 1 ? run : 0;
+  const weekdayCompleted: InsightsReport['weekdayCompleted'] = [0, 0, 0, 0, 0, 0, 0];
   const heatmap = Array.from({ length: 28 }, (_, i): HeatmapDay => {
     const date = addDays(start, i);
     const stats = byDate.get(date) ?? emptyStats();
     const reviewed = Boolean(data.summaries[date]?.reviewedAt);
     const { total, completed, pending, completionRate } = stats;
+    weekdayCompleted[mondayOffset(date)] += completed;
     return { date, total, completed, pending, completionRate, reviewed,
       cleared: cleared.has(date), level: heatmapLevel(stats, reviewed) };
   });
+  const peak = Math.max(...weekdayCompleted);
   return {
     anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags: rankTags(tags),
-    completedLast28: heatmap.reduce((sum, day) => sum + day.completed, 0),
+    weekdayCompleted, bestWeekday: peak ? weekdayCompleted.indexOf(peak) + 1 : null,
+    completedLast28: weekdayCompleted.reduce((sum, count) => sum + count, 0),
     focusSecondsLast28,
     activeDaysLast28: heatmap.filter(day => day.total > 0 || day.reviewed).length,
   };

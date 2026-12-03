@@ -4,10 +4,13 @@ import { formatFocusDuration } from '../shared/reports'
 import type { DateKey, InsightsReport } from '../shared/types'
 import './styles/insights.css'
 
+const weekdays = ['一', '二', '三', '四', '五', '六', '日']
+
 export function InsightsCard({ report, select, searchTag }: {
   report: InsightsReport; select: (date: DateKey) => void; searchTag?: (tag: string) => void
 }) {
-  const { anchorDate, heatmap, topTags } = report
+  const { anchorDate, heatmap, topTags, weekdayCompleted, bestWeekday } = report
+  const peak = Math.max(...weekdayCompleted)
   return (
     <section className="insights" data-testid="insights-card" aria-labelledby="insights-title">
       <h2 id="insights-title">日清洞察 <small>· 近 28 天</small></h2>
@@ -50,6 +53,22 @@ export function InsightsCard({ report, select, searchTag }: {
             })}
           </div>
         </div>
+        {report.completedLast28 > 0 && (
+          <div className="weekday-chart" data-testid="insights-weekday-chart" role="group" aria-label="星期节奏（近 28 天）">
+            <div className="insights-tags-heading"><strong>星期节奏</strong>
+              {bestWeekday !== null && <span className="weekday-peak">周{weekdays[bestWeekday - 1]}最高效 · {peak} 项</span>}
+            </div>
+            <div className="weekday-bars">
+              {weekdayCompleted.map((count, index) => {
+                const label = '周' + weekdays[index] + ' · ' + count + ' 项'
+                return <div key={index} role="img" aria-label={label} title={label} data-peak={bestWeekday === index + 1 || undefined}>
+                  <span className="weekday-track"><i style={{ height: (100 * count / peak) + '%' }} /></span>
+                  {weekdays[index]}
+                </div>
+              })}
+            </div>
+          </div>
+        )}
         {topTags.length > 0 && (
           <div className="insights-tags">
             <div className="insights-tags-heading"><strong>常用标签</strong><span>已完成 / 总计</span></div>

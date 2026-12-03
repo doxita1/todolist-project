@@ -52,6 +52,43 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 41 Android weekday rhythm fits all themes at 390×844', async ({ page }) => {
+  const today = getTodayKey()
+  await page.addInitScript(data => localStorage.setItem('dayclear:v1:data', JSON.stringify(data)), insightsHistory(today))
+  await page.goto(origin + '/?platform=android')
+  await page.getByTestId('mobile-nav-history').tap()
+  await checkInsights(page, today)
+  const card = page.getByTestId('insights-card')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+    if (theme !== 'light') await page.getByRole('button', { name: '切换主题' }).tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await card.evaluate(el => el.scrollIntoView({ block: 'start' }))
+    for (const region of [page.locator('html'), page.locator('main.scroll'), card, card.getByTestId('insights-weekday-chart')]) {
+      await expectFitsPhone(region)
+    }
+    if (theme === 'miku-dark') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter41-android-insights-rhythm-miku-dark.png', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
+    }
+  }
+})
+
+test('Iteration 41 Android palette expands and collapses Today details by touch', async ({ page }) => {
+  await page.goto(origin + '/?platform=android')
+  for (const title of ['整理笔记', '校对提纲']) {
+    await page.getByTestId('quick-add-input').fill(title)
+    await page.getByTestId('quick-add-submit').tap()
+  }
+  const rows = page.getByTestId('todo-row')
+  for (const [command, expanded] of [['展开全部待办详情', 'true'], ['收起全部待办详情', 'false']] as const) {
+    await page.getByTestId('btn-search-open').tap()
+    await page.getByTestId('search-input').fill(command)
+    await page.getByRole('option', { name: command }).tap()
+    await expect(rows.and(page.locator('[data-expanded="' + expanded + '"]'))).toHaveCount(2)
+  }
+})
+
 test('Iteration 40 Android large type and QR fit all themes at 390×844', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)
@@ -1343,7 +1380,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(18)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(20)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

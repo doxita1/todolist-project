@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { addDays } from '../../src/shared/date'
+import { addDays, mondayOffset } from '../../src/shared/date'
 import { addTodo, toggleTodoComplete } from '../../src/shared/domain'
 import { createEmptyAppData } from '../../src/shared/validation'
 
@@ -32,4 +32,17 @@ export async function checkInsights(page: Page, today: string) {
   await expect(card.getByTestId('heatmap-cell').first()).toHaveAttribute('data-date', addDays(today, -27))
   await expect(card.getByTestId('heatmap-cell').last()).toHaveAttribute('data-date', today)
   await expect(card.getByRole('listitem')).toHaveText(['#生活7/10', '#学习8/9', '#阅读7/8', '#创作6/8', '#设计4/7'])
+  const chart = card.getByTestId('insights-weekday-chart')
+  const labels = [...'一二三四五六日']
+  const bars = chart.getByRole('img')
+  await expect(bars).toHaveText(labels)
+  const countsByDaysAgo = [4, 5, 3, 5, 5, 4, 6]
+  const weekday = mondayOffset(today)
+  for (const [index, label] of labels.entries()) {
+    const count = countsByDaysAgo[(weekday - index + 7) % 7]
+    await expect(bars.nth(index)).toHaveAttribute('title', '周' + label + ' · ' + count + ' 项')
+  }
+  const peak = labels[(weekday + 1) % 7]
+  await expect(chart.locator('[data-peak]')).toHaveText(peak)
+  await expect(chart).toContainText('周' + peak + '最高效 · 6 项')
 }

@@ -15,7 +15,7 @@ import { useEventCallback } from './useEventCallback'
 import { densityOptions } from './density'
 import { QuickAddBar } from './QuickAddBar'
 import { InboxView } from './InboxView'
-import { TodoList, type TodoSortMode } from './TodoList'
+import { TodoList, type SetListDetails, type TodoSortMode } from './TodoList'
 import { DateToast, Toast } from './Toast'
 import type { DeletionNotice } from './Toast'
 import { YesterdayBanner } from './YesterdayBanner'
@@ -70,6 +70,7 @@ function Desktop() {
     toast = useRef<HTMLDivElement>(null),
     beforeLeave = useRef<(() => Promise<boolean>) | null>(null),
     bulkExitRef = useRef<(() => boolean) | null>(null),
+    detailsRef = useRef<SetListDetails>(null),
     [deletion, setDeletion] = useState<DeletionNotice>()
   const removed = useCallback((id: string, count?: number) => {
     setNotice(undefined)
@@ -268,6 +269,12 @@ function Desktop() {
       { id: 'sync-code', title: '复制同步码（跨端同步）', keywords: 'sync clipboard 剪贴板 备份', icon: Copy,
         run: afterClose(async () => notify((await copySyncCode()).message)) },
     ]
+    if (!compact && (view === 'day' || view === 'inbox')) actions.push(
+      { id: 'expand-details', title: '展开全部待办详情', keywords: 'expand all details', icon: PanelsTopLeft,
+        run: afterClose(() => detailsRef.current?.(true)) },
+      { id: 'collapse-details', title: '收起全部待办详情', keywords: 'collapse all details', icon: PanelsTopLeft,
+        run: afterClose(() => detailsRef.current?.(false)) },
+    )
     if (history.canUndo) actions.push({ id: 'history-undo', title: '撤销：' + (history.undoLabel ?? '上一步'),
       keywords: 'undo 撤销', icon: Undo2, run: afterClose(undo) })
     if (history.canRedo) actions.push({ id: 'history-redo', title: '重做：' + (history.redoLabel ?? '上一步'),
@@ -304,6 +311,11 @@ function Desktop() {
       }
       if (modal) return
       if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
+        if (letter === 'e' && detailsRef.current) {
+          event.preventDefault()
+          if (!event.repeat) detailsRef.current()
+          return
+        }
         const digit = event.code.startsWith('Digit') ? event.code.slice(5) : event.key
         if (['1', '2', '3', '4'].includes(digit)) {
           event.preventDefault()
@@ -357,7 +369,7 @@ function Desktop() {
         <main className="scroll" id="main-canvas">
           <div className="content">
             {view === 'inbox' && !compact ? (
-              <InboxView {...{ today, reschedule, bulkExitRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
+              <InboxView {...{ today, reschedule, bulkExitRef, detailsRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'upcoming' && !compact ? (
               <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
@@ -427,6 +439,7 @@ function Desktop() {
                   isMobile={mobile}
                   modalOpen={!!modal}
                   bulkExitRef={bulkExitRef}
+                  detailsRef={detailsRef}
                   openFocus={openFocus}
                   notify={notify}
                 />
