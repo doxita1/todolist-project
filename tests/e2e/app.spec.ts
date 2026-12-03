@@ -14,7 +14,7 @@ import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
-import { upcomingSchedule } from './upcoming-fixture'
+import { timedUpcomingSchedule, upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 declare global {
@@ -70,6 +70,83 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 46 focus saves inline notes and starts a fresh five-minute session', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理田野录音', url = 'https://example.org/field-notes', note = '标记清晨的鸟鸣，再听一遍。\n' + url
+  await add(page, title + ' #声音')
+  await add(page, '剪辑采访')
+  const row = rows(page, title)
+  await row.hover()
+  await row.getByTestId('todo-focus-btn').click()
+  const input = id('focus-note-input'), chip = id('focus-note-section').getByTestId('note-link-chip')
+  await input.fill(note)
+  await input.press('Tab')
+  await expect(chip).toHaveAttribute('title', url)
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('focus-modal'), id('focus-note-section')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter46-desktop-focus-note-miku', false, undefined, async () => {
+    await expect(input).toBeInViewport({ ratio: 1 })
+    await expect(chip).toBeInViewport({ ratio: 1 })
+  })
+  await input.fill(note + '\n核对完成。')
+  await input.press('Escape')
+  await row.getByTestId('todo-expand-btn').click()
+  await expect(row.getByLabel('备注', { exact: true })).toHaveValue(note + '\n核对完成。')
+  await row.getByTestId('todo-focus-btn').click()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 60000))
+  await id('focus-timer-toggle').click()
+  await page.clock.fastForward(25 * 60000)
+  await expect(id('focus-timer-display')).toHaveText('00:00')
+  await id('focus-extend-5m').click()
+  await expect(id('focus-timer-display')).toHaveText('05:00')
+  await expect(id('focus-timer-toggle')).toHaveText('暂停')
+  await expect(id('focus-extend-5m')).toHaveCount(0)
+  await page.clock.fastForward(2000)
+  await id('focus-timer-toggle').click()
+  expect((await snapshot(page)).data.todos.find(todo => todo.title === title)?.focusSeconds).toBe(1502)
+  await input.fill('已核对，转入剪辑。')
+  await id('focus-complete-btn').click()
+  await id('focus-next-btn').click()
+  await expect(input).toHaveValue('')
+  expect((await snapshot(page)).data.todos.find(todo => todo.title === title)?.note).toBe('已核对，转入剪辑。')
+})
+
+test('Iteration 46 upcoming effort and time sort preserve manual order', async ({ desktop: { page, dir } }) => {
+  const today = getTodayKey(), data = timedUpcomingSchedule(today), source = join(dir, 'timed-upcoming.json')
+  await writeFile(source, JSON.stringify(data))
+  expect((await page.evaluate(file => window.todoApi.importJson(file), source)).ok).toBe(true)
+  await page.getByTestId('nav-upcoming').click()
+  const groups = page.getByTestId('upcoming-day-group'), times = groups.first().getByTestId('todo-time-badge')
+  await expect(groups.first().getByTestId('upcoming-day-meta')).toHaveText('2 项 · ~1小时15分')
+  await expect(groups.last().getByTestId('upcoming-day-meta')).toHaveText('1 项')
+  const sort = page.getByTestId('upcoming-sort-time')
+  await expect(times).toHaveText(['16:00', '09:30'])
+  await sort.click()
+  await expect(sort).toHaveAttribute('aria-pressed', 'true')
+  await expect(times).toHaveText(['09:30', '16:00'])
+  await sort.click()
+  await expect(times).toHaveText(['16:00', '09:30'])
+})
+
+test('Iteration 46 desktop steps between days and returns to today', async ({ desktop: { page } }) => {
+  const today = getTodayKey()
+  await page.locator('.day-head h1').click()
+  for (const [key, offset] of [['ArrowRight', 1], ['ArrowLeft', 0], ['ArrowLeft', -1], ['t', 0]] as const) {
+    await page.keyboard.press('Alt+' + key)
+    await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(addDays(today, offset)).full)
+  }
+  await expect(page.locator('.notice')).toHaveText('已回到今天')
+  await page.getByTestId('nav-upcoming').click()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(page.locator('.day-head')).toContainText(formatChineseDateLabel(addDays(today, 1)).full)
+})
 
 test('Iteration 45 plans tomorrow, finishes by keyboard and searches monthly tags', async ({ desktop: { page, dir } }) => {
   const today = getTodayKey(), data = reviewHistory(today), title = '完成开源发布检查'
@@ -677,6 +754,9 @@ test('Iteration 33 scratchpad saves, survives restart and opens from highlighted
   await expect(id('day-note-input')).toHaveValue(note)
   await id('day-note-input').fill(note + '（已确认）')
   await id('day-note-input').press('Alt+ArrowRight')
+  await expect(id('day-note-card').getByRole('heading')).toHaveText('今日便签')
+  await id('day-note-input').blur()
+  await page.keyboard.press('Alt+ArrowRight')
   await expect(id('day-note-card').getByRole('heading')).toHaveText('当日便签')
   await expect(id('day-note-input')).toHaveValue('')
   await page.keyboard.press('Alt+1')

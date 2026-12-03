@@ -1,16 +1,17 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useOptimistic, useReducer, useRef, useState, type FormEvent } from 'react'
+import { startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useOptimistic, useReducer, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ArrowRight, Check, CircleCheck, Focus, Pause, Play, RotateCcw, Star } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { getTodayKey } from '../shared/date'
 import { formatFocusDuration, getDayTodos, getInboxTodos } from '../shared/reports'
 import type { TodoItem } from '../shared/types'
 import { Modal } from './Modal'
+import { NoteLinks } from './NoteLinks'
 import { recurrenceNotice } from './TaskRecurrence'
 import { isTextEntry } from './keyboard'
 import { getPlatformRuntime } from './platform/runtime'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
-import { clampCustomFocusMinutes, focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
+import { clampCustomFocusMinutes, extendTimer, focusPresets, formatClock, newTimer, readTimer, toggleTimer, type FocusTimer } from './utils/focusTimer'
 import { chime } from './utils/sound'
 
 interface FocusSession {
@@ -189,6 +190,8 @@ function TimerControls({ session, logged, save }: { session: FocusSession; logge
         <button data-testid="focus-timer-toggle" onClick={() => save(toggleTimer)}>
           {running ? <Pause /> : <Play />}{running ? '暂停' : '开始专注'}
         </button>
+        {finished && <button className="focus-extend" data-testid="focus-extend-5m"
+          onClick={() => save((current, start) => extendTimer(current, 5, start))}>+5 分继续</button>}
         <button data-testid="focus-timer-reset" onClick={() => save(() => newTimer(timer.preset))}><RotateCcw />重置</button>
       </div>
       {finished && <p role="status" className="focus-finished">本轮专注已完成</p>}
@@ -235,10 +238,48 @@ function Checklist({ todo }: { todo: TodoItem }) {
   </section>
 }
 
+type FlushNote = () => Promise<boolean>
+
+function FocusNote({ todo, notify, flushRef }: { todo: TodoItem; notify: (message: string) => void; flushRef: Ref<FlushNote> }) {
+  const { change } = useStore()
+  const [draft, setDraft] = useState<string | null>(null)
+  const pending = useRef<string | null>(null)
+  const writing = useRef<Promise<boolean> | null>(null)
+  const note = draft ?? todo.note ?? ''
+  const flush = useCallback(() => {
+    const text = pending.current
+    if (text === null) return writing.current ?? Promise.resolve(true)
+    pending.current = null
+    const request = change({ type: 'edit', id: todo.id, patch: { note: text } }).then(ok => {
+      if (writing.current === request) {
+        writing.current = null
+        if (pending.current === null) {
+          if (ok) setDraft(null)
+          else pending.current = text
+        }
+      }
+      return ok
+    })
+    writing.current = request
+    return request
+  }, [change, todo.id])
+  useImperativeHandle(flushRef, () => flush, [flush])
+  useLayoutEffect(() => () => { void flush() }, [flush])
+  return <section className="focus-note" data-testid="focus-note-section">
+    <h3><label htmlFor="focus-note-input">任务备注</label></h3>
+    <textarea id="focus-note-input" data-testid="focus-note-input" aria-label="任务备注" rows={2}
+      placeholder="顺手记下专注时的想法、链接或卡点…" value={note} onBlur={() => void flush()}
+      onChange={event => { pending.current = event.target.value; setDraft(event.target.value) }} />
+    <NoteLinks note={note} notify={notify} />
+  </section>
+}
+
 export default function FocusModal({ id, next, close, notify }: {
   id: string; next: (id: string) => void; close: () => void; notify: (message: string) => void
 }) {
-  const { data, theme, change, saving, error } = useStore()
+  const { data, theme, change, error } = useStore()
+  const flushNote = useRef<FlushNote>(null)
+  const [completing, setCompleting] = useState(false)
   const todo = id ? data.todos.find(item => item.id === id) : undefined
   const { session, running, edit } = useFocusTimers(todo)
   const available = todo?.status === 'pending' || todo?.status === 'completed'
@@ -247,9 +288,13 @@ export default function FocusModal({ id, next, close, notify }: {
     pause={() => void edit(running.todo.id, toggleTimer)} />
   if (!todo || !available) return <>{live}</>
   const complete = async () => {
-    if (saving) return
-    if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
-    if (await change({ type: 'complete', id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme, data.settings.soundStyle)
+    if (completing) return
+    setCompleting(true)
+    try {
+      if (flushNote.current && !await flushNote.current()) return
+      if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
+      if (await change({ type: 'complete', id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme, data.settings.soundStyle)
+    } finally { setCompleting(false) }
   }
   const kicker = <div className="focus-kicker"><Focus size={15} />
     {isMikuTheme(theme) ? '01 · FOCUS STAGE' : '专注模式 · FOCUS'}
@@ -281,14 +326,13 @@ export default function FocusModal({ id, next, close, notify }: {
           {todo.tags.map(tag => <span className="tag" key={tag}>#{tag}</span>)}
           {todo.carryOverCount > 0 && <span className="carry">顺延{todo.originDate && '自 ' + todo.originDate.slice(5)} · 第{todo.carryOverCount}天</span>}
         </div>
-        {todo.note && <p className="focus-note">{todo.note}</p>}
       </header>
       <div className="focus-work">
-        <Checklist todo={todo} />
+        <div><Checklist todo={todo} /><FocusNote todo={todo} notify={notify} flushRef={flushNote} /></div>
         {session && <TimerControls session={session} logged={todo.focusSeconds ?? 0} save={update => void edit(id, update)} />}
       </div>
       {error && <p role="alert">{error}</p>}
-      <footer><button className="primary focus-primary" data-testid="focus-complete-btn" disabled={saving}
+      <footer><button className="primary focus-primary" data-testid="focus-complete-btn" disabled={completing}
         onClick={complete}><Check size={16} />完成这一项</button></footer>
     </div>
   }

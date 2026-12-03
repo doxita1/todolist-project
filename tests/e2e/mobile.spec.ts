@@ -11,7 +11,7 @@ import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
 import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
-import { upcomingSchedule } from './upcoming-fixture'
+import { timedUpcomingSchedule, upcomingSchedule } from './upcoming-fixture'
 import { archiveFiles, checkArchiveFile, checkHabitStrip, habitHistory, habitToday } from './habit-fixture'
 
 const server = createServer(async (request, response) => {
@@ -59,6 +59,38 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 46 Android saves focus notes and sorts upcoming effort by touch in ${theme}`, async ({ page }) => {
+    const data = timedUpcomingSchedule(getTodayKey())
+    data.settings.theme = theme
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), data)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name), row = id('todo-row').first()
+    const note = '补上采访的时间点。\nhttps://example.org/interview-notes'
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await row.getByTestId('todo-expand-btn').tap()
+    await row.getByTestId('todo-focus-btn').tap()
+    const input = id('focus-note-input'), section = id('focus-note-section')
+    await input.tap()
+    await input.fill(note)
+    await section.getByRole('heading').tap()
+    for (const region of [page.locator('html'), id('focus-modal'), section, input, section.getByTestId('note-link-chip')]) {
+      await expectFitsPhone(region)
+    }
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter46-android-focus-note-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await id('focus-modal').getByRole('button', { name: '关闭弹窗' }).tap()
+    await expect(row.getByLabel('备注', { exact: true })).toHaveValue(note)
+    await id('mobile-nav-upcoming').tap()
+    const group = id('upcoming-day-group').first(), meta = group.getByTestId('upcoming-day-meta'), sort = id('upcoming-sort-time')
+    await expect(meta).toHaveText('2 项 · ~1小时15分')
+    await sort.tap()
+    await expect(sort).toHaveAttribute('aria-pressed', 'true')
+    await expect(group.getByTestId('todo-time-badge')).toHaveText(['09:30', '16:00'])
+    for (const region of [page.locator('html'), meta, sort, group]) await expectFitsPhone(region)
+  })
+
   test(`Iteration 45 Android plans a literal focus and opens its monthly tag in ${theme}`, async ({ page }) => {
     const today = getTodayKey(), data = reviewHistory(today)
     data.settings.theme = theme

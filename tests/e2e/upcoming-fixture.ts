@@ -18,3 +18,11 @@ export function upcomingSchedule(today: string) {
   }
   return data
 }
+
+export function timedUpcomingSchedule(today: string) {
+  const data = upcomingSchedule(today)
+  const tomorrow = data.todos.filter(todo => todo.date === addDays(today, 1)).sort((left, right) => left.order - right.order)
+  Object.assign(tomorrow[0], { dueTime: '16:00', estimateMinutes: 30 })
+  Object.assign(tomorrow[1], { dueTime: '09:30', estimateMinutes: 45 })
+  return data
+}

@@ -324,6 +324,19 @@ function Desktop() {
       }
       if (modal) return
       if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          select(addDays(date, event.key === 'ArrowLeft' ? -1 : 1))
+          return
+        }
+        if (letter === 't') {
+          event.preventDefault()
+          if (view !== 'day' || date !== today) {
+            select(today)
+            notify('已回到今天')
+          }
+          return
+        }
         if (letter === 'e' && detailsRef.current) {
           event.preventDefault()
           if (!event.repeat) detailsRef.current()
@@ -348,19 +361,11 @@ function Desktop() {
           event.preventDefault()
           input.focus()
         }
-      } else if (
-        !compact &&
-        view === 'day' &&
-        event.altKey &&
-        ['ArrowLeft', 'ArrowRight'].includes(event.key)
-      ) {
-        event.preventDefault()
-        select(addDays(date, event.key === 'ArrowLeft' ? -1 : 1))
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal, date, view, compact, mobile, history, applyHistory])
+  }, [modal, date, today, view, compact, mobile, history, applyHistory, select, notify])
   return (
     <div className={'app ' + (compact ? 'compact' : mobile ? 'mobile-layout' : '')}>
       {mobile ? <MobileTopBar date={date} select={select} open={open} undo={undo} /> :

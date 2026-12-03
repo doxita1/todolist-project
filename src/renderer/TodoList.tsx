@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Circle, CircleCheck, ChevronRight, Archive, ListTodo, ListChecks } from 'lucide-react'
 import type { DayStats, TodoItem } from '../shared/types'
+import { compareDueTime } from '../shared/reports'
 import { EmptyState, AllCleared } from './EmptyState'
 import type { Command } from '../shared/ipc'
 import { BulkActionBar } from './BulkActionBar'
@@ -78,7 +79,7 @@ export function TodoList({
       (!carried || (todo.status === 'pending' && todo.carryOverCount > 0)))
     const pending = visible.filter(todo => todo.status === 'pending')
     if (sortMode === 'priority') pending.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high'))
-    if (sortMode === 'time') pending.sort((a, b) => (a.dueTime ?? '24:00').localeCompare(b.dueTime ?? '24:00'))
+    if (sortMode === 'time') pending.sort(compareDueTime)
     return {
       active: pending,
       done: visible.filter(todo => todo.status === 'completed'),

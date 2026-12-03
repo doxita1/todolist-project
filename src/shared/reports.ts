@@ -38,6 +38,10 @@ export function getInboxTodos(data: Pick<AppData, 'todos'>): TodoItem[] {
   return data.todos.filter(todo => todo.bucket === 'inbox').sort(byOrder);
 }
 
+export function compareDueTime(left: TodoItem, right: TodoItem): number {
+  return (left.dueTime ?? '24:00').localeCompare(right.dueTime ?? '24:00');
+}
+
 export function getUpcomingAgenda(data: AppData, today: DateKey): UpcomingAgenda {
   const byDate = new Map<DateKey, TodoItem[]>();
   const end = addDays(today, 7);

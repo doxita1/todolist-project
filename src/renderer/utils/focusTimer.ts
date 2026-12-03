@@ -16,6 +16,10 @@ export function newTimer(preset: FocusPreset = 25): FocusTimer {
   return { preset, elapsedMs: 0, startedAt: null }
 }
 
+export function extendTimer(timer: FocusTimer, extraMinutes: number, now: number): FocusTimer {
+  return { ...timer, preset: extraMinutes, elapsedMs: 0, startedAt: now }
+}
+
 export function readTimer(timer: FocusTimer, now: number) {
   const elapsed = timer.elapsedMs + (timer.startedAt === null ? 0 : Math.max(0, now - timer.startedAt))
   if (timer.preset === 'stopwatch') {

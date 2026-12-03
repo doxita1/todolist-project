@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { clampCustomFocusMinutes, formatClock, newTimer, readTimer, toggleTimer } from '../../src/renderer/utils/focusTimer'
+import { clampCustomFocusMinutes, extendTimer, formatClock, newTimer, readTimer, toggleTimer } from '../../src/renderer/utils/focusTimer'
 
 describe('focus timer', () => {
+  it('extends a finished session with a fresh running five-minute countdown', () => {
+    const finished = { preset: 25, elapsedMs: 1500000, startedAt: null }
+    const extended = extendTimer(finished, 5, 1600000)
+    expect(extended).toEqual({ preset: 5, elapsedMs: 0, startedAt: 1600000 })
+    expect(readTimer(extended, 1601000).seconds).toBe(299)
+    expect(finished.elapsedMs).toBe(1500000)
+  })
   it('opens paused at 25 minutes and resets to the selected preset', () => {
     expect(newTimer()).toEqual({ preset: 25, elapsedMs: 0, startedAt: null })
     for (const preset of [10, 15, 25, 45, 90]) {

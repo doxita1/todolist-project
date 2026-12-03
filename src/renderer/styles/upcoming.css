@@ -5,6 +5,7 @@
 .upcoming-group, .upcoming-empty { margin-top: 24px; }
 .upcoming-group header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   padding-bottom: 5px;

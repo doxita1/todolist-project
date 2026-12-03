@@ -51,7 +51,21 @@
 .focus-badges .tag, .focus-badges .carry { padding: 3px 8px; }
 .focus-priority { gap: 4px; color: var(--soft); }
 .focus-priority svg { color: var(--ribbon, var(--gold)); }
-.focus-note { margin: 12px 0 0; white-space: pre-wrap; }
+.focus-note { display: grid; gap: 7px; margin-top: 16px; }
+.focus-note textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.focus-extend { background: var(--side); color: var(--ink); border: 1px solid var(--line); }
 .focus-work {
   margin-top: 24px;
   padding: 24px 0;
