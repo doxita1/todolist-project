@@ -1,3 +1,11 @@
+.summary-focus-field { display: grid; gap: 7px; min-width: 0; }
+.summary-focus-head, .summary-finish { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.summary-focus-head { justify-content: space-between; }
+.summary-focus-head .quiet-btn { font-size: 11px; min-height: 28px; padding: 2px 7px; }
+.summary-finish { margin-left: auto; }
+.summary-shortcut { color: var(--soft); font-size: 11px; }
+.mobile-layout .summary-shortcut { display: none; }
+
 .recent-searches {
   min-width: 0;
   padding: 0 20px 12px;

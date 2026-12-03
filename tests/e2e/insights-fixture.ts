@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, mondayOffset } from '../../src/shared/date'
-import { addTodo, toggleTodoComplete } from '../../src/shared/domain'
+import { addTodo, toggleTodoComplete, upsertDailySummary } from '../../src/shared/domain'
 import { createEmptyAppData } from '../../src/shared/validation'
 
 export function insightsHistory(today: string) {
@@ -21,6 +21,11 @@ export function insightsHistory(today: string) {
     }
   }
   return data
+}
+
+export function reviewHistory(today: string) {
+  const added = addTodo(createEmptyAppData(), { rawTitle: '整理发布日志 #开源', bucket: 'day', date: today })
+  return upsertDailySummary(toggleTodoComplete(added.data, added.item.id), addDays(today, -1), { reflection: '已完成首轮检查' })
 }
 
 export async function checkInsights(page: Page, today: string) {

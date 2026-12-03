@@ -184,6 +184,7 @@ export interface TagInsight {
 export interface InsightsReport {
   anchorDate: DateKey;
   currentStreak: number;
+  reviewStreak: number;
   bestStreak: number;
   clearedToday: boolean;
   completedLast28: number;

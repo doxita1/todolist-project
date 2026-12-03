@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
-import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkInsights, insightsHistory, reviewHistory } from './insights-fixture'
 import { checkMonthlyCard, monthlyHistory } from './monthly-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
@@ -56,6 +56,50 @@ async function expectFitsPhone(region: Locator) {
   expect(box.left, `${region} left edge`).toBeGreaterThanOrEqual(0)
   expect(box.right, `${region} right edge`).toBeLessThanOrEqual(box.viewportWidth)
   expect(box.bottom, `${region} bottom edge`).toBeLessThanOrEqual(box.viewportHeight)
+}
+
+for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 45 Android plans a literal focus and opens its monthly tag in ${theme}`, async ({ page }) => {
+    const today = getTodayKey(), data = reviewHistory(today)
+    data.settings.theme = theme
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), data)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('mobile-nav-summary').tap()
+    const plan = id('summary-add-tomorrow-focus'), focus = id('summary-next-focus-input')
+    const title = '完成开源发布检查  明天 09:00 每天 #开源'
+    await focus.fill('   ')
+    await expect(plan).toHaveCount(0)
+    await focus.fill(title)
+    await expect(plan).toHaveText('+ 加入明日待办')
+    await focus.scrollIntoViewIfNeeded()
+    await expect(plan).toBeInViewport({ ratio: 1 })
+    await expect(page.getByText('Ctrl+Enter 完成复盘')).toBeHidden()
+    for (const region of [page.locator('html'), id('summary-modal'), plan, focus]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter45-android-review-focus-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await plan.tap()
+    await expect(plan).toHaveText('已加入明日待办')
+    await expect(plan).toBeDisabled()
+    await expectFitsPhone(plan)
+    await id('summary-mark-reviewed-btn').tap()
+    await id('mobile-nav-history').tap()
+    const streak = id('insights-review-streak')
+    await expect(streak).toHaveText('连续复盘 2 天')
+    await streak.scrollIntoViewIfNeeded()
+    await expectFitsPhone(streak)
+    await id('digest-tab-month').tap()
+    const tag = id('monthly-top-tag').first()
+    await expect(tag).toContainText('#开源')
+    await tag.scrollIntoViewIfNeeded()
+    await expectFitsPhone(tag)
+    expect((await tag.boundingBox())!.height).toBeGreaterThanOrEqual(28)
+    await tag.tap()
+    await expect(id('search-input')).toHaveValue('#开源')
+  })
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {

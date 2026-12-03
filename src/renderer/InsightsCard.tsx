@@ -18,6 +18,9 @@ export function InsightsCard({ report, select, searchTag }: {
         <div>
           <dt><Flame size={13} aria-hidden="true" />当前连击</dt>
           <dd data-testid="insights-current-streak">{report.currentStreak} <small>天</small></dd>
+          {report.reviewStreak > 0 && <dd className="insights-caption" data-testid="insights-review-streak">
+            连续复盘 {report.reviewStreak} 天
+          </dd>}
         </div>
         <div>
           <dt>最长连击</dt>
@@ -26,7 +29,7 @@ export function InsightsCard({ report, select, searchTag }: {
         <div>
           <dt>近 28 天完成</dt>
           <dd>{report.completedLast28} <small>项 · {report.activeDaysLast28} 个活跃日</small></dd>
-          {report.focusSecondsLast28 > 0 && <dd className="insights-focus" data-testid="insights-focus-pill">
+          {report.focusSecondsLast28 > 0 && <dd className="insights-caption" data-testid="insights-focus-pill">
             近 28 天专注 {formatFocusDuration(report.focusSecondsLast28)}
           </dd>}
         </div>

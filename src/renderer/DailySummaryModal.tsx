@@ -4,6 +4,7 @@ import { BatteryLow, Check, CheckCheck, ChevronDown, ListChecks, NotebookPen, Pr
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextMonday, isValidDateKey } from '../shared/date'
 import { buildDailyReport, buildDailyMarkdownReport, buildDayChecklistMarkdown, formatFocusDuration, MOOD_LABELS } from '../shared/reports'
 import { DAILY_MOODS, type TodoItem } from '../shared/types'
+import { hasPendingDuplicateTitle } from '../shared/domain'
 import { Modal, ReportActions, type Notify } from './Modal'
 import { useStore } from './store'
 
@@ -66,6 +67,9 @@ export default function DailySummaryModal({
     mood: summary?.mood ?? null,
   }))
   const reflectionInput = useRef<HTMLTextAreaElement>(null)
+  const focusTitle = draft.nextDayFocus.trim()
+  const alreadyPlanned = !!focusTitle && hasPendingDuplicateTitle(data.todos, focusTitle, 'day', tomorrow)
+  const addingFocus = useRef(false)
   const latest = useRef(draft)
   const saved = useRef(draft)
   const writing = useRef<Promise<boolean>>(Promise.resolve(true))
@@ -113,6 +117,24 @@ export default function DailySummaryModal({
       : await change({ type: 'carry-all', fromDate: date, targetDate })
     if (ok) notify(`${id ? '已' : '已将待处理事项'}顺延至${targetLabel}`)
   }
+  async function addTomorrowFocus() {
+    if (!focusTitle || alreadyPlanned || addingFocus.current) return
+    addingFocus.current = true
+    try {
+      if (await flush() && await change({
+        type: 'add', text: focusTitle, date: tomorrow, important: true, referenceDate: tomorrow,
+        ignoreDateParse: true, ignoreTimeParse: true, ignoreRecurrenceParse: true, preserveTitle: true,
+      })) notify('已将重点加入明日待办（可撤回）')
+    } finally {
+      addingFocus.current = false
+    }
+  }
+  async function finishReview() {
+    if (await flush(true)) {
+      notify('已完成今日复盘')
+      close()
+    }
+  }
   async function copyChecklist() {
     try {
       await getPlatformRuntime().copyText(buildDayChecklistMarkdown(data, date))
@@ -122,7 +144,12 @@ export default function DailySummaryModal({
     }
   }
   return (
-    <Modal name="summary-modal" label="每日总结" close={close}>
+    <Modal name="summary-modal" label="每日总结" close={close} onKeyDown={event => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        if (!event.repeat) void finishReview()
+      }
+    }}>
       <header className="sheet-head">
         <div className="eyebrow kicker">
           <NotebookPen size={14} />
@@ -346,16 +373,23 @@ export default function DailySummaryModal({
                 onChange={(e) => edit({ reflection: e.target.value })}
               />
             </label>
-            <label>
-              明日重点
+            <div className="summary-focus-field">
+              <div className="summary-focus-head">
+                <label htmlFor="summary-next-focus">明日重点</label>
+                {focusTitle && <button type="button" className="quiet-btn" data-testid="summary-add-tomorrow-focus"
+                  disabled={alreadyPlanned} onClick={addTomorrowFocus}>
+                  {alreadyPlanned ? '已加入明日待办' : '+ 加入明日待办'}
+                </button>}
+              </div>
               <span className="print-only">{draft.nextDayFocus || '未填写'}</span>
               <textarea
+                id="summary-next-focus"
                 data-testid="summary-next-focus-input"
                 placeholder="明天想先做哪件事？"
                 value={draft.nextDayFocus}
                 onChange={(e) => edit({ nextDayFocus: e.target.value })}
               />
-            </label>
+            </div>
           </div>
         </section>
       </div>
@@ -370,16 +404,12 @@ export default function DailySummaryModal({
           }}>
           <Printer size={14} />打印 / PDF
         </button>}
-        <button
-          className="primary"
-          data-testid="summary-mark-reviewed-btn"
-          onClick={async () => {
-            if (await flush(true)) close()
-          }}
-        >
-          <Check size={14} />
-          标记已复盘并关闭
-        </button>
+        <div className="summary-finish">
+          <small className="summary-shortcut">Ctrl+Enter 完成复盘</small>
+          <button className="primary" data-testid="summary-mark-reviewed-btn" onClick={finishReview}>
+            <Check size={14} />完成今日总结
+          </button>
+        </div>
       </footer>
     </Modal>
   )

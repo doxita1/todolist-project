@@ -174,6 +174,21 @@ describe('monthly digest', () => {
 })
 
 describe('28-day insights', () => {
+  it('counts meaningful reviews across leap day, allowing one unfinished morning but not a gap', () => {
+    let data = createEmptyAppData()
+    const streak = (date: string) => buildInsightsReport(data, date).reviewStreak
+    expect(streak('2024-03-01')).toBe(0)
+    data = upsertDailySummary(data, '2024-02-26', { reflection: '旧记录' })
+    data = upsertDailySummary(data, '2024-02-27', { note: '便签', reflection: '  ', nextDayFocus: '\n' })
+    data = upsertDailySummary(data, '2024-02-28', { nextDayFocus: '准备草稿' })
+    data = upsertDailySummary(data, '2024-02-29', { markReviewed: true })
+    data = upsertDailySummary(data, '2024-03-01', { reflection: '写完草稿' })
+    data = upsertDailySummary(data, '2024-03-02', { note: '只是便签' })
+    expect(streak('2024-03-01')).toBe(3)
+    expect(streak('2024-03-02')).toBe(3)
+    expect(streak('2024-03-03')).toBe(0)
+  })
+
   it('groups completions Monday through Sunday across four weeks and breaks ties in ISO order', () => {
     const data = createEmptyAppData()
     const start = '2024-02-05' // Monday; the fourth week includes leap day.

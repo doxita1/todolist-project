@@ -129,7 +129,8 @@ export default function SummaryHistoryView({
             </div>}
             {monthly.topTags.length > 0 && <div>
               <span>本月高频标签</span>
-              {monthly.topTags.map(({ tag, total }) => <span className="tag" key={tag}>#{tag} {total} 项</span>)}
+              {monthly.topTags.map(({ tag, total }) => <button key={tag} type="button" className="tag tag-btn"
+                data-testid="monthly-top-tag" onClick={() => searchTag(tag)}>#{tag} {total} 项</button>)}
             </div>}
           </div>
         )}

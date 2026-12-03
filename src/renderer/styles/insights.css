@@ -56,7 +56,7 @@
 }
 .insights-metrics dt svg { color: var(--amber); }
 .insights-metrics dd { margin: 3px 0 0; font-size: 22px; font-weight: 650; }
-.insights-metrics .insights-focus { color: var(--soft); font-size: 11px; font-weight: 500; }
+.insights-metrics .insights-caption { color: var(--soft); font-size: 11px; font-weight: 500; }
 .insights-charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));

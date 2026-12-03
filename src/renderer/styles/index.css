@@ -665,6 +665,8 @@ body { font-size: calc(1rem + var(--font-adjust)); }
   min-width: 0;
 }
 .month-breakdown .tag { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.month-breakdown .tag-btn:hover { color: var(--ink); }
+.mobile-layout .month-breakdown .tag-btn { min-height: 28px; }
 .history-moods {
   margin: 0 0 12px;
   color: var(--soft);

@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { addDays, formatChineseDateLabel, formatTimeShort, getNextRecurrenceDate, getTodayKey, getWeekRange } from '../../src/shared/date'
 import { buildWeeklySummaryReport } from '../../src/shared/reports'
 import type { Command, TodoApi } from '../../src/shared/ipc'
-import { checkInsights, insightsHistory } from './insights-fixture'
+import { checkInsights, insightsHistory, reviewHistory } from './insights-fixture'
 import { checkMonthlyCard, monthlyHistory } from './monthly-fixture'
 import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
@@ -70,6 +70,43 @@ const test = base.extend<{ desktop: Desktop }>({
   },
 })
 test.setTimeout(90000)
+
+test('Iteration 45 plans tomorrow, finishes by keyboard and searches monthly tags', async ({ desktop: { page, dir } }) => {
+  const today = getTodayKey(), data = reviewHistory(today), title = '完成开源发布检查'
+  data.settings.theme = 'miku'
+  const source = join(dir, 'review.json')
+  await writeFile(source, JSON.stringify(data))
+  expect((await page.evaluate(file => window.todoApi.importJson(file), source)).ok).toBe(true)
+  const id = (name: string) => page.getByTestId(name)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miku')
+  await id('btn-daily-summary').click()
+  const focus = id('summary-next-focus-input'), plan = id('summary-add-tomorrow-focus')
+  await expect(plan).toHaveCount(0)
+  await focus.fill(title)
+  await expect(plan).toHaveText('+ 加入明日待办')
+  await shot(page, 'iter45-desktop-review-focus-miku', false, undefined, async () => {
+    await plan.scrollIntoViewIfNeeded()
+    await expect(plan).toBeInViewport({ ratio: 1 })
+    await expect(page.getByText('Ctrl+Enter 完成复盘')).toBeInViewport({ ratio: 1 })
+  })
+  await plan.click()
+  await expect(plan).toHaveText('已加入明日待办')
+  await expect(plan).toBeDisabled()
+  await expect(page.locator('.notice')).toHaveText('已将重点加入明日待办（可撤回）')
+  await focus.press('Control+Enter')
+  await expect(id('summary-modal')).toHaveCount(0)
+  await expect(page.locator('.notice')).toHaveText('已完成今日复盘')
+  expect((await snapshot(page)).data.summaries[today].reviewedAt).toBeTruthy()
+  await page.getByRole('button', { name: '后一天' }).click()
+  await expect(rows(page, title)).toHaveCount(1)
+  await expect(rows(page, title).getByLabel('标记重要')).toHaveAttribute('aria-pressed', 'true')
+  await id('nav-history').click()
+  await expect(id('insights-review-streak')).toHaveText('连续复盘 2 天')
+  await id('digest-tab-month').click()
+  await expect(id('monthly-top-tag')).toHaveText('#开源 1 项')
+  await id('monthly-top-tag').click()
+  await expect(id('search-input')).toHaveValue('#开源')
+})
 
 test('Iteration 44 opens checklists from their rings and undoes workspace cleanup a batch at a time', async ({ desktop: { page, dir } }) => {
   const source = join(dir, 'hygiene.json')

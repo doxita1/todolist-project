@@ -157,6 +157,14 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
     previous = date;
   }
   const currentStreak = previous && diffDays(previous, anchorDate) <= 1 ? run : 0;
+  const hasReview = (date: DateKey) => {
+    const summary = data.summaries[date];
+    return Boolean(summary?.reviewedAt || summary?.reflection?.trim() || summary?.nextDayFocus?.trim());
+  };
+  let reviewStreak = 0;
+  for (let date = hasReview(anchorDate) ? anchorDate : addDays(anchorDate, -1); hasReview(date); date = addDays(date, -1)) {
+    reviewStreak++;
+  }
   const weekdayCompleted: InsightsReport['weekdayCompleted'] = [0, 0, 0, 0, 0, 0, 0];
   const heatmap = Array.from({ length: 28 }, (_, i): HeatmapDay => {
     const date = addDays(start, i);
@@ -169,7 +177,7 @@ export function buildInsightsReport(data: AppData, anchorDate: DateKey): Insight
   });
   const peak = Math.max(...weekdayCompleted);
   return {
-    anchorDate, currentStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags: rankTags(tags),
+    anchorDate, currentStreak, reviewStreak, bestStreak, clearedToday: cleared.has(anchorDate), heatmap, topTags: rankTags(tags),
     weekdayCompleted, bestWeekday: peak ? weekdayCompleted.indexOf(peak) + 1 : null,
     completedLast28: weekdayCompleted.reduce((sum, count) => sum + count, 0),
     focusSecondsLast28,
