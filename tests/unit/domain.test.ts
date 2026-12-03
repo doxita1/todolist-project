@@ -805,6 +805,15 @@ describe('carry-over', () => {
 })
 
 describe('drop, restore and daily templates', () => {
+  it('sets, updates and clears template timing through template-update', () => {
+    let data = addDailyTemplate(createEmptyAppData(), { title: '晨练' })
+    const id = data.templates[0].id
+    for (const [dueTime, estimateMinutes] of [['09:15', 25], ['10:30', 45], [null, null]] as const) {
+      data = reduceCommand(data, { type: 'template-update', id, patch: { dueTime, estimateMinutes } }, new Map())
+      expect(data.templates[0].dueTime).toBe(dueTime ?? undefined)
+      expect(data.templates[0].estimateMinutes).toBe(estimateMinutes ?? undefined)
+    }
+  })
   it.each<[TemplateSchedule, string, string]>([
     [{ kind: 'daily' }, '1111111', '每天'],
     [{ kind: 'weekdays' }, '1111100', '工作日'],

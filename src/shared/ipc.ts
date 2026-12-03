@@ -1,5 +1,5 @@
 import type { MergeStats } from './merge'
-import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TodoPatch, TodoPriority } from './types'
+import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TemplatePatch, TodoPatch, TodoPriority } from './types'
 
 export type Command =
   | { type: 'history-undo' }
@@ -38,7 +38,7 @@ export type Command =
   | {
       type: 'template-update'
       id: string
-      patch: Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
+      patch: TemplatePatch
     }
   | { type: 'template-delete'; id: string }
   | { type: 'materialize-templates'; date: DateKey }

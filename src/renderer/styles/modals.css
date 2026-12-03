@@ -139,3 +139,6 @@
 .catch-up-bulk, .catch-up-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; }
 .catch-up-title span { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
 .catch-up-group .recovery-actions { max-width: 100%; }
+.template-counter { color: var(--soft); font-size: 12px; font-weight: normal; }
+.template-timing { display: flex; gap: 6px; width: min(100%, 15rem); }
+.template-timing input { min-width: 0; flex: 1; }

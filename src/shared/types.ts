@@ -67,6 +67,9 @@ export type TemplateSchedule =
   | { kind: 'weekends' }
   | { kind: 'custom'; days: WeekdayNumber[] };
 
+export type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>> &
+  Pick<TodoPatch, 'dueTime' | 'estimateMinutes'>;
+
 export interface DailyTemplate {
   dueTime?: string;
   estimateMinutes?: number;

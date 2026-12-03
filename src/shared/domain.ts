@@ -3,7 +3,7 @@ import { isValidTimeKey, normalizeEstimateMinutes, normalizeSettings, normalizeT
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
-  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TaskRecurrence, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
+  AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TaskRecurrence, TemplatePatch, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
 } from './types'
 
 export { mergeAppData, type MergeResult, type MergeStats } from './merge'
@@ -644,7 +644,6 @@ type TemplateInput = Pick<DailyTemplate, 'title' | 'dueTime' | 'estimateMinutes'
 function templateTiming({ dueTime, estimateMinutes }: Pick<DailyTemplate, 'dueTime' | 'estimateMinutes'>) {
   return { ...(dueTime !== undefined && { dueTime }), ...(estimateMinutes !== undefined && { estimateMinutes }) }
 }
-type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'priority' | 'enabled' | 'schedule'>>
 
 export function hasTemplateTitle(data: AppData, title: string): boolean {
   const key = title.trim().toLowerCase()
@@ -678,6 +677,12 @@ export function addDailyTemplate(data: AppData, input: TemplateInput, now = new 
 }
 
 export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePatch): AppData {
+  const { dueTime, estimateMinutes } = patch
+  const timing: Pick<DailyTemplate, 'dueTime' | 'estimateMinutes'> = {}
+  if (dueTime === null || dueTime === '') timing.dueTime = undefined
+  else if (isValidTimeKey(dueTime)) timing.dueTime = dueTime
+  if (estimateMinutes === null) timing.estimateMinutes = undefined
+  else if (Number.isInteger(estimateMinutes) && normalizeEstimateMinutes(estimateMinutes) !== undefined) timing.estimateMinutes = estimateMinutes
   return {
     ...data,
     templates: data.templates.map(template => template.id !== id ? template : {
@@ -686,6 +691,7 @@ export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePa
       ...(patch.tags !== undefined && { tags: cleanTags(patch.tags) }),
       ...(patch.priority !== undefined && { priority: patch.priority }),
       ...(patch.enabled !== undefined && { enabled: patch.enabled }),
+      ...timing,
       ...(patch.schedule !== undefined && { schedule: normalizeTemplateSchedule(patch.schedule) }),
     }),
   }

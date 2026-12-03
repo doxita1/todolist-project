@@ -60,6 +60,34 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 58 Android search creation and template timing fit ${theme}`, async ({ page }) => {
+    await page.addInitScript(theme => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+      version: 1, settings: { theme }, templates: [{ title: '每日练琴' }], todos: [],
+    })), theme)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('mobile-nav-inbox').tap()
+    await id('btn-search-open').tap()
+    await id('search-input').fill('采购吉他弦 ~15m #音乐')
+    for (const region of [page.locator('html'), id('search-modal'), id('search-create-today')]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter58-android-search-create-miku-dark.png', scale: 'css', animations: 'disabled' })
+    await id('search-create-today').tap()
+    await expect(id('search-modal')).toHaveCount(0)
+    await expect(id('todo-title').filter({ hasText: '采购吉他弦' })).toHaveText('采购吉他弦')
+    await expectFitsPhone(page.locator('html'))
+    await page.getByRole('button', { name: '设置', exact: true }).tap()
+    await page.getByRole('button', { name: '每日模板', exact: true }).tap()
+    await expect(id('template-enabled-count')).toHaveText('已启用 1/1')
+    await page.getByTitle('重命名模板').tap()
+    for (const region of [page.locator('html'), id('settings-modal'), id('template-enabled-count'), id('template-edit-time'), id('template-edit-estimate')]) await expectFitsPhone(region)
+    await id('template-edit-time').fill('09:15')
+    await id('template-edit-estimate').fill('25')
+    await page.getByRole('button', { name: '保存模板' }).tap()
+    await expect(page.locator('.template-row')).toContainText('09:15')
+    await expect(page.locator('.template-row')).toContainText('~25分')
+  })
+
   test(`Iteration 57 Android: overdue actions and live history fit ${theme}`, async ({ page }) => {
     const recent = addDays(getTodayKey(), -1), older = addDays(recent, -1)
     await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), {
@@ -680,7 +708,7 @@ test('Iteration 41 Android palette expands and collapses Today details by touch'
   for (const [command, expanded] of [['展开全部待办详情', 'true'], ['收起全部待办详情', 'false']] as const) {
     await page.getByTestId('btn-search-open').tap()
     await page.getByTestId('search-input').fill(command)
-    await page.getByRole('option', { name: command }).tap()
+    await page.getByRole('option', { name: command, exact: true }).tap()
     await expect(rows.and(page.locator('[data-expanded="' + expanded + '"]'))).toHaveCount(2)
   }
 })
@@ -1451,7 +1479,7 @@ test('Iteration 25 Android fits habit history in four themes and downloads both 
     await expectFitsPhone(page.locator('.workspace-exports'))
   }
   for (const name of ['sync-code-input', 'settings-export-json-btn', ...archiveFiles.map(file => file.id)]) {
-    await page.getByTestId(name).scrollIntoViewIfNeeded()
+    await page.getByTestId(name).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await expect(page.getByTestId(name)).toBeInViewport({ ratio: 1 })
   }
   const png = await page.screenshot({ path: '.tmp/screenshots/iter25-android-backup-exports.png', animations: 'disabled' })

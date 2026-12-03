@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Inbox, ListChecks } from 'lucide-react'
+import { TimeBadge } from './TaskTime'
 import { addDays, getWeekRange, WEEKDAY_LABELS } from '../shared/date'
 import { formatEstimateDuration, getInboxTodos } from '../shared/reports'
 import type { DateKey } from '../shared/types'
@@ -70,6 +71,8 @@ export default function WeeklyPlanModal({ date, today, jump, goToInbox, close, n
             <strong>{todo.priority === 'high' && <span className="gold" aria-label="重要">★ </span>}{todo.title}</strong>
             <div className="plan-badges">{todo.tags.map(tag => <span className="tag" key={tag}>#{tag}</span>)}
               {!!todo.estimateMinutes && <span className="subbadge">~{formatEstimateDuration(todo.estimateMinutes)}</span>}
+              {todo.dueTime && <TimeBadge time={todo.dueTime} />}
+              {!!todo.subtasks.length && <span className="subbadge"><ListChecks size={12} /> {todo.subtasks.filter(task => task.completed).length}/{todo.subtasks.length}</span>}
             </div>
           </div>
           <div className="plan-assign" role="group" aria-label={'安排' + todo.title}>

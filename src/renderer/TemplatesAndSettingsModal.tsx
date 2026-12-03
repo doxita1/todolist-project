@@ -23,7 +23,7 @@ import { formatEstimateDuration, getWorkspaceStats } from '../shared/reports'
 import { TimeBadge } from './TaskTime'
 import { encodeQrMatrix, type QrMatrix } from '../shared/qr'
 import type { MergeStats } from '../shared/merge'
-import { SOUND_STYLES, type SoundStyle, type AppSettings, type DailyTemplate, type TemplateSchedule } from '../shared/types'
+import { SOUND_STYLES, type SoundStyle, type AppSettings, type DailyTemplate, type TemplatePatch, type TemplateSchedule } from '../shared/types'
 import { chime } from './utils/sound'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
@@ -81,7 +81,9 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(template.title)
   const [schedule, setSchedule] = useState(template.schedule)
-  const update = (patch: Partial<Pick<DailyTemplate, 'title' | 'enabled' | 'priority' | 'tags' | 'schedule'>>) =>
+  const [time, setTime] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const update = (patch: TemplatePatch) =>
     change({ type: 'template-update', id: template.id, patch })
   return (
     <div className="template-row">
@@ -99,7 +101,7 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
           className="inline-form template-form"
           onSubmit={async (e) => {
             e.preventDefault()
-            if (title.trim() && (await update({ title, schedule }))) setEditing(false)
+            if (title.trim() && (await update({ title, schedule, dueTime: time || null, estimateMinutes: minutes ? Number(minutes) : null }))) setEditing(false)
           }}
         >
           <input
@@ -115,6 +117,10 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
             取消
           </button>
           <SchedulePicker value={schedule} onChange={setSchedule} />
+          <div className="template-timing">
+            <input type="time" aria-label="模板计划时间" data-testid="template-edit-time" value={time} onChange={event => setTime(event.target.value)} />
+            <input type="number" min="1" max="480" aria-label="模板预计分钟" data-testid="template-edit-estimate" placeholder="分钟" value={minutes} onChange={event => setMinutes(event.target.value)} />
+          </div>
         </form>
       ) : (
         <div className="template-title">
@@ -144,6 +150,8 @@ function TemplateRow({ template }: { template: DailyTemplate }) {
         onClick={() => {
           setTitle(template.title)
           setSchedule(template.schedule)
+          setTime(template.dueTime ?? '')
+          setMinutes(template.estimateMinutes?.toString() ?? '')
           setEditing(true)
         }}
       >
@@ -486,7 +494,7 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
         {tab === '标签管理' && <TagManagerPanel notify={notify} />}
         {tab === '每日模板' && (
           <section>
-            <h3>每日固定待办模板</h3>
+            <h3>每日固定待办模板 {!!data.templates.length && <small className="template-counter" data-testid="template-enabled-count">已启用 {data.templates.filter(template => template.enabled).length}/{data.templates.length}</small>}</h3>
             <form
               className="inline-form add-template template-form"
               onSubmit={async (e) => {

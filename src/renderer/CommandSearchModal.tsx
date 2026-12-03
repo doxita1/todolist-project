@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BookOpen, CalendarDays, CornerDownLeft, Inbox, Search, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, CornerDownLeft, Inbox, Plus, Search, type LucideIcon } from 'lucide-react'
 import { parseSearchDateJump, searchAll, searchTokens, STATUS_LABELS } from '../shared/reports'
 import type { DateKey, SearchHit } from '../shared/types'
 import { addRecentSearch, clearRecentSearches, loadRecentSearches, saveRecentSearches } from '../shared/recentSearch'
@@ -48,6 +48,7 @@ export interface CommandAction {
 export default function CommandSearchModal({
   close,
   choose,
+  onCreateTask,
   today,
   jump,
   actions,
@@ -56,13 +57,14 @@ export default function CommandSearchModal({
 }: {
   close: () => void
   choose: (hit: SearchHit) => void
+  onCreateTask: (rawText: string) => Promise<void>
   today: DateKey
   jump: (date: DateKey) => void
   actions: CommandAction[]
   initialQuery: string
   isMobile: boolean
 }) {
-  const { data } = useStore()
+  const { data, saving } = useStore()
   const [query, setQuery] = useState(initialQuery)
   const [recent, setRecent] = useState(() => loadRecentSearches())
   const [index, setIndex] = useState(0)
@@ -78,7 +80,9 @@ export default function CommandSearchModal({
   const visible = hits.filter(hit => scope === 'all' || (scope === 'summary' ? hit.type === 'summary' : hit.status === 'pending'))
   const hitStart = dateJump ? 1 : 0
   const matches = term ? actions.filter(action => (action.title + ' ' + action.keywords).toLowerCase().includes(keyword)) : actions.slice(0, 6)
-  const count = hitStart + visible.length + matches.length
+  const canCreate = !!term && !actionMode && !dateJump
+  const createFirst = canCreate && !visible.length
+  const count = hitStart + visible.length + matches.length + Number(canCreate)
   const active = Math.min(index, count - 1)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -102,6 +106,10 @@ export default function CommandSearchModal({
   function option(position: number) {
     return { role: 'option', 'aria-selected': position === active, id: 'hit-' + position } as const
   }
+  const createOption = canCreate && <button {...option(createFirst ? 0 : count - 1)} data-testid="search-create-today"
+    disabled={saving} onClick={() => void onCreateTask(query.trim())}>
+    <Plus size={17} aria-hidden="true" /><span className="hit-content"><strong>新建待办「{query.trim()}」到今天</strong></span>
+  </button>
   return (
     <Modal name="search-modal" label="全局搜索" close={close}>
       <div className="search-field">
@@ -182,10 +190,11 @@ export default function CommandSearchModal({
             </button>
           )
         })}</div>}
+        {createFirst && createOption}
         {!!matches.length && <div role="group" aria-labelledby="action-heading">
           <h3 className="command-heading" id="action-heading">{term ? '快捷指令' : '常用快捷指令'}</h3>
           {matches.map(({ id, title, icon: Icon, run }, offset) => {
-            const position = hitStart + visible.length + offset
+            const position = hitStart + visible.length + Number(createFirst) + offset
             return <button key={id} {...option(position)}
               data-testid="command-action-hit" onClick={() => void run()}>
               <Icon size={17} aria-hidden="true" />
@@ -194,6 +203,7 @@ export default function CommandSearchModal({
             </button>
           })}
         </div>}
+        {!createFirst && createOption}
       </div>
       {!term && <p className="command-hint">输入关键词搜索待办/复盘，或输入 &gt; 查看全部快捷指令</p>}
       {!!term && !count && <p className="search-empty">{actionMode ? '没有匹配的快捷指令' : '没有找到相关记录'}</p>}

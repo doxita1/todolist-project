@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useM
 import { createRoot } from 'react-dom/client'
 import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, ListChecks, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
+import { parseQuickInput } from '../shared/parser'
 import { buildDayChecklistMarkdown, getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
 import { Store, useStore } from './store'
 import type { ResolvedTheme } from './theme'
@@ -538,7 +539,13 @@ function Desktop() {
         {modal === 'weekly-plan' && <WeeklyPlanModal date={view === 'day' ? date : today} {...{ today, notify, jump }}
           goToInbox={() => showView('inbox')} close={() => open('')} />}
         {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent, notify }} close={() => open('')} />}
-        {modal === 'search' && <CommandSearchModal {...{ today, jump, initialQuery, choose }} isMobile={mobile} actions={paletteActions()} close={() => open('')} />}
+        {modal === 'search' && <CommandSearchModal {...{ today, jump, initialQuery, choose }} isMobile={mobile} actions={paletteActions()} close={() => open('')}
+          onCreateTask={async rawText => {
+            if (await change({ type: 'add', text: rawText, date: today, important: false, referenceDate: today })) {
+              await jump(parseQuickInput(rawText, today).date ?? today)
+              notify('已创建待办')
+            }
+          }} />}
         {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}
       </Suspense>
       {/* After first use, keep timer sessions alive while the dialog is closed. */}
