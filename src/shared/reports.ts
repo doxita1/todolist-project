@@ -202,6 +202,13 @@ export function getYearMonthActivity(data: AppData, year: number): Record<number
   return activity;
 }
 
+export function formatCalendarDayTooltip(dateKey: DateKey, mark?: CalendarDayIndicator): string {
+  if (!mark?.total) return `${dateKey} · ${mark?.hasSummary ? '已写复盘' : '暂无安排'}`;
+  const { completed, total, pending, hasSummary } = mark;
+  const progress = !pending && completed === total ? '已日清' : '已完成';
+  return `${dateKey} · ${progress} ${completed}/${total}${pending ? `（待 ${pending}）` : ''}${hasSummary ? ' · 已写复盘' : ''}`;
+}
+
 export function getMonthCalendarIndicators(
   data: AppData, year: number, month: number,
 ): Record<DateKey, CalendarDayIndicator> {
@@ -296,6 +303,17 @@ export function formatFocusDuration(seconds: number): string {
 function completionLine(stats: DayStats): string {
   const rate = `完成率 ${stats.completionRate}%（${stats.completed}/${stats.total}）`;
   return stats.focusSeconds > 0 ? rate + '\n专注时长：' + formatFocusDuration(stats.focusSeconds) : rate;
+}
+
+export function formatSingleTodoMarkdown(todo: TodoItem): string {
+  const note = todo.note?.trim();
+  const metadata = [todo.dueTime, todo.estimateMinutes && `~${todo.estimateMinutes}分`, todo.priority === 'high' && '★',
+    ...todo.tags.map(tag => '#' + inlineText(tag))];
+  return [
+    [`- [${todo.status === 'completed' ? 'x' : ' '}] ${inlineText(todo.title)}`, ...metadata.filter(Boolean)].join(' '),
+    ...todo.subtasks.map(sub => `  - [${sub.completed ? 'x' : ' '}] ${inlineText(sub.title)}`),
+    ...(note ? note.split(/\r\n?|\n/).map(line => '  > ' + line) : []),
+  ].join('\n');
 }
 
 export function formatTodoChecklist(todos: TodoItem[], includeDetails = false): string {

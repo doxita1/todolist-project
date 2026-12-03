@@ -1,7 +1,7 @@
 import { memo, useState, useEffect, useMemo, useRef } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { getMonthCalendarGrid, getTodayKey, parseLocalDate, formatLocalDate } from '../shared/date'
-import { getMonthCalendarIndicators, getYearMonthActivity } from '../shared/reports'
+import { formatCalendarDayTooltip, getMonthCalendarIndicators, getYearMonthActivity } from '../shared/reports'
 import type { AppData } from '../shared/types'
 import { useDateDrop, type Reschedule } from './useDateDrop'
 
@@ -75,6 +75,7 @@ export const MonthCalendar = memo(function MonthCalendar({ data, date, selected,
           <button
             key={cell.dateKey}
             aria-label={cell.dateKey}
+            title={formatCalendarDayTooltip(cell.dateKey, mark)}
             aria-current={cell.dateKey === today ? 'date' : undefined}
             className={`${cell.dateKey === date && selected ? 'picked' : ''} ${cell.inCurrentMonth ? '' : 'outside'}`}
             onClick={() => selectDay(cell.dateKey)}

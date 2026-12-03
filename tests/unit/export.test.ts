@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../../src/shared/export'
-import { buildDailyMarkdownReport, buildDayChecklistMarkdown } from '../../src/shared/reports'
+import { buildDailyMarkdownReport, buildDayChecklistMarkdown, formatCalendarDayTooltip, formatSingleTodoMarkdown, getMonthCalendarIndicators } from '../../src/shared/reports'
 import { validateAndNormalizeAppData } from '../../src/shared/validation'
 
 const today = '2026-12-03'
+
+it('copies one task with a title-first checklist, metadata, subtasks and quoted notes', () => {
+  const [todo] = validateAndNormalizeAppData({ todos: [{ title: '排练灯光' }] }).todos
+  expect(formatSingleTodoMarkdown({ ...todo, note: ' \n ' })).toBe('- [ ] 排练灯光')
+  expect(formatSingleTodoMarkdown({ ...todo, status: 'completed', dueTime: '09:30', estimateMinutes: 25,
+    priority: 'high', tags: ['舞美', '灯光'], note: ' 第一行\r\n\r\n第二行 ', subtasks: [
+      { id: 'first', title: '调光', completed: true }, { id: 'second', title: '走台', completed: false },
+    ] })).toBe('- [x] 排练灯光 09:30 ~25分 ★ #舞美 #灯光\n  - [x] 调光\n  - [ ] 走台\n  > 第一行\n  > \n  > 第二行')
+})
+
+it('describes empty, cleared, partial, archived and reviewed calendar days', () => {
+  const empty = getMonthCalendarIndicators(validateAndNormalizeAppData({}), 2026, 12)[today]
+  expect(formatCalendarDayTooltip(today)).toBe(today + ' · 暂无安排')
+  for (const [total, completed, pending, hasSummary, suffix] of [
+    [0, 0, 0, false, '暂无安排'], [0, 0, 0, true, '已写复盘'], [1, 1, 0, false, '已日清 1/1'],
+    [2, 2, 0, true, '已日清 2/2 · 已写复盘'], [3, 1, 2, false, '已完成 1/3（待 2）'],
+    [3, 1, 2, true, '已完成 1/3（待 2） · 已写复盘'], [1, 0, 0, false, '已完成 0/1'],
+  ] as const) expect(formatCalendarDayTooltip(today, { ...empty, total, completed, pending, hasSummary })).toBe(today + ' · ' + suffix)
+})
 const archiveDates = ['2026-11-03', '2026-11-04', '2026-11-26', '2026-11-27', today, '2026-12-31', '2027-01-01']
 
 it.each([

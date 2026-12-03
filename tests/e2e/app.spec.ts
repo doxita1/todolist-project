@@ -617,6 +617,42 @@ test('Iteration 43 persists motion and chime preferences across an Electron rest
   await expect(id('sound-style-marimba')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('Iteration 54 captures and assigns an idea, then copies its Markdown', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey(), title = '排练灯光'
+  await change(page, { type: 'settings', patch: { theme: 'miku' } })
+  await id('week-strip-toggle').click()
+  await id('week-plan-open').click()
+  await id('weekly-plan-modal').getByRole('button', { name: '下周' }).click()
+  await id('weekly-plan-jump-current').click()
+  await expect(id('weekly-plan-jump-current')).toHaveCount(0)
+  const input = id('weekly-plan-quick-add')
+  await input.fill(title + ' ~25m #舞美 !')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(input).toBeFocused()
+  const item = id('weekly-plan-inbox').getByTestId('weekly-plan-item').filter({ hasText: title })
+  for (const label of ['★', '#舞美', '~25分']) await expect(item).toContainText(label)
+  await shot(page, 'iter54-desktop-weekly-quickadd-miku')
+  await item.getByTestId('weekly-plan-assign-' + today).click()
+  await expect(item).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.calendar').getByRole('button', { name: today, exact: true })).toHaveAttribute('title', today + ' · 已完成 0/1（待 1）')
+  const row = rows(page, title), taskId = (await row.getAttribute('id'))!.slice('todo-'.length)
+  await change(page, { type: 'sub-add', id: taskId, title: '调光' })
+  await change(page, { type: 'edit', id: taskId, patch: { note: '先走台\n再合乐' } })
+  await row.getByTestId('todo-title').click({ button: 'right' })
+  await id('ctx-copy-md').click()
+  await expect.poll(() => clipboard(page)).toBe('- [ ] 排练灯光 ~25分 ★ #舞美\n  - [ ] 调光\n  > 先走台\n  > 再合乐')
+  await expect(page.locator('.notice')).toHaveText('已复制待办内容')
+  await change(page, { type: 'drop', id: taskId, reason: '改期' })
+  await page.getByRole('button', { name: /已顺延 \/ 已放弃/ }).click()
+  await row.getByTestId('todo-title').click({ button: 'right' })
+  await expect(id('ctx-toggle')).toHaveCount(0)
+  await id('ctx-copy-md').click()
+  await expect(page.locator('.notice')).toHaveText('已复制待办内容')
+})
+
 test('Iteration 43 plans the selected week and undoes each assignment atomically', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const today = getTodayKey(), target = getWeekRange(today).dates[1]
@@ -634,7 +670,7 @@ test('Iteration 43 plans the selected week and undoes each assignment atomically
   for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
     await change(page, { type: 'settings', patch: { theme } })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    for (const region of [page.locator('html'), modal, id('weekly-plan-days'), items.first()]) {
+    for (const region of [page.locator('html'), modal, modal.locator('.plan-week-nav'), id('weekly-plan-quick-form'), id('weekly-plan-days'), items.first()]) {
       expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
   }
@@ -975,7 +1011,7 @@ test('Iteration 35 menu follows inbox and completed status, skips disabled templ
   await page.keyboard.press('Enter')
   await expect(row.getByTestId('todo-checkbox')).toBeChecked()
   await open()
-  await expect(id('task-context-menu').getByRole('menuitem')).toHaveText(['恢复待办', '删除待办'])
+  await expect(id('task-context-menu').getByRole('menuitem')).toHaveText(['恢复待办', '复制内容', '删除待办'])
   await id('ctx-delete').click()
   await expect(row).toHaveCount(0)
   await id('toast-undo-btn').click()

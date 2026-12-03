@@ -60,6 +60,30 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 54 weekly quick-add fits Android in ${theme}`, async ({ page }) => {
+    const id = (name: string) => page.getByTestId(name)
+    await page.addInitScript(theme => localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1, settings: { theme } })), theme)
+    await page.goto(origin + '/?platform=android')
+    await id('week-strip-toggle').tap()
+    await id('week-plan-open').tap()
+    const modal = id('weekly-plan-modal')
+    await modal.getByRole('button', { name: '下周' }).tap()
+    await expectFitsPhone(modal.locator('.plan-week-nav'))
+    await id('weekly-plan-jump-current').tap()
+    await expect(id('weekly-plan-jump-current')).toHaveCount(0)
+    const input = id('weekly-plan-quick-add')
+    await input.fill('明天 排练灯光 ~25m #舞美 !')
+    await id('weekly-plan-quick-submit').tap()
+    await expect(input).toBeFocused()
+    await expect(id('weekly-plan-item')).toContainText('明天 排练灯光')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), modal, id('weekly-plan-quick-form'), id('weekly-plan-item')]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') {
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter54-android-weekly-quickadd-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+  })
+
   test(`Iteration 53 Android bulk actions, history checklist and backup freshness fit ${theme}`, async ({ page }) => {
     const today = getTodayKey(), yesterday = addDays(today, -1), target = addDays(today, 3)
     const titles = ['整理访谈摘录', '排练周末的曲目']
@@ -723,6 +747,9 @@ test('Iteration 35 Android long-press sheet fits every theme and selects the hel
         const png = await page.screenshot({ path: '.tmp/screenshots/iter35-android-longpress-sheet-miku-dark.png', animations: 'disabled' })
         expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1688])
         await id('ctx-priority').tap()
+      } else if (theme === 'light') {
+        await id('ctx-copy-md').tap()
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('- [ ] ' + title + ' #音乐')
       } else await menu.getByRole('menuitem', { name: '取消', exact: true }).tap()
       await expect(menu).toHaveCount(0)
     }

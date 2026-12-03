@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarArrowDown, CalendarDays, Check, Copy, Focus, Forward, Inbox, ListChecks, Repeat, Star, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { CalendarArrowDown, CalendarDays, Check, ClipboardCopy, Copy, Focus, Forward, Inbox, ListChecks, Repeat, Star, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { formatSingleTodoMarkdown } from '../shared/reports'
+import { getPlatformRuntime } from './platform/runtime'
 import { hasTemplateTitle } from '../shared/domain'
 import { addDays, getNextMonday } from '../shared/date'
 import type { TodoItem } from '../shared/types'
@@ -32,10 +34,11 @@ type Props = {
   saveTemplate: () => void
   enterBulk?: (id: string) => void
   remove: () => void
+  notify: (message: string) => void
 }
 
 export function TaskContextMenu({ todo, today, isMobile, position, trigger, close, toggle, openFocus, star,
-  schedule, reschedule, duplicate, saveTemplate, enterBulk, remove }: Props) {
+  schedule, reschedule, duplicate, saveTemplate, enterBulk, remove, notify }: Props) {
   const { data, change } = useStore()
   const menu = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDialogElement>(null)
@@ -88,7 +91,7 @@ export function TaskContextMenu({ todo, today, isMobile, position, trigger, clos
     role="menu" aria-label={todo.title} data-testid="task-context-menu" onKeyDown={keydown}
     onContextMenu={event => event.preventDefault()}>
     {isMobile && <header>{todo.title}</header>}
-    {item('toggle', pending ? '完成待办' : '恢复待办', pending ? Check : Undo2, toggle)}
+    {(pending || todo.status === 'completed') && item('toggle', pending ? '完成待办' : '恢复待办', pending ? Check : Undo2, toggle)}
     {pending && <>
       {item('focus', '专注模式', Focus, () => openFocus(todo.id))}
       {item('priority', todo.priority === 'high' ? '取消重要' : '标为重要', Star, star)}
@@ -102,6 +105,14 @@ export function TaskContextMenu({ todo, today, isMobile, position, trigger, clos
         {item('move-tomorrow', '排入明天', CalendarDays, () => reschedule(todo.id, addDays(today, 1)))}
       </>}
       <hr />
+    </>}
+    {item('copy-md', '复制内容', ClipboardCopy, async () => {
+      try {
+        await getPlatformRuntime().copyText(formatSingleTodoMarkdown(todo))
+        notify('已复制待办内容')
+      } catch { notify('复制失败，请重试') }
+    })}
+    {pending && <>
       {item('duplicate', '复制一份', Copy, duplicate)}
       {item('template', exists ? '已有同名模板' : '存为每日模板', Repeat, saveTemplate, exists)}
       {enterBulk && item('enter-bulk', '进入批量整理', ListChecks, () => enterBulk(todo.id))}

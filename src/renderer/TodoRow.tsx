@@ -275,8 +275,9 @@ export const TodoRow = memo(function TodoRow({
   async function saveTemplate() {
     if (await change({ type: 'template-from-todo', id })) notify('已存为每日模板，可在设置中调整周期')
   }
-  const canOpenMenu = !bulk && !editing && !editingSub && (done || active)
-  const canSwipe = isMobile && canOpenMenu && !open
+  const canOpenMenu = !bulk && !editing && !editingSub
+  const canHold = isMobile && canOpenMenu && !open
+  const canSwipe = canHold && (done || active)
   const swipe = useRowSwipe(canSwipe, right => {
     if (right) {
       // The mobile runtime already provides the completion impact.
@@ -287,7 +288,7 @@ export const TodoRow = memo(function TodoRow({
   }, (x, y) => {
     void getPlatformRuntime().haptic?.('light')
     openMenu(id, x, y)
-  })
+  }, canHold)
   useImperativeHandle(shortcuts, () => ({
     handle(key) {
       switch (key) {
@@ -635,7 +636,7 @@ export const TodoRow = memo(function TodoRow({
       )}
     </article>
     {menuPosition && canOpenMenu && <TaskContextMenu position={menuPosition} trigger={swipe.row.current} close={closeMenu}
-      {...{ todo, today, isMobile, toggle, openFocus, star, schedule, reschedule, duplicate, saveTemplate, enterBulk, remove }} />}
+      {...{ todo, today, isMobile, toggle, openFocus, star, schedule, reschedule, duplicate, saveTemplate, enterBulk, remove, notify }} />}
     </>
   )
 })

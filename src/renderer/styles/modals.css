@@ -86,7 +86,7 @@
 .weekly-plan-modal { width: min(650px, calc(100vw - 36px)); }
 .weekly-plan-modal .sheet-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
 .weekly-plan-modal .sheet-head h2 { margin: 0; }
-.plan-week-nav { display: flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; font-size: 12px; }
+.plan-week-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; font-size: 12px; }
 .plan-week-nav button { gap: 1px; padding: 6px 2px; color: var(--soft); font-size: inherit; }
 .plan-days, .plan-assign { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .plan-days button {
@@ -100,6 +100,10 @@
 .plan-days [aria-current='date'] { border-color: var(--blue); background: var(--tint); }
 .plan-days [aria-current='date'] b, .plan-assign [aria-current='date'] { color: var(--blue); }
 .plan-inbox { margin-top: 24px; }
+.plan-quick-add { display: flex; gap: 6px; align-items: stretch; }
+.plan-quick-add input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); text-overflow: ellipsis; }
+.plan-quick-add button { min-width: 40px; border-radius: 8px; background: var(--tint); color: var(--blue); font-size: 18px; }
+.mobile-layout .plan-quick-add button { min-width: 44px; min-height: 44px; }
 .plan-inbox h3 { display: flex; align-items: baseline; gap: 8px; }
 .plan-inbox h3 small { margin: 0; color: var(--soft); font-size: 12px; font-weight: 400; }
 .plan-inbox ul { margin: 9px 0 0; padding: 0; list-style: none; }

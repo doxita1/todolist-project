@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react'
 import { addDays, getWeekRange, WEEKDAY_LABELS } from '../shared/date'
 import { formatEstimateDuration, getInboxTodos } from '../shared/reports'
@@ -16,8 +16,19 @@ export default function WeeklyPlanModal({ date, today, jump, goToInbox, close, n
 }) {
   const { data: { todos }, dayStats, change, saving } = useStore()
   const [anchor, setAnchor] = useState(date)
+  const [draft, setDraft] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const week = getWeekRange(anchor)
   const inbox = useMemo(() => getInboxTodos({ todos }).filter(todo => todo.status === 'pending'), [todos])
+
+  function quickAdd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || saving) return
+    void change({ type: 'add', text, date: null, important: false, referenceDate: today, ignoreDateParse: true })
+    setDraft('')
+    input.current?.focus()
+  }
 
   async function assign(id: string, day: DateKey, weekday: string) {
     if (await change({ type: 'schedule', id, date: day })) {
@@ -32,6 +43,7 @@ export default function WeeklyPlanModal({ date, today, jump, goToInbox, close, n
         <button onClick={() => setAnchor(addDays(anchor, -7))}><ChevronLeft size={14} />上周</button>
         <span>{week.start.slice(5).replace('-', '.')} – {week.end.slice(5).replace('-', '.')}</span>
         <button onClick={() => setAnchor(addDays(anchor, 7))}>下周<ChevronRight size={14} /></button>
+        {week.start !== getWeekRange(today).start && <button data-testid="weekly-plan-jump-current" onClick={() => setAnchor(today)}>本周</button>}
       </nav>
     </header>
     <div className="sheet-body">
@@ -48,6 +60,11 @@ export default function WeeklyPlanModal({ date, today, jump, goToInbox, close, n
       </div>
       <section className="plan-inbox" data-testid="weekly-plan-inbox">
         <h3>待定池 <small>{inbox.length} 项</small></h3>
+        <form className="plan-quick-add" data-testid="weekly-plan-quick-form" onSubmit={quickAdd}>
+          <input ref={input} value={draft} onChange={event => setDraft(event.target.value)} data-testid="weekly-plan-quick-add"
+            aria-label="快速记入待定池" placeholder="顺手记一条新想法到待定池（支持 #标签、~30m、!）…" />
+          <button type="submit" data-testid="weekly-plan-quick-submit" aria-label="添加到待定池" disabled={!draft.trim() || saving}>+</button>
+        </form>
         {inbox.length ? <ul>{inbox.map(todo => <li key={todo.id} data-testid="weekly-plan-item">
           <div className="plan-task">
             <strong>{todo.priority === 'high' && <span className="gold" aria-label="重要">★ </span>}{todo.title}</strong>

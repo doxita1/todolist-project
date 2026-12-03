@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, type MouseEvent, type PointerEven
 
 const threshold = 72
 
-export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, onHold: (x: number, y: number) => void) {
+export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, onHold: (x: number, y: number) => void, holdEnabled = enabled) {
   const row = useRef<HTMLElement>(null)
   const face = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ id: number; x: number; y: number; locked: boolean } | null>(null)
@@ -42,7 +42,7 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, 
   }
   useLayoutEffect(() => {
     const element = row.current
-    if (!enabled || !element) return reset()
+    if (!enabled || !element) return reset
     // React's delegated touchmove is passive. Cancel only a locked horizontal
     // drag so Chromium doesn't synthesize a fling or click on release.
     element.addEventListener('touchmove', move, { passive: false })
@@ -50,12 +50,12 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, 
       element.removeEventListener('touchmove', move)
       reset()
     }
-  }, [enabled])
+  }, [enabled, holdEnabled])
 
   function start(event: ReactTouchEvent) {
     gesture.current = null
     if (event.touches.length > 1) cancelHold()
-    if (event.touches.length !== 1) return
+    if (!enabled || event.touches.length !== 1) return
     const touch = event.touches[0]
     gesture.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY, locked: false }
   }
@@ -97,7 +97,7 @@ export function useRowSwipe(enabled: boolean, commit: (right: boolean) => void, 
     row, face,
     handlers: {
       onPointerDownCapture: () => { held.current = false },
-      ...(enabled && {
+      ...(holdEnabled && {
         onTouchStart: start, onTouchEnd: end, onTouchCancel: reset,
         onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: cancelHold,
         onPointerLeave: cancelHold, onPointerCancel: reset,
