@@ -71,6 +71,95 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 47 extracts whole or selected scratchpad lines with one-step undo', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const note = '- 整理周报 #工作 ~20m\n- 预约牙医'
+  const input = id('day-note-input'), extract = id('day-note-extract-btn')
+  await id('day-note-toggle').click()
+  await expect(extract).toHaveCount(0)
+  await input.fill(note)
+  await extract.click()
+  await expect(page.locator('.notice')).toHaveText('已从便签转为 2 项待办（可撤回）')
+  const report = rows(page, '整理周报'), dentist = rows(page, '预约牙医')
+  await expect(report.locator('.tag')).toHaveText('#工作')
+  await expect(report.getByTestId('todo-estimate-badge')).toHaveText('~20分')
+  await expect(dentist).toBeVisible()
+  await expect(input).toHaveValue(note)
+  await page.keyboard.press('Control+z')
+  await expect(id('todo-row')).toHaveCount(0)
+  await expect(input).toHaveValue(note)
+
+  await input.focus()
+  await input.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.indexOf('\n') + 1, el.value.length))
+  await extract.click()
+  await expect(dentist).toBeVisible()
+  await expect(report).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(id('todo-row')).toHaveCount(0)
+  await input.press('Control+End')
+  await extract.click()
+  await expect(report).toBeVisible()
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), id('day-note-card'), id('day-note-card').locator('header')]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter47-desktop-note-extract-miku', false, undefined, async () => {
+    for (const region of [extract, report, dentist]) await expect(region).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test('Iteration 47 moves tasks between Today and Inbox using the sidebar and opens weekly planning', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const title = '整理周报', row = rows(page, title), inbox = id('nav-inbox'), today = id('nav-today')
+  await add(page, title + ' ~20m')
+  await row.hover()
+  await page.mouse.down()
+  await inbox.hover()
+  await inbox.hover()
+  await expect(inbox).toHaveAttribute('data-drop-active', 'true')
+  await page.mouse.up()
+  await expect(inbox).not.toHaveAttribute('data-drop-active', 'true')
+  await expect(row).toHaveCount(0)
+  await expect(page.locator('.notice')).toHaveText('已移入待定池')
+  await inbox.click()
+  await expect(row).toBeVisible()
+  const subtitle = id('inbox-subtitle'), plan = id('inbox-week-plan')
+  await expect(subtitle).toHaveText('共 1 项待排期 · 预计 ~20分')
+  for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), page.locator('.kicker'), subtitle]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await plan.click()
+  const modal = id('weekly-plan-modal')
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: '关闭弹窗' }).click()
+  await row.dragTo(today)
+  await expect(subtitle).toHaveText('先记下来，再为它选一个日子。')
+  await expect(plan).toHaveCount(0)
+  await today.click()
+  await expect(row).toBeVisible()
+  await row.dragTo(today)
+  await page.keyboard.press('Control+z')
+  await expect(row).toHaveCount(0)
+  await inbox.click()
+  await expect(row).toBeVisible()
+  await row.dragTo(inbox)
+  await page.keyboard.press('Control+z')
+  await expect(row).toHaveCount(0)
+  await today.click()
+  await add(page, '明天 确认会场')
+  await id('nav-upcoming').click()
+  await id('upcoming-todo-row').dragTo(today)
+  await today.click()
+  await expect(rows(page, '确认会场')).toBeVisible()
+})
+
 test('Iteration 46 focus saves inline notes and starts a fresh five-minute session', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const title = '整理田野录音', url = 'https://example.org/field-notes', note = '标记清晨的鸟鸣，再听一遍。\n' + url

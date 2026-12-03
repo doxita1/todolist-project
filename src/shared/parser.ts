@@ -1,5 +1,5 @@
 import { addDays, getTodayKey, isValidDateKey, mondayOffset } from './date';
-import type { DateKey, ParsedQuickInput, TaskRecurrence } from './types';
+import type { BatchAddItem, DateKey, ParsedQuickInput, TaskRecurrence } from './types';
 import { isValidTimeKey, normalizeEstimateMinutes } from './validation';
 
 const offsets = new Map([
@@ -193,6 +193,22 @@ export function parseBulkTodoLines(raw: string, referenceDate = getTodayKey(), o
   return Array.from(checklistLines(raw), ({ text, completed }) => ({
     ...parseQuickInput(text, referenceDate, options), completed,
   }));
+}
+
+export function toBatchAddItem(line: ParsedBulkLine, defaultDate: DateKey | null): BatchAddItem {
+  const date = line.date ?? defaultDate;
+  const { title, tags, priority, completed, recurrence, estimateMinutes, dueTime } = line;
+  return { title, tags, priority, completed, recurrence, estimateMinutes, dueTime, date, bucket: date === null ? 'inbox' : 'day' };
+}
+
+export function extractNoteLinesToBatchItems(note: string, today: DateKey, date: DateKey,
+  selection?: { selectionStart: number; selectionEnd: number } | null): BatchAddItem[] {
+  const selected = selection && note.slice(selection.selectionStart, selection.selectionEnd).trim();
+  const source = selected || note.trim();
+  if (!source) return [];
+  const lines = parseBulkTodoLines(source, today);
+  if (!lines.length) lines.push({ ...parseQuickInput(source, today), completed: false });
+  return lines.map(line => toBatchAddItem(line, date));
 }
 
 export function mergeBulkTodoText(raw: string): string {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type Ref } from 'react'
 import { Inbox } from 'lucide-react'
-import { getInboxTodos } from '../shared/reports'
+import { formatEstimateDuration, getInboxTodos } from '../shared/reports'
 import { QuickAddBar } from './QuickAddBar'
 import { TodoList, type SetListDetails } from './TodoList'
 import { useStore } from './store'
@@ -16,6 +16,7 @@ export function InboxView({
   bulkExitRef,
   detailsRef,
   openFocus,
+  openPlan,
   notify,
 }: {
   today: string
@@ -28,13 +29,16 @@ export function InboxView({
   bulkExitRef: Ref<() => boolean>
   detailsRef: Ref<SetListDetails>
   openFocus: (id: string) => void
+  openPlan: () => void
   notify: (message: string) => void
 }) {
   const { data } = useStore()
   const items = useMemo(() => getInboxTodos(data), [data])
   const tags = useMemo(() => [...new Set(items.flatMap(todo => todo.tags))], [items])
   const hasImportant = items.some(todo => todo.priority === 'high')
-  const pendingCount = items.filter(todo => todo.status === 'pending').length
+  const pending = items.filter(todo => todo.status === 'pending')
+  const pendingCount = pending.length
+  const pendingMinutes = pending.reduce((sum, todo) => sum + (todo.estimateMinutes ?? 0), 0)
   const [tag, setTag] = useState('')
   const [important, setImportant] = useState(false)
   const [priorityFirst, setPriorityFirst] = useState(false)
@@ -53,11 +57,13 @@ export function InboxView({
       <div className="eyebrow kicker">
         <i />
         灵感收集 <span>/ INBOX</span>
+        {pendingCount > 0 && <button className="quiet-btn kicker-plan" data-testid="inbox-week-plan" onClick={openPlan}>规划本周</button>}
       </div>
       <div className="headline">
         <div>
           <h1>待定池</h1>
-          <p>先记下来，再为它选一个日子。</p>
+          <p data-testid="inbox-subtitle">{pendingCount ? `共 ${pendingCount} 项待排期` : '先记下来，再为它选一个日子。'}
+            {pendingMinutes > 0 && ` · 预计 ~${formatEstimateDuration(pendingMinutes)}`}</p>
         </div>
         <div className="sun-art">
           <Inbox strokeWidth={1} />

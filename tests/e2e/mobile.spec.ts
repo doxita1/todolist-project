@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addDays, formatChineseDateLabel, getTodayKey, getWeekRange } from '../../src/shared/date'
+import { createEmptyAppData } from '../../src/shared/validation'
 import { checkInsights, insightsHistory, reviewHistory } from './insights-fixture'
 import { checkMonthlyCard, monthlyHistory } from './monthly-fixture'
 import { checkOfflineMerge } from './merge-fixture'
@@ -59,6 +60,45 @@ async function expectFitsPhone(region: Locator) {
 }
 
 for (const theme of ['light', 'dark', 'miku', 'miku-dark'] as const) {
+  test(`Iteration 47 Android extracts scratchpad tasks and opens Inbox planning by touch in ${theme}`, async ({ page }) => {
+    const data = createEmptyAppData()
+    data.settings.theme = theme
+    await page.addInitScript(seed => localStorage.setItem('dayclear:v1:data', JSON.stringify(seed)), data)
+    await page.goto(origin + '/?platform=android')
+    const id = (name: string) => page.getByTestId(name)
+    const note = '- 整理周报 #工作 ~20m\n- 预约牙医'
+    const card = id('day-note-card'), input = id('day-note-input'), extract = id('day-note-extract-btn')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await id('day-note-toggle').tap()
+    await expect(extract).toHaveCount(0)
+    await input.tap()
+    await input.fill(note)
+    await extract.tap()
+    await expect(input).toHaveValue(note)
+    await expect(id('todo-title')).toHaveText(['整理周报', '预约牙医'])
+    await expect(id('todo-estimate-badge')).toHaveText('~20分')
+    for (const region of [page.locator('html'), card, card.locator('header'), extract]) await expectFitsPhone(region)
+    if (theme === 'miku-dark') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      for (const row of await id('todo-row').all()) await expect(row).toBeInViewport({ ratio: 1 })
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter47-android-note-extract-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await id('mobile-nav-inbox').tap()
+    const subtitle = id('inbox-subtitle'), plan = id('inbox-week-plan')
+    await expect(subtitle).toHaveText('先记下来，再为它选一个日子。')
+    await expect(plan).toHaveCount(0)
+    await id('inbox-add-input').fill('挑选照片')
+    await id('quick-add-submit').tap()
+    await expect(subtitle).toHaveText('共 1 项待排期')
+    await id('inbox-add-input').fill('冲洗胶卷 ~1.5h')
+    await id('quick-add-submit').tap()
+    await expect(subtitle).toHaveText('共 2 项待排期 · 预计 ~1小时30分')
+    for (const region of [page.locator('html'), page.locator('.kicker'), subtitle, plan]) await expectFitsPhone(region)
+    await plan.tap()
+    await expect(id('weekly-plan-modal')).toBeVisible()
+  })
+
   test(`Iteration 46 Android saves focus notes and sorts upcoming effort by touch in ${theme}`, async ({ page }) => {
     const data = timedUpcomingSchedule(getTodayKey())
     data.settings.theme = theme

@@ -198,6 +198,15 @@ function Desktop() {
       setDestination({ date, moveLabel: source === 'details' ? '已排期至' : '已调整至' })
     }
   })
+  const moveToInbox = useEventCallback(async (id: string) => {
+    const todo = data.todos.find(item => item.id === id)
+    if (todo?.status !== 'pending' || todo.bucket === 'inbox') return
+    if (await change({ type: 'inbox', id })) {
+      setDeletion(undefined)
+      setDestination(undefined)
+      notify('已移入待定池')
+    }
+  })
   useEffect(() => {
     if (!notice) return
     toast.current?.showPopover()
@@ -372,17 +381,17 @@ function Desktop() {
         <TitleBar date={date} select={select} search={() => open('search')} undo={undo} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate, reschedule }} upcomingCount={agenda.totalPending} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
+          <Sidebar {...{ view, date, select, navigate, reschedule, moveToInbox }} upcomingCount={agenda.totalPending} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
         )}
         <div className="main-canvas">
         <main className="scroll" id="main-canvas">
           <div className="content">
             {view === 'inbox' && !compact ? (
               <InboxView {...{ today, reschedule, bulkExitRef, detailsRef }} highlight={highlight} removed={removed} afterAdd={afterAdd}
-                isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
+                isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} openPlan={() => open('weekly-plan')} />
             ) : view === 'upcoming' && !compact ? (
               <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
-                openPlan={() => open('weekly-plan')} goToInbox={() => navigate('inbox')} /></Suspense>
+                isMobile={mobile} openPlan={() => open('weekly-plan')} goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }}
                 searchTag={tag => open('search', date, '#' + tag)} /></Suspense>

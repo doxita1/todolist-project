@@ -3,8 +3,8 @@ import { Plus, Star, CornerDownLeft, CalendarDays, Clock, Repeat, X } from 'luci
 import { getTodayKey, RECURRENCE_LABELS } from '../shared/date'
 import { getFrequentTags, hasPendingDuplicateTitle } from '../shared/domain'
 import { formatEstimateDuration } from '../shared/reports'
-import type { BatchAddItem, DateKey } from '../shared/types'
-import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, toggleTagInQuickInput, type ParsedBulkLine } from '../shared/parser'
+import type { DateKey } from '../shared/types'
+import { applyQuickDateToken, mergeBulkTodoText, parseBulkTodoLines, parseQuickDraft, toBatchAddItem, toggleTagInQuickInput, type ParsedBulkLine } from '../shared/parser'
 import { PasteSplitBanner } from './PasteSplitBanner'
 import { useStore } from './store'
 
@@ -110,12 +110,7 @@ export function QuickAddBar({
     if (!paste || busy.current) return
     busy.current = true
     setSplitting(true)
-    const items = paste.lines.map((line): BatchAddItem => {
-      const target = line.date ?? date
-      return { title: line.title, tags: line.tags, priority: line.priority, completed: line.completed,
-        recurrence: line.recurrence, estimateMinutes: line.estimateMinutes, dueTime: line.dueTime,
-        bucket: target === null ? 'inbox' : 'day', date: target }
-    })
+    const items = paste.lines.map(line => toBatchAddItem(line, date))
     try {
       if (await change({ type: 'batch-add', items })) {
         const target = items[0].date

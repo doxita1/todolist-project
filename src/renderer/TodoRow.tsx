@@ -27,7 +27,7 @@ import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { DetailTime, TimeBadge } from './TaskTime'
 import { useStore } from './store'
 import { isMikuTheme } from './theme'
-import type { Reschedule } from './useDateDrop'
+import { startTodoDrag, todoDragType, type Reschedule } from './useDateDrop'
 import { chime } from './utils/sound'
 import { getPlatformRuntime } from './platform/runtime'
 import { useRowSwipe } from './useRowSwipe'
@@ -324,16 +324,14 @@ export const TodoRow = memo(function TodoRow({
       draggable={active && !bulk && !isMobile && !editing && !editingSub}
       onDragStart={(event) => {
         if (!active || bulk || isMobile) return
-        event.dataTransfer.effectAllowed = 'move'
-        event.dataTransfer.setData('application/dayclear', id)
-        event.dataTransfer.setData('text/plain', id)
+        startTodoDrag(event.dataTransfer, id)
       }}
       onDragOver={(event) => {
-        if (!reorderLocked && !bulk && active && event.dataTransfer.types.includes('application/dayclear')) event.preventDefault()
+        if (!reorderLocked && !bulk && active && event.dataTransfer.types.includes(todoDragType)) event.preventDefault()
       }}
       onDrop={(event) => {
         event.preventDefault()
-        const from = event.dataTransfer.getData('application/dayclear')
+        const from = event.dataTransfer.getData(todoDragType)
         if (!reorderLocked && !bulk && active && from) reorder(from, id)
       }}
     >

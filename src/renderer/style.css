@@ -374,6 +374,7 @@ aside footer {
 .kicker {
   color: var(--blue);
 }
+.kicker-plan { margin-inline-start: auto; letter-spacing: normal; }
 .kicker i {
   width: 16px;
   height: 2px;

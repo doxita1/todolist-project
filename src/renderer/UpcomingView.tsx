@@ -7,16 +7,18 @@ import { QuickAddBar } from './QuickAddBar'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { TimeBadge } from './TaskTime'
 import { useStore } from './store'
+import { startTodoDrag } from './useDateDrop'
 import { chime } from './utils/sound'
 import './styles/upcoming.css'
 
-export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify, openPlan }: {
+export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify, openPlan, isMobile }: {
   agenda: UpcomingAgenda
   today: DateKey
   select: (date: DateKey, taskId?: string) => void
   afterAdd: (destination?: DateKey, message?: string) => void
   goToInbox: () => void
   openPlan: () => void
+  isMobile: boolean
   notify: (message: string) => void
 }) {
   const { data, change, theme } = useStore()
@@ -59,7 +61,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
 
   return <div className="upcoming">
     <div className="eyebrow kicker"><i />近期排期 <span>/ UPCOMING</span>
-      <button className="quiet-btn upcoming-plan" data-testid="upcoming-week-plan" onClick={openPlan}>规划本周</button>
+      <button className="quiet-btn kicker-plan" data-testid="upcoming-week-plan" onClick={openPlan}>规划本周</button>
     </div>
     <div className="headline">
       <div>
@@ -90,7 +92,8 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
             打开当天 <ArrowRight size={13} />
           </button>
         </header>
-        <ul>{group.items.map(todo => <li key={todo.id} className="upcoming-row" data-testid="upcoming-todo-row">
+        <ul>{group.items.map(todo => <li key={todo.id} className="upcoming-row" data-testid="upcoming-todo-row"
+          draggable={!isMobile} onDragStart={event => { if (!isMobile) startTodoDrag(event.dataTransfer, todo.id) }}>
           <button role="checkbox" aria-checked={false} aria-label={'完成 ' + todo.title}
             className={'check' + (todo.priority === 'high' ? ' priority' : '')} onClick={() => complete(todo)} />
           <div className="upcoming-task">

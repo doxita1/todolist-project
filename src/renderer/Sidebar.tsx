@@ -3,7 +3,7 @@ import { MonthCalendar } from './MonthCalendar'
 import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, CalendarRange, Settings2, Check, CircleHelp } from 'lucide-react'
 import { isMikuTheme } from './theme'
 import { getTodayKey } from '../shared/date'
-import type { Reschedule } from './useDateDrop'
+import { useTodoDrop, type Reschedule } from './useDateDrop'
 import { useStore } from './store'
 export type View = 'day' | 'upcoming' | 'inbox' | 'history'
 export function Sidebar({
@@ -15,6 +15,7 @@ export function Sidebar({
   settings,
   shortcuts,
   reschedule,
+  moveToInbox,
 }: {
   view: View
   upcomingCount: number
@@ -24,6 +25,7 @@ export function Sidebar({
   settings: () => void
   shortcuts: () => void
   reschedule: Reschedule
+  moveToInbox: (id: string) => void
 }) {
   const { data, dayStats, theme, change, saving, error } = useStore(),
     today = getTodayKey(),
@@ -31,6 +33,7 @@ export function Sidebar({
     inboxCount = useMemo(() => data.todos.filter(todo => todo.bucket === 'inbox').length, [data.todos])
 
   const alternateTheme = theme === 'dark' ? 'light' : 'dark'
+  const drop = useTodoDrop()
 
   return (
     <aside>
@@ -42,7 +45,7 @@ export function Sidebar({
           <span>/ WORKSPACE</span>
         )}
       </div>
-      <nav>
+      <nav className="nav">
         {(
           [
             {
@@ -67,6 +70,8 @@ export function Sidebar({
             key={item.id}
             data-testid={'nav-' + item.test}
             className={view === item.id ? 'selected' : ''}
+            {...(item.id === 'day' && drop('day', id => reschedule(id, today)))}
+            {...(item.id === 'inbox' && drop('inbox', moveToInbox))}
             onClick={() => (item.id === 'day' ? select(today) : navigate(item.id))}
           >
             <item.icon />

@@ -21,6 +21,7 @@
   background: var(--card);
 }
 .day-note-card header, .day-note-card h2 { display: flex; align-items: center; gap: 6px; }
+.day-note-card header { flex-wrap: wrap; }
 .day-note-card h2 { margin: 0 auto 0 0; font-size: 13px; font-weight: 600; }
 .day-note-card h2 svg { color: var(--blue); }
 .day-note-card small, .day-note-card header button { color: var(--soft); font-size: 11px; }
@@ -99,7 +100,7 @@
 .week-load { position: absolute; inset: auto auto 0 0; height: 2px; background: var(--miku-deep, var(--blue)); }
 .week-clear { width: 14px; height: 14px; padding: 2px; border-radius: 50%; color: white; background: var(--miku-deep, #287951); stroke-width: 3; }
 .week-empty { width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
-:is(.week-day, .calendar .grid button)[data-drop-active='true'] {
+:is(.nav button, .week-day, .calendar .grid button)[data-drop-active='true'] {
   background: var(--tint);
   outline: 1px dashed var(--miku-deep, var(--blue));
   outline-offset: -2px;

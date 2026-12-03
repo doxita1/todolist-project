@@ -1,5 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyQuickDateToken, mergeBulkTodoText, parseBulkSubtaskLines, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
+import { applyQuickDateToken, extractNoteLinesToBatchItems, mergeBulkTodoText, parseBulkSubtaskLines, parseBulkTodoLines, parseQuickDraft, parseQuickInput, toggleTagInQuickInput } from '../../src/shared/parser';
+
+describe('scratchpad extraction', () => {
+  const today = '2026-12-02', date = '2026-12-07';
+  const note = '- 整理周报 #工作 ! ~20m\n  \n- 明天 09:30 每周 预约牙医';
+  const first = { title: '整理周报', bucket: 'day', date, tags: ['工作'], priority: 'high', estimateMinutes: 20 };
+  const second = { title: '预约牙医', bucket: 'day', date: '2026-12-03', dueTime: '09:30', recurrence: 'weekly' };
+
+  it('defaults to the note date and resolves relative dates from today', () => {
+    expect(extractNoteLinesToBatchItems(note, today, date)).toMatchObject([first, second]);
+  });
+  it('uses only selected text, falling back to the full note for a whitespace selection', () => {
+    const selectionStart = note.lastIndexOf('-');
+    expect(extractNoteLinesToBatchItems(note, today, date, { selectionStart, selectionEnd: note.length }))
+      .toMatchObject([second]);
+    expect(extractNoteLinesToBatchItems(note, today, date, { selectionStart: selectionStart - 3, selectionEnd: selectionStart }))
+      .toMatchObject([first, second]);
+  });
+  it('skips empty input and preserves a literal line when checklist parsing yields nothing', () => {
+    expect(extractNoteLinesToBatchItems('  \n ', today, date)).toEqual([]);
+    expect(extractNoteLinesToBatchItems(' --- ', today, date)).toMatchObject([{ title: '---', date }]);
+  });
+});
 
 it('splits checklist titles literally, preserves completion, and caps nonempty items', () => {
   const raw = ' - [X] 明天 09:00 #原文  \r\n- [ ] 第二步\n3. 第三步\n① ☑ 第四步\n1) 五\n• 六\n* 七\n- [ ]\n\n1.5 公斤';
