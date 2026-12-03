@@ -9,7 +9,7 @@ const commandLabels = {
   complete: '完成待办', 'batch-complete': '批量完成待办', delete: '删除待办', 'batch-delete': '批量删除待办',
   carry: '顺延待办', 'batch-carry': '批量顺延待办', 'carry-all': '顺延未完成项', 'carry-recent': '顺延未完成项',
   inbox: '移入待定池', 'batch-inbox': '移入待定池', move: '调整排期', 'batch-move': '调整排期',
-  drop: '放弃待办', restore: '恢复待办', order: '调整排序', duplicate: '复制待办',
+  schedule: '安排待定池待办', drop: '放弃待办', restore: '恢复待办', order: '调整排序', duplicate: '复制待办',
   'sub-add': '子任务变更', 'sub-edit': '子任务变更', 'sub-toggle': '子任务变更', 'sub-delete': '子任务变更',
   'sub-promote': '子任务变更', 'subtask-reorder': '子任务变更', 'subtask-clear-completed': '子任务变更',
   'sub-batch-add': '批量添加子任务',
@@ -209,6 +209,9 @@ function applyEdit(data: AppData, command: Command): AppData {
         ? domain.toggleTodoComplete(data, command.id) : data
     case 'inbox':
       return domain.moveTodoToInbox(data, command.id)
+    case 'schedule':
+      return data.todos.some(todo => todo.id === command.id && todo.bucket === 'inbox' && todo.status === 'pending')
+        ? domain.moveTodoToDate(data, command.id, command.date) : data
     case 'move':
       return domain.moveTodoToDate(data, command.id, command.date)
     case 'carry':

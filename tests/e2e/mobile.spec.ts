@@ -52,6 +52,68 @@ async function expectFitsPhone(region: Locator) {
   })).toBe(true)
 }
 
+test('Iteration 43 Android plans offline by touch and fits weekly and sound controls in every theme', async ({ page, context }) => {
+  const today = getTodayKey(), target = getWeekRange(today).dates[4]
+  const titles = ['校对歌单', '试录副歌', '翻阅巡演笔记', '绘制灯光草图', '整理合成器音色']
+  await page.addInitScript(tasks => localStorage.setItem('dayclear:v1:data', JSON.stringify({ version: 1,
+    todos: tasks.map((title, i) => ({ title, bucket: 'inbox', order: i, estimateMinutes: 30,
+      tags: [i % 2 ? '设计' : '音乐'], priority: i % 2 ? 'high' : 'normal' })),
+  })), titles)
+  await page.goto(origin + '/?platform=android')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  const id = (name: string) => page.getByTestId(name)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const themes = ['light', 'dark', 'miku', 'miku-dark']
+  for (const [index, theme] of themes.entries()) {
+    if (index) await button('切换主题').tap()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await button('设置').tap()
+    await button('通用设置').tap()
+    if (!index) {
+      await expect(id('sound-style-picker')).toHaveCount(0)
+      await id('setting-reduced-motion').tap()
+      await page.getByRole('switch', { name: '勾选完成轻提示音' }).tap()
+    }
+    await expect(id('setting-reduced-motion')).toBeChecked()
+    for (const control of [id('setting-reduced-motion'), id('sound-style-picker'), id('sound-preview-btn')]) {
+      await control.scrollIntoViewIfNeeded()
+      await expectFitsPhone(control)
+    }
+    for (const region of [page.locator('html'), id('settings-modal'), id('settings-modal').locator('.sheet-body')]) {
+      await expectFitsPhone(region)
+    }
+    await expectSingleRow(id('sound-style-picker').getByRole('button'))
+    await button('关闭弹窗').tap()
+    if (!index) {
+      await id('week-strip-toggle').tap()
+      await expectSingleRow(page.locator('.week-nav button'))
+      await expectFitsPhone(page.locator('.week-nav'))
+      await id('week-plan-open').tap()
+    } else {
+      await id('mobile-nav-upcoming').tap()
+      await id('upcoming-week-plan').tap()
+    }
+    const items = id('weekly-plan-item'), cell = id('weekly-plan-days').getByRole('button').nth(4)
+    await expect(items).toHaveCount(titles.length - index)
+    await expect(cell).toContainText('待 ' + index)
+    for (const region of [page.locator('html'), id('weekly-plan-modal'), id('weekly-plan-days'), items.first()]) {
+      await expectFitsPhone(region)
+    }
+    await expectSingleRow(items.first().getByRole('button'))
+    if (theme === 'miku-dark') {
+      await expect(page.locator('.notice:popover-open')).toHaveCount(0)
+      const png = await page.screenshot({ path: '.tmp/screenshots/iter43-android-weekly-plan-miku-dark.png', scale: 'css', animations: 'disabled' })
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    }
+    await items.first().getByTestId('weekly-plan-assign-' + target).tap()
+    await expect(cell).toContainText('待 ' + (index + 1))
+    await expect(items).toHaveCount(titles.length - index - 1)
+    await expectFitsPhone(id('weekly-plan-days'))
+    await button('关闭弹窗').tap()
+  }
+})
+
 test('Iteration 42 Android duplicate hints, recent searches and export ranges fit all themes', async ({ page }) => {
   await page.goto(origin + '/?platform=android')
   const id = (name: string) => page.getByTestId(name)
@@ -1436,7 +1498,7 @@ test('Android palette offers six shortcuts and applies Miku by touch', async ({ 
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
   await page.screenshot({ path: '.tmp/screenshots/iter9-android-palette.png', scale: 'css', animations: 'disabled' })
   await page.getByTestId('search-input').fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(20)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(21)
   await expect(page.getByText('切换窗口置顶')).toHaveCount(0)
 })
 

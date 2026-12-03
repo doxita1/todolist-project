@@ -70,6 +70,93 @@ const test = base.extend<{ desktop: Desktop }>({
 })
 test.setTimeout(90000)
 
+test('Iteration 43 persists motion and chime preferences across an Electron restart', async ({ desktop }) => {
+  let page = desktop.page
+  const id = (name: string) => page.getByTestId(name)
+  async function generalSettings() {
+    await id('btn-settings-open').click()
+    await page.getByRole('button', { name: '通用设置' }).click()
+  }
+  await generalSettings()
+  await expect(id('sound-style-picker')).toHaveCount(0)
+  await id('setting-reduced-motion').click()
+  await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true')
+  await page.getByRole('switch', { name: '勾选完成轻提示音' }).click()
+  await expect(id('sound-style-auto')).toHaveAttribute('aria-pressed', 'true')
+  await id('sound-style-marimba').click()
+  await expect(id('sound-style-marimba')).toHaveAttribute('aria-pressed', 'true')
+  const notes = page.evaluate(() => new Promise<number[]>(resolve => {
+    const original = AudioParam.prototype.setValueAtTime
+    const frequencies: number[] = []
+    AudioParam.prototype.setValueAtTime = function(value, time) {
+      if ([392, 493.88, 587.33].includes(value)) frequencies.push(value)
+      if (frequencies.length === 3) {
+        AudioParam.prototype.setValueAtTime = original
+        resolve(frequencies)
+      }
+      return original.call(this, value, time)
+    }
+  }))
+  await id('sound-preview-btn').click()
+  expect(await notes).toEqual([392, 493.88, 587.33])
+  page = await desktop.restart()
+  await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true')
+  await generalSettings()
+  await expect(id('setting-reduced-motion')).toBeChecked()
+  await expect(id('sound-style-marimba')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Iteration 43 plans the selected week and undoes each assignment atomically', async ({ desktop: { page } }) => {
+  const id = (name: string) => page.getByTestId(name)
+  const today = getTodayKey(), target = getWeekRange(today).dates[1]
+  await change(page, { type: 'batch-add', items: [
+    { title: '整理演出曲目', bucket: 'inbox', date: null, tags: ['音乐'], priority: 'high', estimateMinutes: 45 },
+    { title: '绘制舞台灯光草图', bucket: 'inbox', date: null, tags: ['设计'], priority: 'normal', estimateMinutes: 30 },
+    { title: '排练开场', bucket: 'day', date: target, tags: [], priority: 'normal', estimateMinutes: 20 },
+  ] })
+  await id('week-strip-toggle').click()
+  await id('week-plan-open').click()
+  const modal = id('weekly-plan-modal'), cells = id('weekly-plan-days').getByRole('button')
+  const items = id('weekly-plan-inbox').getByTestId('weekly-plan-item')
+  await expect(cells).toHaveCount(7)
+  await expect(items).toHaveCount(2)
+  for (const theme of ['light', 'dark', 'miku-dark', 'miku'] as const) {
+    await change(page, { type: 'settings', patch: { theme } })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const region of [page.locator('html'), modal, id('weekly-plan-days'), items.first()]) {
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await shot(page, 'iter43-desktop-weekly-plan-miku')
+  await modal.getByRole('button', { name: '下周' }).click()
+  await expect(items.first().getByTestId('weekly-plan-assign-' + addDays(target, 7))).toBeVisible()
+  await modal.getByRole('button', { name: '上周' }).click()
+  const first = items.filter({ hasText: '整理演出曲目' })
+  const assign = first.getByRole('button', { name: '排入 ' + target + ' 周二' })
+  const cell = cells.nth(1)
+  await expect(cell).toContainText('待 1')
+  await assign.click()
+  await expect(first).toHaveCount(0)
+  await expect(cell).toContainText('待 2')
+  await expect(cell).toContainText('65分')
+  await expect(page.locator('.notice')).toHaveText('已排入 ' + target.slice(5, 7) + '月' + target.slice(8) + '日（周二）')
+  await page.keyboard.press('Control+z')
+  await expect(items).toHaveCount(2)
+  await expect(cell).toContainText('待 1')
+  await assign.click()
+  await expect(items).toHaveCount(1)
+  await items.getByTestId('weekly-plan-assign-' + target).click()
+  await expect(modal.getByText('待定池已清空，本周排期井井有条')).toBeVisible()
+  await modal.getByRole('button', { name: '去待定池记录想法' }).click()
+  await expect(id('inbox-add-input')).toBeVisible()
+  await id('topbar-undo-btn').click()
+  await page.keyboard.press('Control+k')
+  await id('search-input').fill('> weekly')
+  await page.getByRole('option', { name: '本周规划：将待定池分配至本周' }).click()
+  await expect(items).toHaveCount(1)
+  await expect(items).toContainText('绘制舞台灯光草图')
+})
+
 test('Iteration 42 hints at duplicates and recalls searches without changing keyboard navigation', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
   const title = '整理演出曲目'
@@ -1294,7 +1381,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(24)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(25)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)

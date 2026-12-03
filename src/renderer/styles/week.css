@@ -76,6 +76,8 @@
 .week-nav { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-size: 11px; }
 .week-nav button { gap: 2px; padding: 5px 2px; font-size: inherit; }
 .week-nav svg { width: 13px; height: 13px; }
+.week-nav button, .week-nav span { white-space: nowrap; }
+.week-nav .week-plan-open { border-left: 1px solid var(--line); border-radius: 0; padding-inline: 10px 3px; color: var(--blue); }
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
 .week-day {
   position: relative;

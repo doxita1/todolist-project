@@ -1,16 +1,15 @@
 import { useMemo } from 'react'
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
-import { addDays, getWeekRange } from '../shared/date'
+import { addDays, getWeekRange, WEEKDAY_LABELS } from '../shared/date'
 import { useStore } from './store'
 import { useDateDrop, type Reschedule } from './useDateDrop'
 
-const weekdays = [...'一二三四五六日']
-
-export function WeekStrip({ date, today, select, reschedule }: {
+export function WeekStrip({ date, today, select, reschedule, openPlan }: {
   date: string
   today: string
   select(date: string): void
   reschedule: Reschedule
+  openPlan(): void
 }) {
   const { dayStats } = useStore()
   const week = useMemo(() => getWeekRange(date), [date])
@@ -22,6 +21,7 @@ export function WeekStrip({ date, today, select, reschedule }: {
         <button onClick={() => select(addDays(date, -7))}><ChevronLeft />上周</button>
         <span>{week.start.slice(5).replace('-', '.')} – {week.end.slice(5).replace('-', '.')}</span>
         <button onClick={() => select(addDays(date, 7))}>下周<ChevronRight /></button>
+        <button className="week-plan-open" data-testid="week-plan-open" onClick={openPlan}>规划本周</button>
       </div>
       <div className="week-grid">
         {week.dates.map((key, index) => {
@@ -30,9 +30,9 @@ export function WeekStrip({ date, today, select, reschedule }: {
           const status = pending ? '待 ' + pending : stats?.total ? '日清' : '无排期'
           return <button key={key} className="week-day" data-testid="week-strip-day" data-date={key}
             aria-pressed={key === date} aria-current={key === today ? 'date' : undefined}
-            aria-label={key + ' 周' + weekdays[index] + ' ' + status}
+            aria-label={key + ' 周' + WEEKDAY_LABELS[index] + ' ' + status}
             onClick={() => select(key)} {...drop(key)}>
-            <span className="week-label">{weekdays[index]}</span>
+            <span className="week-label">{WEEKDAY_LABELS[index]}</span>
             <b>{Number(key.slice(8))}</b>
             <span className="week-status">
               {pending ? <span className="week-count">{status}</span> : stats?.total

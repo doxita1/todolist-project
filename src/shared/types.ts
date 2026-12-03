@@ -100,6 +100,8 @@ export interface DailySummaryPatch {
 
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 export type FontScale = 'small' | 'normal' | 'large';
+export const SOUND_STYLES = ['auto', 'soft', 'crystal', 'marimba'] as const;
+export type SoundStyle = typeof SOUND_STYLES[number];
 
 export interface AppSettings {
   fontScale: FontScale;
@@ -110,6 +112,8 @@ export interface AppSettings {
   minimizeToTray: boolean;
   launchAtStartup: boolean;
   completionSound: boolean;
+  soundStyle: SoundStyle;
+  reducedMotion: boolean;
   globalQuickAddShortcut: string;
   sidebarCollapsed: boolean;
 }

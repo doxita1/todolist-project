@@ -25,7 +25,7 @@ export type Command =
   | { type: 'subtask-reorder'; id: string; orderedIds: string[] }
   | { type: 'subtask-clear-completed'; id: string }
   | { type: 'sub-toggle' | 'sub-delete' | 'sub-promote'; id: string; subId: string }
-  | { type: 'move' | 'carry'; id: string; date: string }
+  | { type: 'move' | 'carry' | 'schedule'; id: string; date: DateKey }
   | { type: 'sub-edit'; id: string; subId: string; title: string }
   | { type: 'carry-all'; fromDate: DateKey; targetDate: DateKey }
   | { type: 'drop'; id: string; reason?: string }

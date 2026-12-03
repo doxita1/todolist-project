@@ -9,6 +9,7 @@ import { TodoRow, type ExpandSignal, type RowShortcuts } from './TodoRow'
 import type { MenuPosition } from './TaskContextMenu'
 import { isTextEntry } from './keyboard'
 import { useStore } from './store'
+import { prefersReducedMotion } from './utils/motion'
 import type { Reschedule } from './useDateDrop'
 import { useEventCallback } from './useEventCallback'
 
@@ -54,7 +55,7 @@ export function TodoList({
   openFocus: (id: string) => void
   notify: (message: string) => void
 }) {
-  const { change, theme, data: { summaries, settings: { completionSound } } } = useStore(),
+  const { change, theme, data: { summaries, settings: { completionSound, soundStyle } } } = useStore(),
     [completed, setCompleted] = useState(() => {
       try { return localStorage.getItem('dayclear:showCompleted') !== 'false' } catch { return true }
     }),
@@ -64,7 +65,7 @@ export function TodoList({
   // The row moves to another section on completion. Keep the ring at the original checkbox.
   const showRipple = useCallback((check: DOMRect) => {
     const bounds = list.current?.getBoundingClientRect()
-    if (!bounds || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!bounds || prefersReducedMotion()) return
     setRipple({
       x: check.x + check.width / 2 - bounds.x,
       y: check.y + check.height / 2 - bounds.y,
@@ -113,7 +114,7 @@ export function TodoList({
     setSelection(new Set(id ? [id] : []))
   }, [])
   function exitBulk() {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setClosingIds(selectedIds)
+    if (!prefersReducedMotion()) setClosingIds(selectedIds)
     setSelection(null)
   }
   useImperativeHandle(bulkExitRef, () => () => {
@@ -172,7 +173,7 @@ export function TodoList({
   function focusRow(id: string) {
     const row = document.getElementById('todo-' + id)
     row?.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    row?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
   }
   useEffect(() => {
     if (modalOpen || menu) return
@@ -245,7 +246,7 @@ export function TodoList({
       <TodoRow
         key={todo.id}
         {...{ today, todo, reorder, removed, showRipple, isMobile, notify, openFocus,
-          change, theme, completionSound, reschedule, expandSignal }}
+          change, theme, completionSound, soundStyle, reschedule, expandSignal }}
         reorderLocked={sortMode !== 'manual'}
         menuPosition={menu?.id === todo.id ? menu : null}
         {...{ openMenu, closeMenu }}

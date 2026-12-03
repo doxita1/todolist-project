@@ -6,6 +6,7 @@ export const RECURRENCE_LABELS: Record<TaskRecurrence, string> = {
 
 export const DAY_MS = 86_400_000;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const;
+export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'] as const;
 
 function dateKeyFromParts(year: number, month: number, day: number): DateKey {
   if (!Number.isInteger(year) || year < 0 || year > 9999) {

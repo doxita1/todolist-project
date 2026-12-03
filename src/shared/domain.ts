@@ -1,5 +1,5 @@
 import { DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
-import { isValidTimeKey, normalizeEstimateMinutes, normalizeTemplateSchedule } from './validation'
+import { isValidTimeKey, normalizeEstimateMinutes, normalizeSettings, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
@@ -696,5 +696,5 @@ export function upsertDailySummary(
 
 export function updateSettings(data: AppData, patch: Partial<AppSettings>): AppData {
   const updates = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined))
-  return { ...data, settings: { ...data.settings, ...updates } }
+  return { ...data, settings: normalizeSettings({ ...data.settings, ...updates }) }
 }

@@ -23,7 +23,7 @@ import { hasTemplateTitle } from '../shared/domain'
 import { formatEstimateDuration, formatFocusDuration, getAllTags } from '../shared/reports'
 import { NoteLinks } from './NoteLinks'
 import { normalizeTagInput, parseBulkSubtaskLines } from '../shared/parser'
-import { TASK_RECURRENCES, type TodoItem } from '../shared/types'
+import { TASK_RECURRENCES, type SoundStyle, type TodoItem } from '../shared/types'
 import { RecurrenceBadge, recurrenceNotice } from './TaskRecurrence'
 import { DetailTime, TimeBadge } from './TaskTime'
 import { useStore } from './store'
@@ -155,6 +155,7 @@ export const TodoRow = memo(function TodoRow({
   change,
   theme,
   completionSound,
+  soundStyle,
   reorderLocked,
   reschedule,
   menuPosition, openMenu, closeMenu, enterBulk,
@@ -178,6 +179,7 @@ export const TodoRow = memo(function TodoRow({
   change: ReturnType<typeof useStore>['change']
   theme: ReturnType<typeof useStore>['theme']
   completionSound: boolean
+  soundStyle: SoundStyle
   reorderLocked: boolean
   reschedule: Reschedule
   menuPosition: MenuPosition | null
@@ -233,7 +235,7 @@ export const TodoRow = memo(function TodoRow({
     const check = active && isMikuTheme(theme) ? swipe.row.current?.querySelector('.check')?.getBoundingClientRect() : null
     if (await change({ type: 'toggle', id }, recurrenceNotice(todo, notify))) {
       if (check) showRipple(check)
-      if (active && completionSound) chime(theme)
+      if (active && completionSound) chime(theme, soundStyle)
     }
   }
   function star() {

@@ -21,12 +21,15 @@ import { buildFullArchiveMarkdown, buildTodosCsv, EXPORT_RANGE_LABELS, type Expo
 import { getWorkspaceStats } from '../shared/reports'
 import { encodeQrMatrix, type QrMatrix } from '../shared/qr'
 import type { MergeStats } from '../shared/merge'
-import type { AppSettings, DailyTemplate, TemplateSchedule } from '../shared/types'
+import { SOUND_STYLES, type SoundStyle, type AppSettings, type DailyTemplate, type TemplateSchedule } from '../shared/types'
+import { chime } from './utils/sound'
 import { copySyncCode, exportBackup, Modal, type Notify } from './Modal'
 import { useStore } from './store'
 import { densityOptions } from './density'
 import { DEFAULT_QUICK_ADD_SHORTCUT, formatAcceleratorLabel, keyboardEventToAccelerator } from '../shared/shortcut'
 import { useEventCallback } from './useEventCallback'
+
+const soundLabels: Record<SoundStyle, string> = { auto: '随主题', soft: '清脆', crystal: '水晶', marimba: '木琴' }
 
 function SchedulePicker({ value, onChange }: { value: TemplateSchedule; onChange: (next: TemplateSchedule) => void }) {
   return <div className="schedule-picker">
@@ -533,9 +536,10 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
               [
                 ['minimizeToTray', '关闭窗口最小化到托盘'],
                 ['launchAtStartup', '开机自动启动'],
+                ['reducedMotion', '减弱界面动效'],
                 ['completionSound', '勾选完成轻提示音'],
               ] as const
-            ).filter(([key]) => desktop || key === 'completionSound').map(([key, label]) => (
+            ).filter(([key]) => desktop || key === 'reducedMotion' || key === 'completionSound').map(([key, label]) => (
               <div className="preference" key={key}>
                 <span>{label}</span>
                 <button
@@ -543,12 +547,18 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
                   role="switch"
                   aria-label={label}
                   aria-checked={settings[key]}
+                  data-testid={key === 'reducedMotion' ? 'setting-reduced-motion' : undefined}
                   onClick={() => prefs({ [key]: !settings[key] })}
                 >
                   <i />
                 </button>
               </div>
             ))}
+            {settings.completionSound && <div className="sound-picker" role="group" aria-label="提示音风格" data-testid="sound-style-picker">
+              {SOUND_STYLES.map(style => <button key={style} data-testid={'sound-style-' + style}
+                aria-pressed={settings.soundStyle === style} onClick={() => prefs({ soundStyle: style })}>{soundLabels[style]}</button>)}
+              <button className="sound-preview" data-testid="sound-preview-btn" onClick={() => chime(settings.theme, settings.soundStyle)}>试听</button>
+            </div>}
             {desktop && <><div className="section-head">
               <label htmlFor="shortcut">全局快记快捷键</label>
               <span className={'pill ' + (info?.shortcutRegistered ? 'reviewed' : '')}>

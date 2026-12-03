@@ -7,3 +7,13 @@
   color: var(--amber);
   background: color-mix(in srgb, var(--amber) 10%, var(--card));
 }
+html[data-reduced-motion='true'],
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after,
+html[data-reduced-motion='true'] *::backdrop {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

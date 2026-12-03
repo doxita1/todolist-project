@@ -4,6 +4,18 @@ import {
 } from '../../src/shared/validation';
 
 describe('app data normalization', () => {
+  it.each([true, false, undefined, null, 'true', 1])('normalizes reduced motion %j', reducedMotion => {
+    expect(validateAndNormalizeAppData({ settings: { reducedMotion } }).settings.reducedMotion).toBe(reducedMotion === true);
+    expect(createEmptyAppData().settings.reducedMotion).toBe(false);
+  });
+  it.each(['auto', 'soft', 'crystal', 'marimba'])('preserves the %s completion sound', soundStyle => {
+    expect(parseImportedBackup(JSON.stringify({ version: 1, settings: { soundStyle } })))
+      .toMatchObject({ ok: true, data: { settings: { soundStyle } } });
+  });
+  it.each([undefined, null, 'unknown', 1])('uses the theme sound for missing or invalid styles (%j)', soundStyle => {
+    expect(validateAndNormalizeAppData({ settings: { soundStyle } }).settings.soundStyle).toBe('auto');
+    expect(createEmptyAppData().settings.soundStyle).toBe('auto');
+  });
   it.each(['small', 'normal', 'large', 'huge', undefined, null])('normalizes backup font scale %j', fontScale => {
     const imported = parseImportedBackup(JSON.stringify({ version: 1, todos: [], settings: { fontScale } }));
     expect(imported).toMatchObject({ ok: true, data: { settings: {

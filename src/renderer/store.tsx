@@ -70,6 +70,10 @@ export function Store({ children }: { children: ReactNode }) {
   }, [])
   const preference = state?.data.settings.theme
   const density = state?.data.settings.density
+  const reducedMotion = state?.data.settings.reducedMotion
+  useLayoutEffect(() => {
+    document.documentElement.dataset.reducedMotion = reducedMotion ? 'true' : 'false'
+  }, [reducedMotion])
   const fontScale = state?.data.settings.fontScale
   useLayoutEffect(() => {
     if (fontScale) document.documentElement.dataset.fontScale = fontScale

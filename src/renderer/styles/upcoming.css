@@ -1,4 +1,5 @@
 .upcoming .headline { gap: 12px; }
+.upcoming-plan { margin-inline-start: auto; letter-spacing: normal; }
 .upcoming .sun-art { flex: none; color: var(--blue); }
 .upcoming .sun-art svg { stroke-width: 1; }
 .upcoming-group, .upcoming-empty { margin-top: 24px; }

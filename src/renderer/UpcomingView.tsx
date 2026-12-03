@@ -10,12 +10,13 @@ import { useStore } from './store'
 import { chime } from './utils/sound'
 import './styles/upcoming.css'
 
-export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify }: {
+export default function UpcomingView({ agenda, today, select, afterAdd, goToInbox, notify, openPlan }: {
   agenda: UpcomingAgenda
   today: DateKey
   select: (date: DateKey, taskId?: string) => void
   afterAdd: (destination?: DateKey, message?: string) => void
   goToInbox: () => void
+  openPlan: () => void
   notify: (message: string) => void
 }) {
   const { data, change, theme } = useStore()
@@ -39,7 +40,7 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
   const inboxPending = agenda.totalPending ? 0 : data.todos.filter(todo => todo.bucket === 'inbox' && todo.status === 'pending').length
 
   async function complete(todo: TodoItem) {
-    if (await change({ type: 'complete', id: todo.id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme)
+    if (await change({ type: 'complete', id: todo.id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme, data.settings.soundStyle)
   }
   async function move(id: string, date: DateKey) {
     if (await change({ type: 'move', id, date })) afterAdd(undefined, date === today ? '已移入今天' : '已延后一天')
@@ -54,7 +55,9 @@ export default function UpcomingView({ agenda, today, select, afterAdd, goToInbo
   }
 
   return <div className="upcoming">
-    <div className="eyebrow kicker"><i />近期排期 <span>/ UPCOMING</span></div>
+    <div className="eyebrow kicker"><i />近期排期 <span>/ UPCOMING</span>
+      <button className="quiet-btn upcoming-plan" data-testid="upcoming-week-plan" onClick={openPlan}>规划本周</button>
+    </div>
     <div className="headline">
       <div>
         <h1>近期日程</h1>

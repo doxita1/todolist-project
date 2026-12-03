@@ -478,7 +478,7 @@ body { font-size: calc(1rem + var(--font-adjust)); }
 .capture-footer small { color: var(--soft); font-size: 11px; }
 .capture-feedback { display: inline-flex; align-items: center; gap: 4px; background: var(--tint); color: var(--blue); }
 @media (prefers-reduced-motion: no-preference) {
-  .capture-feedback { animation: capture-saved 2.4s ease-out both; }
+  html:not([data-reduced-motion='true']) .capture-feedback { animation: capture-saved 2.4s ease-out both; }
   @keyframes capture-saved { 0%, 100% { opacity: 0; } 6%, 88% { opacity: 1; } }
 }
 .quick-helpers {

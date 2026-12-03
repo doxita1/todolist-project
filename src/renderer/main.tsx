@@ -40,6 +40,7 @@ import { getPlatformRuntime } from './platform/runtime'
 const DailySummaryModal = lazy(() => import('./DailySummaryModal'))
 const SummaryHistoryView = lazy(() => import('./SummaryHistoryView'))
 const UpcomingView = lazy(() => import('./UpcomingView'))
+const WeeklyPlanModal = lazy(() => import('./WeeklyPlanModal'))
 const TemplatesAndSettingsModal = lazy(() => import('./TemplatesAndSettingsModal'))
 const CommandSearchModal = lazy(() => import('./CommandSearchModal'))
 const OverdueCatchUpModal = lazy(() => import('./OverdueCatchUpModal'))
@@ -63,7 +64,7 @@ function Desktop() {
     [weekOpen, setWeekOpen] = useState(false),
     [noteOpen, setNoteOpen] = useState(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus' | 'weekly-plan'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
@@ -255,6 +256,7 @@ function Desktop() {
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
       { id: 'upcoming', title: '查看近期日程', keywords: 'upcoming agenda 近期 日程 排期', icon: CalendarRange, run: () => showView('upcoming') },
+      { id: 'weekly-plan', title: '本周规划：将待定池分配至本周', keywords: 'week plan weekly 规划 本周 排期', icon: CalendarRange, run: () => open('weekly-plan') },
       { id: 'day-note', title: todayNoteOpen ? '收起今日便签' : '打开今日便签', keywords: 'note scratchpad 今日便签', icon: StickyNote,
         run: async () => {
           if (compact && !(await change({ type: 'settings', patch: { compactMode: false } }))) return
@@ -311,6 +313,15 @@ function Desktop() {
         void open(modal === next ? '' : next)
         return
       }
+      if ((!modal || modal === 'weekly-plan') && mod && !editing && !event.altKey) {
+        const undo = letter === 'z' && !event.shiftKey
+        const redo = (letter === 'z' && event.shiftKey) || (letter === 'y' && !event.shiftKey)
+        if ((undo && history.canUndo) || (redo && history.canRedo)) {
+          event.preventDefault()
+          void applyHistory(undo ? 'history-undo' : 'history-redo')
+          return
+        }
+      }
       if (modal) return
       if (!compact && !mobile && !editing && event.altKey && !mod && !event.shiftKey) {
         if (letter === 'e' && detailsRef.current) {
@@ -323,15 +334,6 @@ function Desktop() {
           event.preventDefault()
           if (digit === '1') select(getTodayKey())
           else void showView(digit === '2' ? 'upcoming' : digit === '3' ? 'inbox' : 'history')
-          return
-        }
-      }
-      if (mod && !editing && !event.altKey) {
-        const undo = letter === 'z' && !event.shiftKey
-        const redo = (letter === 'z' && event.shiftKey) || (letter === 'y' && !event.shiftKey)
-        if ((undo && history.canUndo) || (redo && history.canRedo)) {
-          event.preventDefault()
-          void applyHistory(undo ? 'history-undo' : 'history-redo')
           return
         }
       }
@@ -375,7 +377,7 @@ function Desktop() {
                 isMobile={mobile} modalOpen={!!modal} notify={notify} openFocus={openFocus} />
             ) : view === 'upcoming' && !compact ? (
               <Suspense fallback={null}><UpcomingView {...{ today, agenda, select, afterAdd, notify }}
-                goToInbox={() => navigate('inbox')} /></Suspense>
+                openPlan={() => open('weekly-plan')} goToInbox={() => navigate('inbox')} /></Suspense>
             ) : view === 'history' && !compact ? (
               <Suspense fallback={null}><SummaryHistoryView {...{ today, select, review, notify }}
                 searchTag={tag => open('search', date, '#' + tag)} /></Suspense>
@@ -392,7 +394,7 @@ function Desktop() {
                   weekOpen={weekOpen && !compact}
                   toggleWeek={compact ? undefined : () => setWeekOpen(open => !open)}
                 />
-                {weekOpen && !compact && <WeekStrip date={date} {...{ today, select, reschedule }} />}
+                {weekOpen && !compact && <WeekStrip date={date} {...{ today, select, reschedule }} openPlan={() => open('weekly-plan')} />}
                 {noteOpen && !compact && <DayNoteCard key={'note-' + date} {...{ date, today, notify, saveNote }}
                   write={writes[date]} close={() => setNoteOpen(false)} />}
                 {!compact && <MorningIntentBanner date={date} today={today} notify={notify} />}
@@ -473,6 +475,8 @@ function Desktop() {
         )}
         {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
           initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
+        {modal === 'weekly-plan' && <WeeklyPlanModal date={view === 'day' ? date : today} {...{ today, notify, jump }}
+          goToInbox={() => showView('inbox')} close={() => open('')} />}
         {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent }} close={() => open('')} />}
         {modal === 'search' && <CommandSearchModal {...{ today, jump, initialQuery, choose }} isMobile={mobile} actions={paletteActions()} close={() => open('')} />}
         {modal === 'shortcuts' && <ShortcutHelpModal close={() => open('')} />}

@@ -1,6 +1,6 @@
 import { isValidDateKey } from './date';
 import { DEFAULT_QUICK_ADD_SHORTCUT } from './shortcut';
-import { DAILY_MOODS, TASK_RECURRENCES } from './types';
+import { DAILY_MOODS, SOUND_STYLES, TASK_RECURRENCES } from './types';
 import type { AppData, AppSettings, DailySummary, DailyTemplate, TemplateSchedule, TodoItem, TodoStatus, TrashedTodo, WeekdayNumber } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   minimizeToTray: true,
   launchAtStartup: false,
   completionSound: false,
+  soundStyle: 'auto',
+  reducedMotion: false,
   globalQuickAddShortcut: DEFAULT_QUICK_ADD_SHORTCUT,
   sidebarCollapsed: false,
 });
@@ -174,13 +176,14 @@ function isFontScale(value: unknown): value is AppSettings['fontScale'] {
   return value === 'small' || value === 'normal' || value === 'large';
 }
 
-function normalizeSettings(value: unknown): AppSettings {
+export function normalizeSettings(value: unknown): AppSettings {
   const settings = { ...DEFAULT_SETTINGS };
   if (!isRecord(value)) return settings;
   if (isTheme(value.theme)) settings.theme = value.theme;
   if (isDensity(value.density)) settings.density = value.density;
   if (isFontScale(value.fontScale)) settings.fontScale = value.fontScale;
-  for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'] as const) {
+  settings.soundStyle = SOUND_STYLES.find(style => style === value.soundStyle) ?? DEFAULT_SETTINGS.soundStyle;
+  for (const key of ['alwaysOnTop', 'compactMode', 'minimizeToTray', 'launchAtStartup', 'completionSound', 'reducedMotion', 'sidebarCollapsed'] as const) {
     if (typeof value[key] === 'boolean') settings[key] = value[key];
   }
   if (typeof value.globalQuickAddShortcut === 'string') settings.globalQuickAddShortcut = value.globalQuickAddShortcut;
@@ -233,8 +236,9 @@ function hasDayClearData(raw: Fields): boolean {
   const settings = raw.settings;
   if (!isRecord(settings)) return false;
   if (typeof settings.globalQuickAddShortcut === 'string') return true;
-  if (versioned && (isTheme(settings.theme) || isDensity(settings.density) || isFontScale(settings.fontScale))) return true;
-  const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'launchAtStartup', 'completionSound', 'sidebarCollapsed'];
+  if (versioned && (isTheme(settings.theme) || isDensity(settings.density) || isFontScale(settings.fontScale)
+    || SOUND_STYLES.some(style => style === settings.soundStyle))) return true;
+  const flags = ['minimizeToTray', 'alwaysOnTop', 'compactMode', 'launchAtStartup', 'completionSound', 'reducedMotion', 'sidebarCollapsed'];
   return flags.filter(key => typeof settings[key] === 'boolean').length >= (versioned ? 1 : 2);
 }
 

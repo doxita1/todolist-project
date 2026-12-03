@@ -155,7 +155,7 @@ describe('mergeAppData', () => {
   it('preserves device preferences and makes every counter zero on re-import', () => {
     const local = createEmptyAppData(), incoming = createEmptyAppData()
     local.settings = { theme: 'miku', density: 'spacious', fontScale: 'large', minimizeToTray: false, launchAtStartup: true, compactMode: true, alwaysOnTop: true,
-      globalQuickAddShortcut: '', completionSound: true, sidebarCollapsed: true }
+      globalQuickAddShortcut: '', completionSound: true, soundStyle: 'marimba', reducedMotion: true, sidebarCollapsed: true }
     local.todos = [todo('shared')]
     incoming.todos = [todo('phone'), todo('shared', { updatedAt: recent })]
     local.templates = [template('changed'), template('same'), template('local')]

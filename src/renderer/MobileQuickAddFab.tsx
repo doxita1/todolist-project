@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { getPlatformRuntime } from './platform/runtime'
+import { prefersReducedMotion } from './utils/motion'
 
 export function MobileQuickAddFab() {
   const [scrolledPast, setScrolledPast] = useState(false)
@@ -19,7 +20,7 @@ export function MobileQuickAddFab() {
   function returnToInput() {
     const canvas = document.getElementById('main-canvas')
     canvas?.querySelector<HTMLInputElement>('.quick .entry input')?.focus({ preventScroll: true })
-    canvas?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    canvas?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
     void getPlatformRuntime().haptic?.('light')
   }
   return <button className="mobile-quick-add-fab" data-testid="mobile-quick-add-fab"

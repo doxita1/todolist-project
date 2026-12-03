@@ -77,7 +77,7 @@ function useFocusTimers(activeTodo?: TodoItem) {
         const remaining = timer.preset * 60000 - readTimer(timer, now).elapsed
         if (remaining === 0) {
           void edit(id, toggleTimer, now)
-          if (data.settings.completionSound) chime(theme)
+          if (data.settings.completionSound) chime(theme, data.settings.soundStyle)
           void getPlatformRuntime().haptic?.('medium')
           void getPlatformRuntime().notifyFocusComplete?.(todo.title)
         } else delay = Math.min(delay, remaining)
@@ -92,7 +92,7 @@ function useFocusTimers(activeTodo?: TodoItem) {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [sessions, edit, flush, data.todos, data.settings.completionSound, theme, wake])
+  }, [sessions, edit, flush, data.todos, data.settings.completionSound, data.settings.soundStyle, theme, wake])
   // Keep independent sessions. Surface the most recently started pending task.
   let running: { todo: TodoItem; timer: FocusTimer } | undefined
   for (const [id, { timer }] of sessions) {
@@ -249,7 +249,7 @@ export default function FocusModal({ id, next, close, notify }: {
   const complete = async () => {
     if (saving) return
     if (session && !await edit(id, (timer, now) => timer.startedAt === null ? timer : toggleTimer(timer, now))) return
-    if (await change({ type: 'complete', id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme)
+    if (await change({ type: 'complete', id }, recurrenceNotice(todo, notify)) && data.settings.completionSound) chime(theme, data.settings.soundStyle)
   }
   const kicker = <div className="focus-kicker"><Focus size={15} />
     {isMikuTheme(theme) ? '01 · FOCUS STAGE' : '专注模式 · FOCUS'}
