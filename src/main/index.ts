@@ -18,7 +18,8 @@ import { renameSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { JsonFileStorage } from './storage'
+import { AuthSessionStorage, JsonFileStorage } from './storage'
+import type { AuthSession } from '../shared/auth'
 import { generateSyncCode } from '../shared/syncCode'
 import { getTodayKey, isValidDateKey } from '../shared/date'
 import { CommandHistory, prepareStartupData } from '../shared/commands'
@@ -44,6 +45,7 @@ const captureUrl = new URL(entry)
 captureUrl.searchParams.set('mode', 'quick-capture')
 const dataDir = process.env.DAYCLEAR_DATA_DIR || app.getPath('userData')
 const storage = new JsonFileStorage(dataDir)
+const authSession = new AuthSessionStorage(dataDir)
 const windowStatePath = join(dataDir, 'window-state.json')
 let main: BrowserWindow | undefined, capture: BrowserWindow | undefined, tray: Tray
 let data: AppData,
@@ -349,6 +351,26 @@ function handleUtilities() {
     history.clear()
     return publish(previous)
   }
+  ipcMain.handle(channels.readAuthSession, event => {
+    trusted(event)
+    return enqueue(() => authSession.read())
+  })
+  ipcMain.handle(channels.saveAuthSession, (event, session: AuthSession) => {
+    trusted(event)
+    return enqueue(() => authSession.save(session))
+  })
+  ipcMain.handle(channels.clearAuthSession, event => {
+    trusted(event)
+    return enqueue(() => authSession.clear())
+  })
+  ipcMain.handle(channels.mergeCloudData, (event, incoming: AppData) => {
+    trusted(event)
+    return enqueue(async () => {
+      const result = await storage.mergeCloudData(incoming)
+      if (!result.ok) return result
+      return { ok: true, snapshot: result.changed ? publishImport(result.data) : snapshot(), stats: result.stats }
+    })
+  })
   ipcMain.handle(channels.mergeSyncCode, (event, rawCode: string) => {
     trusted(event)
     return enqueue(async () => {

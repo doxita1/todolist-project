@@ -1,18 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { constants, copyFile, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { hasCode, replaceFile, writePrivateJson } from './atomicFile';
+import { parseStoredAuthSession, type AuthSession } from '../shared/auth';
 import type { AppData } from '../shared/types';
-import { mergeAppData, type MergeResult } from '../shared/merge';
+import { mergeAppData } from '../shared/merge';
 import { decodeSyncCode } from '../shared/syncCode';
 import {
-  createEmptyAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
+  createEmptyAppData, normalizeCloudAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
 } from '../shared/validation';
 
 type ImportResult = ReturnType<typeof parseImportedBackup>;
-
-function hasCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
-}
 
 async function readIfPresent(path: string): Promise<string | undefined> {
   try {
@@ -27,37 +25,63 @@ function serialize(data: AppData): string {
   return JSON.stringify(data, null, 2) + '\n';
 }
 
-async function replaceFile(source: string, destination: string): Promise<void> {
-  // Windows file indexers can briefly lock the destination. Keep the last
-  // committed file in place throughout the retries.
-  const delays = [10, 25, 50, 100, 200];
-  for (const delay of delays) {
-    try {
-      return await rename(source, destination);
-    } catch (error) {
-      if (!['EPERM', 'EBUSY', 'EACCES'].some(code => hasCode(error, code))) throw error;
-      await new Promise<void>(resolve => setTimeout(resolve, delay));
-    }
-  }
-  await rename(source, destination);
-}
-
-export class JsonFileStorage {
-  private readonly primary: string;
-  private readonly temp: string;
-  private readonly backup: string;
+class SerializedStorage {
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly dataDir: string) {
-    this.primary = join(dataDir, 'data.json');
-    this.temp = join(dataDir, 'data.json.tmp');
-    this.backup = join(dataDir, 'data.json.bak');
-  }
-
-  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+  protected enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.queue.then(operation);
     this.queue = result.then(() => undefined, () => undefined);
     return result;
+  }
+}
+
+export class AuthSessionStorage extends SerializedStorage {
+  private readonly path: string;
+
+  constructor(dataDir: string) {
+    super();
+    this.path = join(dataDir, 'auth-session.json');
+  }
+
+  read(): Promise<AuthSession | null> {
+    return this.enqueue(async () => {
+      const text = await readIfPresent(this.path);
+      if (text === undefined) return null;
+      try { return parseStoredAuthSession(JSON.parse(text)); } catch { return null; }
+    });
+  }
+
+  async save(session: AuthSession): Promise<{ ok: boolean; error?: string }> {
+    const normalized = parseStoredAuthSession(session);
+    if (!normalized) return { ok: false, error: '登录会话无效，请重新登录。' };
+    return this.enqueue(async () => {
+      try {
+        await writePrivateJson(this.path, normalized);
+        return { ok: true };
+      } catch { return { ok: false, error: '无法保存登录会话。' }; }
+    });
+  }
+
+  clear(): Promise<{ ok: boolean }> {
+    return this.enqueue(async () => {
+      try {
+        await rm(this.path, { force: true });
+        return { ok: true };
+      } catch { return { ok: false }; }
+    });
+  }
+}
+
+export class JsonFileStorage extends SerializedStorage {
+  private readonly primary: string;
+  private readonly temp: string;
+  private readonly backup: string;
+
+  constructor(private readonly dataDir: string) {
+    super();
+    this.primary = join(dataDir, 'data.json');
+    this.temp = join(dataDir, 'data.json.tmp');
+    this.backup = join(dataDir, 'data.json.bak');
   }
 
   private async readPrimary(): Promise<{ text: string; data: AppData | null } | undefined> {
@@ -134,18 +158,33 @@ export class JsonFileStorage {
   }
 
   importMergeJson(sourcePath: string) {
-    return this.importBackup(() => this.readBackup(sourcePath), incoming => this.mergeCurrent(incoming));
+    return this.importBackup(() => this.readBackup(sourcePath), incoming => this.mergeImport(incoming));
   }
 
   mergeSyncCode(rawCode: string) {
-    return this.importBackup(() => decodeSyncCode(rawCode), incoming => this.mergeCurrent(incoming));
+    return this.importBackup(() => decodeSyncCode(rawCode), incoming => this.mergeImport(incoming));
   }
 
-  private async mergeCurrent(incoming: AppData): Promise<MergeResult> {
+  private async mergeImport(incoming: AppData) {
+    const { data, stats } = await this.mergeCurrent(incoming);
+    return { data, stats };
+  }
+
+  async mergeCloudData(incoming: AppData) {
+    try {
+      const normalized = normalizeCloudAppData(incoming);
+      if (!normalized) return { ok: false as const, error: '云端数据格式无效。' };
+      const result = await this.enqueue(() => this.mergeCurrent(normalized, true));
+      return { ok: true as const, ...result };
+    } catch { return { ok: false as const, error: '无法保存合并的数据，请重试。' }; }
+  }
+
+  private async mergeCurrent(incoming: AppData, respectNewerDeletion = false) {
     const current = await this.loadCurrent();
-    const merged = mergeAppData(current, incoming);
-    if (merged.data !== current) await this.writeSnapshot(merged.data);
-    return merged;
+    const merged = mergeAppData(current, incoming, { respectNewerDeletion });
+    const changed = merged.data !== current;
+    if (changed) await this.writeSnapshot(merged.data);
+    return { ...merged, changed };
   }
 
   private async readBackup(path: string): Promise<ImportResult> {

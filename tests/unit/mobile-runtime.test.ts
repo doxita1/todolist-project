@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { gunzipSync } from 'node:zlib'
+import { CapacitorHttp } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
@@ -17,6 +19,10 @@ const app = vi.hoisted(() => ({
   minimizeApp: vi.fn(async () => {}), exitApp: vi.fn(async () => {}),
 }))
 vi.mock('@capacitor/app', () => ({ App: app }))
+
+vi.mock('@capacitor/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@capacitor/core')>(), CapacitorHttp: { request: vi.fn() },
+}))
 
 vi.mock('@capacitor/status-bar', async importOriginal => ({
   ...await importOriginal<typeof import('@capacitor/status-bar')>(),
@@ -44,9 +50,83 @@ describe('mobile command runtime', () => {
   beforeEach(() => {
     entries = new Map()
     vi.stubGlobal('localStorage', { getItem: (key: string) => entries.get(key) ?? null,
-      setItem: (key: string, value: string) => entries.set(key, value) })
+      setItem: (key: string, value: string) => entries.set(key, value), removeItem: (key: string) => entries.delete(key) })
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+
+  it('stores accounts separately from primary data, backups, exports and compressed sync codes', async () => {
+    const runtime = createMobileRuntime(false)
+    const session = {
+      serverUrl: 'http://127.0.0.1:3789', token: 'secret-token',
+      user: { id: '1', account: 'mobile', displayName: '手机', createdAt: '2026-01-01T00:00:00Z' },
+    }
+    const key = 'dayclear:v1:auth-session'
+    expect(await runtime.readAuthSession()).toBeNull()
+    entries.set(key, '{')
+    expect(await runtime.readAuthSession()).toBeNull()
+    expect(await runtime.saveAuthSession(session)).toEqual({ ok: true })
+    expect(await createMobileRuntime(false).readAuthSession()).toEqual(session)
+    expect(await runtime.saveAuthSession({ ...session, token: '' })).toMatchObject({ ok: false })
+    expect(await runtime.readAuthSession()).toEqual(session)
+    const local = await runtime.change({ type: 'add', date: null, text: '手机任务', important: false })
+    const imported = { ...local.data, token: session.token, authSession: session,
+      todos: [{ ...local.data.todos[0], id: 'remote', password: 'sensitive-input' }] }
+    expect(await runtime.mergeCloudData(imported)).toMatchObject({ ok: true, stats: { addedTodos: 1 } })
+    await runtime.exportJson()
+    const code = await runtime.generateSyncCode()
+    if (!code.ok) throw Error(code.error)
+    expect(code.code.startsWith('DAYCLEAR1:')).toBe(true)
+    const unpacked = gunzipSync(Buffer.from(code.code.slice(10), 'base64url')).toString('utf8')
+    for (const text of [unpacked, vi.mocked(exportText).mock.calls[0][2], entries.get(primary)!, entries.get(backup)!]) {
+      expect(JSON.parse(text).todos.length).toBeGreaterThan(0)
+      expect(text).not.toMatch(/secret-token|sensitive-input|authSession|"password"|"token"/)
+    }
+    expect(await runtime.clearAuthSession()).toEqual({ ok: true })
+    expect(entries.has(key)).toBe(false)
+    expect(await runtime.readAuthSession()).toBeNull()
+  })
+
+  it('preserves undo on no-op cloud sync, and commits a newer deletion exactly once', async () => {
+    const runtime = createMobileRuntime(false)
+    const added = await runtime.change({ type: 'add', date: null, text: '保留撤销', important: false })
+    const updates = vi.fn(), writes = vi.spyOn(localStorage, 'setItem')
+    runtime.onUpdate(updates)
+    expect((await runtime.mergeCloudData(added.data)).ok).toBe(true)
+    expect(await runtime.read()).toBe(added)
+    expect(updates).not.toHaveBeenCalled()
+    expect(writes).not.toHaveBeenCalled()
+    expect((await runtime.change({ type: 'history-undo' })).data.todos).toEqual([])
+    const restored = await runtime.change({ type: 'history-redo' })
+    const item = restored.data.todos[0]
+    const deletedAt = new Date(Date.parse(item.updatedAt) + 1000).toISOString()
+    const remote = { ...restored.data, todos: [], trash: [{ item, deletedAt }] }
+    updates.mockClear()
+    const merged = await runtime.mergeCloudData(remote)
+    expect(merged).toMatchObject({ ok: true, stats: { changedTrash: 1 }, snapshot: { data: remote } })
+    expect(await runtime.mergeCloudData(remote)).toMatchObject({ ok: true })
+    expect(updates).toHaveBeenCalledTimes(1)
+    expect((await createMobileRuntime(false).read()).data).toEqual(remote)
+  })
+
+  it('sends LAN sync traffic through native HTTP and accepts text or parsed JSON responses', async () => {
+    vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
+    const runtime = createMobileRuntime(true)
+    expect(createMobileRuntime(false).syncHttpRequest).toBeUndefined()
+    const request = {
+      url: 'http://192.168.1.2:3789/api/sync', method: 'POST' as const,
+      headers: { Authorization: 'Bearer mobile', 'Content-Type': 'application/json' }, body: '{"revision":1}', timeoutMs: 1500,
+    }
+    const options = {
+      url: request.url, method: 'POST', headers: request.headers, data: request.body, responseType: 'text',
+      connectTimeout: 1500, readTimeout: 1500, disableRedirects: true,
+    }
+    for (const data of ['{"ok":true}', { ok: true }]) {
+      vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({ status: 200, url: request.url, headers: {}, data })
+      expect(await runtime.syncHttpRequest!(request)).toEqual({ status: 200, body: '{"ok":true}' })
+      expect(CapacitorHttp.request).toHaveBeenLastCalledWith(options)
+    }
+    await runtime.read()
+  })
 
   it('handles native back, minimizes only at the root, and unregisters even during setup', async () => {
     vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })

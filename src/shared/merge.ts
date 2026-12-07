@@ -21,6 +21,7 @@ function sameList<T>(a: readonly T[], b: readonly T[]) {
 
 function sameTemplate(a: DailyTemplate, b: DailyTemplate) {
   return a.title === b.title && a.priority === b.priority && a.enabled === b.enabled &&
+    a.dueTime === b.dueTime && a.estimateMinutes === b.estimateMinutes &&
     a.createdAt === b.createdAt && sameList(a.tags, b.tags) && a.schedule.kind === b.schedule.kind &&
     (a.schedule.kind !== 'custom' || (b.schedule.kind === 'custom' && sameList(a.schedule.days, b.schedule.days)))
 }
@@ -62,11 +63,26 @@ function normalizeOrders(todos: Map<string, TodoItem>, changedScopes: Set<string
   }
 }
 
-export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
+function mergeTrash(local: TrashedTodo[], incoming: TrashedTodo[]) {
+  const entries = new Map<string, TrashedTodo>()
+  for (const entry of [...local, ...incoming]) {
+    const previous = entries.get(entry.item.id)
+    const deletionOrder = previous ? Date.parse(entry.deletedAt) - Date.parse(previous.deletedAt) : 0
+    if (!previous || deletionOrder > 0 ||
+        (deletionOrder === 0 && Date.parse(entry.item.updatedAt) > Date.parse(previous.item.updatedAt))) {
+      entries.set(entry.item.id, entry)
+    }
+  }
+  return entries
+}
+
+export function mergeAppData(local: AppData, incoming: AppData, options?: { respectNewerDeletion?: boolean }): MergeResult {
   const stats: MergeStats = {
     addedTodos: 0, updatedTodos: 0, addedTemplates: 0, updatedTemplates: 0, addedSummaries: 0, updatedSummaries: 0,
   }
   const todos = new Map(local.todos.map(todo => [todo.id, todo]))
+  const localTrash = local.trash ?? []
+  const entries = mergeTrash(localTrash, incoming.trash ?? [])
   const changedScopes = new Set<string>()
   for (const todo of incoming.todos) {
     const previous = todos.get(todo.id)
@@ -86,29 +102,32 @@ export function mergeAppData(local: AppData, incoming: AppData): MergeResult {
         changedScopes.add(scope(todo))
       }
     } else {
+      // A stale replica may keep sending a task that is already in our trash.
+      const deletion = options?.respectNewerDeletion && entries.get(todo.id)
+      if (deletion && Date.parse(deletion.deletedAt) > Date.parse(todo.updatedAt)) continue
       stats.addedTodos++
       changedScopes.add(scope(todo))
     }
     todos.set(todo.id, merged)
   }
-  normalizeOrders(todos, changedScopes)
-
-  const localTrash = local.trash ?? []
-  const entries = new Map<string, TrashedTodo>()
-  for (const entry of [...localTrash, ...(incoming.trash ?? [])]) {
-    if (todos.has(entry.item.id)) continue
-    const previous = entries.get(entry.item.id)
-    const deletionOrder = previous ? Date.parse(entry.deletedAt) - Date.parse(previous.deletedAt) : 0
-    if (!previous || deletionOrder > 0 ||
-        (deletionOrder === 0 && Date.parse(entry.item.updatedAt) > Date.parse(previous.item.updatedAt))) {
-      entries.set(entry.item.id, entry)
+  const removedLive = new Set<string>()
+  for (const [id, entry] of entries) {
+    const live = todos.get(id)
+    if (!live) continue
+    if (options?.respectNewerDeletion && Date.parse(entry.deletedAt) > Date.parse(live.updatedAt)) {
+      todos.delete(id)
+      changedScopes.add(scope(live))
+      removedLive.add(id)
+    } else {
+      entries.delete(id)
     }
   }
+  normalizeOrders(todos, changedScopes)
   const trash = [...entries.values()]
-  if (!sameList(localTrash, trash)) {
+  if (removedLive.size || !sameList(localTrash, trash)) {
     const previous = new Set(localTrash)
     stats.changedTrash = localTrash.filter(entry => !entries.has(entry.item.id)).length +
-      trash.filter(entry => !previous.has(entry)).length
+      trash.filter(entry => removedLive.has(entry.item.id) || !previous.has(entry)).length
   }
 
   const templates = new Map(local.templates.map(template => [template.id, template]))

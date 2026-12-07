@@ -223,6 +223,11 @@ export function validateAndNormalizeAppData(raw: unknown): AppData {
   };
 }
 
+export function normalizeCloudAppData(raw: unknown): AppData | null {
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.todos)) return null;
+  return validateAndNormalizeAppData(raw);
+}
+
 function hasDayClearData(raw: Fields): boolean {
   const versioned = typeof raw.version === 'number' && Number.isSafeInteger(raw.version) && raw.version >= 1;
   if (Array.isArray(raw.todos) && (raw.todos.length === 0 || raw.todos.some(row => isRecord(row) && text(row.title).trim()))) {

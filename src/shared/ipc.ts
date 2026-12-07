@@ -1,3 +1,4 @@
+import type { AuthSession } from './auth'
 import type { MergeStats } from './merge'
 import type { AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, TemplatePatch, TodoPatch, TodoPriority } from './types'
 
@@ -77,6 +78,10 @@ export interface TodoApi {
   importJson(sourcePath?: string): Promise<ImportResult>
   mergeImportJson(sourcePath?: string): Promise<MergeImportResult>
   mergeSyncCode(rawCode: string): Promise<MergeImportResult>
+  mergeCloudData(incoming: AppData): Promise<MergeImportResult>
+  readAuthSession(): Promise<AuthSession | null>
+  saveAuthSession(session: AuthSession): Promise<{ ok: boolean; error?: string }>
+  clearAuthSession(): Promise<{ ok: boolean }>
   generateSyncCode(): Promise<GenerateSyncCodeResult>
   getDataInfo(): Promise<{ dataDir: string; shortcutRegistered: boolean }>
   openDataDir?(): Promise<{ ok: boolean; error?: string }>
@@ -97,6 +102,10 @@ export const channels = {
   importJson: 'dayclear:import-json',
   mergeImportJson: 'dayclear:merge-import-json',
   mergeSyncCode: 'dayclear:merge-sync-code',
+  mergeCloudData: 'dayclear:merge-cloud-data',
+  readAuthSession: 'dayclear:auth-session-read',
+  saveAuthSession: 'dayclear:auth-session-save',
+  clearAuthSession: 'dayclear:auth-session-clear',
   generateSyncCode: 'dayclear:generate-sync-code',
   getDataInfo: 'dayclear:data-info',
   openDataDir: 'dayclear:open-data-dir',

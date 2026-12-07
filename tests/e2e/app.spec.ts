@@ -3563,3 +3563,43 @@ test('desktop checklist paste previews, merges and atomically routes tasks in Mi
   await page.getByLabel('后一天', { exact: true }).click()
   await expect(page.getByTestId('todo-title')).toHaveText([titles[3]])
 })
+
+test('Iteration 59 desktop shares the auth session, keeps undo on no-op sync and broadcasts cloud deletions', async ({ desktop: { page, app } }) => {
+  const session = {
+    serverUrl: 'http://127.0.0.1:3789', token: 'desktop-e2e-session',
+    user: { id: 'desktop', account: 'desktop', displayName: '电脑', createdAt: new Date().toISOString() },
+  }
+  expect(await page.evaluate(() => window.todoApi.readAuthSession())).toBeNull()
+  expect(await page.evaluate(s => window.todoApi.saveAuthSession(s), session)).toEqual({ ok: true })
+  const opened = app.waitForEvent('window')
+  await page.evaluate(() => window.todoApi.window('capture'))
+  const capture = await opened
+  await capture.getByTestId('quick-add-input').waitFor()
+  expect(await capture.evaluate(() => window.todoApi.readAuthSession())).toEqual(session)
+  expect(await capture.evaluate(() => window.todoApi.clearAuthSession())).toEqual({ ok: true })
+  expect(await page.evaluate(() => window.todoApi.readAuthSession())).toBeNull()
+
+  const added = await change(page, { type: 'add', text: '多端同步', date: null, important: false })
+  const noOp = await page.evaluate(data => window.todoApi.mergeCloudData(data), added.data)
+  expect(noOp).toMatchObject({ ok: true, snapshot: { revision: added.revision, history: { canUndo: true } } })
+  expect((await change(page, { type: 'history-undo' })).data.todos).toEqual([])
+  const restored = await change(page, { type: 'history-redo' })
+  const item = restored.data.todos[0]
+  const deletion = { item, deletedAt: new Date(Date.parse(item.updatedAt) + 1000).toISOString() }
+  for (const view of [page, capture]) {
+    await view.evaluate(id => {
+      window.todoApi.onUpdate(s => {
+        if (s.data.trash?.some(entry => entry.item.id === id) && !s.data.todos.some(t => t.id === id)) {
+          document.body.dataset.cloudDeletionRevision = String(s.revision)
+        }
+      })
+    }, item.id)
+  }
+  const result = await page.evaluate(data => window.todoApi.mergeCloudData(data),
+    { ...restored.data, todos: [], trash: [deletion] })
+  const revision = restored.revision + 1
+  expect(result).toMatchObject({ ok: true, snapshot: { revision }, stats: { changedTrash: 1 } })
+  for (const view of [page, capture]) {
+    await expect(view.locator('body')).toHaveAttribute('data-cloud-deletion-revision', String(revision))
+  }
+})

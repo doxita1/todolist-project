@@ -1,18 +1,33 @@
 import { App } from '@capacitor/app'
+import { CapacitorHttp } from '@capacitor/core'
 import { themeColors } from '../theme'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { CommandHistory, prepareStartupData } from '../../shared/commands'
+import { parseStoredAuthSession, type SyncHttpTransport } from '../../shared/auth'
 import { getTodayKey } from '../../shared/date'
 import { isSafeExternalUrl } from '../../shared/links'
 import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
 import { mergeAppData } from '../../shared/merge'
 import { decodeSyncCode, generateSyncCode } from '../../shared/syncCode'
-import { parseImportedBackup } from '../../shared/validation'
+import { normalizeCloudAppData, parseImportedBackup } from '../../shared/validation'
 import { copyText, exportText, importBackupFile } from './mobileFiles'
 import { mobileStorage } from './mobileStorage'
 import type { PlatformRuntime } from './runtime'
+
+const authSessionKey = 'dayclear:v1:auth-session'
+
+const nativeSyncHttp: SyncHttpTransport = async ({ url, method, headers, body, timeoutMs = 12_000 }) => {
+  const response = await CapacitorHttp.request({
+    url, method, headers, data: body, connectTimeout: timeoutMs, readTimeout: timeoutMs,
+    disableRedirects: true, responseType: 'text',
+  })
+  return {
+    status: response.status,
+    body: typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? ''),
+  }
+}
 
 export function createMobileRuntime(native: boolean): PlatformRuntime & {
   importJsonText(text: string): Promise<ImportResult>
@@ -64,6 +79,7 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
   }
   return {
     platform: native ? 'android' : 'web',
+    ...(native && { syncHttpRequest: nativeSyncHttp }),
     isMobileLayout: () => native || new URLSearchParams(location.search).get('platform') === 'android' || innerWidth < 768,
     read: () => enqueue(async () => state),
     change: command => enqueue(async () => {
@@ -96,6 +112,33 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     importJsonText,
     importJson: () => importBackupFile(text => importJsonText(text)),
     mergeImportJson: () => importBackupFile(text => importJsonText(text, 'merge')),
+    mergeCloudData: incoming => enqueue(async () => {
+      const data = normalizeCloudAppData(incoming)
+      if (!data) return { ok: false as const, error: '云端数据格式无效。' }
+      const merged = mergeAppData(state.data, data, { respectNewerDeletion: true })
+      const snapshot = merged.data === state.data ? state : await commitImport(merged.data)
+      return { ok: true as const, snapshot, stats: merged.stats }
+    }).catch(() => ({ ok: false as const, error: '无法保存合并的数据，请重试。' })),
+    async readAuthSession() {
+      try {
+        const raw = localStorage.getItem(authSessionKey)
+        return raw === null ? null : parseStoredAuthSession(JSON.parse(raw))
+      } catch { return null }
+    },
+    async saveAuthSession(session) {
+      const normalized = parseStoredAuthSession(session)
+      if (!normalized) return { ok: false, error: '登录会话无效，请重新登录。' }
+      try {
+        localStorage.setItem(authSessionKey, JSON.stringify(normalized))
+        return { ok: true }
+      } catch { return { ok: false, error: '无法保存登录会话。' } }
+    },
+    async clearAuthSession() {
+      try {
+        localStorage.removeItem(authSessionKey)
+        return { ok: true }
+      } catch { return { ok: false } }
+    },
     generateSyncCode: () => enqueue(() => generateSyncCode(state.data)),
     mergeSyncCode: rawCode => enqueue(async () => {
       const decoded = await decodeSyncCode(rawCode)

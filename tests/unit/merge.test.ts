@@ -25,6 +25,59 @@ function template(id: string): DailyTemplate {
 }
 
 describe('mergeAppData', () => {
+  it.each([{ dueTime: '09:30' }, { estimateMinutes: 25 }])('merges template timing edits and clears (%o)', patch => {
+    const base = { ...createEmptyAppData(), templates: [template('practice')] }
+    const edited = { ...base, templates: [{ ...base.templates[0], ...patch }] }
+    for (const [local, incoming] of [[base, edited], [edited, base]]) {
+      const merged = mergeAppData(local, incoming)
+      expect(merged.data.templates).toEqual(incoming.templates)
+      expect(merged.stats.updatedTemplates).toBe(1)
+      expect(mergeAppData(merged.data, incoming).data).toBe(merged.data)
+    }
+  })
+
+  it('propagates newer cloud deletions, compacts sibling orders and ignores repeated stale uploads', () => {
+    const live = { ...createEmptyAppData(), todos: [todo('deleted'), todo('sibling', { order: 9 })] }
+    const removed = { ...createEmptyAppData(), trash: [{ item: todo('deleted'), deletedAt: recent }] }
+    const before = structuredClone({ live, removed })
+    const options = { respectNewerDeletion: true }
+    const merged = mergeAppData(live, removed, options)
+    expect(merged.data.todos).toEqual([todo('sibling')])
+    expect(merged.data.trash).toEqual(removed.trash)
+    expect(merged.stats).toEqual({ ...zero, changedTrash: 1 })
+    for (const replica of [live, removed]) {
+      expect(mergeAppData(merged.data, replica, options).data).toBe(merged.data)
+    }
+    expect({ live, removed }).toEqual(before)
+  })
+
+  it.each([old, recent])('keeps a live edit at or after deletion in both merge directions (%s)', deletedAt => {
+    const live = { ...createEmptyAppData(), todos: [todo('restored', { updatedAt: recent })] }
+    const removed = { ...createEmptyAppData(), trash: [{ item: todo('restored'), deletedAt }] }
+    for (const [a, b] of [[live, removed], [removed, live]]) {
+      const options = { respectNewerDeletion: true }
+      const { data } = mergeAppData(a, b, options)
+      expect(data.todos).toEqual(live.todos)
+      expect(data.trash).toEqual([])
+      expect(mergeAppData(data, b, options).data).toBe(data)
+    }
+  })
+
+  it('breaks equal deletion timestamps by the trashed item’s last update', () => {
+    const deletedAt = '2026-12-04T00:00:00Z'
+    const first = { item: todo('deleted'), deletedAt }
+    const second = { item: todo('deleted', { updatedAt: recent }), deletedAt }
+    const live = { ...createEmptyAppData(), todos: [todo('deleted')], trash: [first] }
+    const removed = { ...createEmptyAppData(), trash: [second] }
+    for (const [a, b] of [[live, removed], [removed, live]]) {
+      const options = { respectNewerDeletion: true }
+      const { data } = mergeAppData(a, b, options)
+      expect(data.trash).toEqual([second])
+      expect(data.todos).toEqual([])
+      expect(mergeAppData(data, b, options).data).toBe(data)
+    }
+  })
+
   it('merges schedule edits and clears by the latest task timestamp in either direction', () => {
     const older = { ...createEmptyAppData(), todos: [todo('id', { dueTime: '15:30' })] }
     for (const patch of [{ dueTime: '09:00' }, {}]) {
