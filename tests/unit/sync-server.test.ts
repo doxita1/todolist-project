@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuthSessionStorage, JsonFileStorage } from '../../src/main/storage'
 import { startSyncServer, type StartSyncServerOptions } from '../../src/server'
-import { batchDeleteTodos, restoreFromTrash } from '../../src/shared/domain'
+import { batchDeleteTodos, deleteTagGlobally, renameTagGlobally, restoreFromTrash, updateDailyTemplate } from '../../src/shared/domain'
 import { buildFullArchiveMarkdown, buildTodosCsv } from '../../src/shared/export'
 import { encodeSyncCode } from '../../src/shared/syncCode'
 import {
@@ -123,6 +123,35 @@ describe('self-hosted sync', () => {
     expect(unchanged.local.changed).toBe(false)
     expect(unchanged.revision).toBe(4)
     expect(unchanged.syncedAt).toBe(restored.syncedAt)
+  })
+
+  it('keeps a newer template edit when another replica uploads its stale copy on pull', async () => {
+    const url = await start()
+    const desktop = new JsonFileStorage(join(dataDir, 'desktop'))
+    const phone = new JsonFileStorage(join(dataDir, 'phone'))
+    const a = success(await registerAccount(url, credentials))
+    const b = success(await loginAccount(url, credentials))
+    const legacy = workspace('template', '2026-12-04', 'light')
+    legacy.templates[0].tags = ['daily']
+    await desktop.save(legacy)
+    async function pull(device: JsonFileStorage, token: string) {
+      const result = success(await syncAccountData(url, token, await device.load()))
+      await device.mergeCloudData(result.data)
+      return result.revision
+    }
+    await pull(desktop, a.token)
+    await pull(phone, b.token)
+    const edited = updateDailyTemplate(await desktop.load(), 'template', { title: '新模板' })
+    await desktop.save(renameTagGlobally(edited, 'daily', 'weekly'))
+    const revision = await pull(desktop, a.token)
+    expect(await pull(phone, b.token)).toBe(revision)
+    expect((await phone.load()).templates).toEqual((await desktop.load()).templates)
+    const deleted = deleteTagGlobally(await phone.load(), 'weekly')
+    await phone.save(deleted)
+    const next = await pull(phone, b.token)
+    expect(next).toBe(revision + 1)
+    expect(await pull(desktop, a.token)).toBe(next)
+    expect((await desktop.load()).templates[0]).toMatchObject({ title: '新模板', tags: [], updatedAt: deleted.templates[0].updatedAt })
   })
 
   it('serializes simultaneous uploads, isolates users and persists vaults and sessions across restart', async () => {

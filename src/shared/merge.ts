@@ -19,7 +19,7 @@ function sameList<T>(a: readonly T[], b: readonly T[]) {
   return a.length === b.length && a.every((value, i) => value === b[i])
 }
 
-function sameTemplate(a: DailyTemplate, b: DailyTemplate) {
+export function sameTemplate(a: DailyTemplate, b: DailyTemplate) {
   return a.title === b.title && a.priority === b.priority && a.enabled === b.enabled &&
     a.dueTime === b.dueTime && a.estimateMinutes === b.estimateMinutes &&
     a.createdAt === b.createdAt && sameList(a.tags, b.tags) && a.schedule.kind === b.schedule.kind &&
@@ -76,7 +76,16 @@ function mergeTrash(local: TrashedTodo[], incoming: TrashedTodo[]) {
   return entries
 }
 
-export function mergeAppData(local: AppData, incoming: AppData, options?: { respectNewerDeletion?: boolean }): MergeResult {
+function templateTieBreaker(t: DailyTemplate) {
+  return JSON.stringify([t.title, t.tags, t.priority, t.enabled, t.dueTime, t.estimateMinutes, t.schedule.kind,
+    t.schedule.kind === 'custom' && t.schedule.days, t.createdAt])
+}
+
+export function mergeCloudAppData(local: AppData, incoming: AppData) {
+  return mergeAppData(local, incoming, { respectNewerDeletion: true, preferNewerTemplates: true })
+}
+
+export function mergeAppData(local: AppData, incoming: AppData, options?: { respectNewerDeletion?: boolean; preferNewerTemplates?: boolean }): MergeResult {
   const stats: MergeStats = {
     addedTodos: 0, updatedTodos: 0, addedTemplates: 0, updatedTemplates: 0, addedSummaries: 0, updatedSummaries: 0,
   }
@@ -133,9 +142,14 @@ export function mergeAppData(local: AppData, incoming: AppData, options?: { resp
   const templates = new Map(local.templates.map(template => [template.id, template]))
   for (const template of incoming.templates) {
     const previous = templates.get(template.id)
-    if (previous && sameTemplate(previous, template)) continue
-    if (previous) stats.updatedTemplates++
-    else stats.addedTemplates++
+    if (previous) {
+      if (options?.preferNewerTemplates) {
+        const order = Date.parse(template.updatedAt ?? template.createdAt) - Date.parse(previous.updatedAt ?? previous.createdAt)
+        if (order < 0 || (order === 0 && (sameTemplate(previous, template) ||
+            templateTieBreaker(template) <= templateTieBreaker(previous)))) continue
+      } else if (sameTemplate(previous, template)) continue
+      stats.updatedTemplates++
+    } else stats.addedTemplates++
     templates.set(template.id, template)
   }
 

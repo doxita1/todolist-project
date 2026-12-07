@@ -9,7 +9,7 @@ import { parseStoredAuthSession, type SyncHttpTransport } from '../../shared/aut
 import { getTodayKey } from '../../shared/date'
 import { isSafeExternalUrl } from '../../shared/links'
 import type { ImportResult, MergeImportResult, Snapshot } from '../../shared/ipc'
-import { mergeAppData } from '../../shared/merge'
+import { mergeAppData, mergeCloudAppData } from '../../shared/merge'
 import { decodeSyncCode, generateSyncCode } from '../../shared/syncCode'
 import { normalizeCloudAppData, parseImportedBackup } from '../../shared/validation'
 import { copyText, exportText, importBackupFile } from './mobileFiles'
@@ -112,10 +112,11 @@ export function createMobileRuntime(native: boolean): PlatformRuntime & {
     importJsonText,
     importJson: () => importBackupFile(text => importJsonText(text)),
     mergeImportJson: () => importBackupFile(text => importJsonText(text, 'merge')),
-    mergeCloudData: incoming => enqueue(async () => {
+    mergeCloudData: (incoming, expectedRevision) => enqueue(async () => {
+      if (expectedRevision !== undefined && state.revision !== expectedRevision) return { ok: false as const, conflict: state }
       const data = normalizeCloudAppData(incoming)
       if (!data) return { ok: false as const, error: '云端数据格式无效。' }
-      const merged = mergeAppData(state.data, data, { respectNewerDeletion: true })
+      const merged = mergeCloudAppData(state.data, data)
       const snapshot = merged.data === state.data ? state : await commitImport(merged.data)
       return { ok: true as const, snapshot, stats: merged.stats }
     }).catch(() => ({ ok: false as const, error: '无法保存合并的数据，请重试。' })),

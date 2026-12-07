@@ -81,3 +81,16 @@ html[data-reduced-motion='true'] *::backdrop {
 .effort-track { width: 32px; height: 3px; overflow: hidden; border-radius: 3px; background: var(--line); }
 .effort-track > span { display: block; height: 100%; background: var(--blue); }
 .focus-effort[data-over="true"] .effort-track > span { background: var(--amber); }
+.saved.account-entry {
+  min-width: 0;
+  max-width: calc(100% - 20px);
+  min-height: 26px;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.account-entry:hover { color: var(--blue); background: var(--tint); }
+.account-entry svg, .account-entry span:last-child { flex: none; }
+.account-entry-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.account-entry[data-sync-status='idle'] svg { color: var(--green); }
+.account-entry[data-sync-status='syncing'] svg { color: var(--blue); }
+.account-entry:is([data-sync-status='offline'], [data-sync-status='error'], [data-sync-status='expired']) svg { color: var(--amber); }

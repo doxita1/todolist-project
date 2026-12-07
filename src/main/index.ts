@@ -363,9 +363,10 @@ function handleUtilities() {
     trusted(event)
     return enqueue(() => authSession.clear())
   })
-  ipcMain.handle(channels.mergeCloudData, (event, incoming: AppData) => {
+  ipcMain.handle(channels.mergeCloudData, (event, incoming: AppData, expectedRevision?: number) => {
     trusted(event)
     return enqueue(async () => {
+      if (expectedRevision !== undefined && revision !== expectedRevision) return { ok: false, conflict: snapshot() }
       const result = await storage.mergeCloudData(incoming)
       if (!result.ok) return result
       return { ok: true, snapshot: result.changed ? publishImport(result.data) : snapshot(), stats: result.stats }

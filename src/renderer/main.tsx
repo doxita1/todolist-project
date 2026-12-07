@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, CalendarDays, CalendarRange, Copy, Download, Feather, History, Inbox, Keyboard, ListChecks, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, Cloud, Copy, Download, Feather, History, Inbox, Keyboard, ListChecks, Moon, Palette, PanelsTopLeft, Pencil, Pin, Redo2, RefreshCw, Settings2, StickyNote, Sun, Tag, Trash2, Undo2 } from 'lucide-react'
 import { addDays, getTodayKey } from '../shared/date'
 import { parseQuickInput } from '../shared/parser'
 import { buildDayChecklistMarkdown, getDayStats, getDayTodos, getUpcomingAgenda } from '../shared/reports'
 import { Store, useStore } from './store'
+import { AccountProvider, useAccount } from './account'
 import type { ResolvedTheme } from './theme'
 import { TitleBar } from './TitleBar'
 import { Sidebar } from './Sidebar'
@@ -56,6 +57,7 @@ if (import.meta.env.PROD && getPlatformRuntime().platform === 'web' && 'serviceW
 }
 
 function Desktop() {
+  const { session, status, syncNow } = useAccount()
   const { data, change, dayStats, history } = useStore(),
     [view, navigate] = useState<View>('day'),
     [date, setDate] = useState(getTodayKey),
@@ -67,7 +69,7 @@ function Desktop() {
     [noteOpen, setNoteOpen] = useState(false),
     focusNoteOnOpen = useRef(false),
     [destination, setDestination] = useState<{ date: string; moveLabel?: string; message?: string }>(),
-    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus' | 'weekly-plan'>(''),
+    [modal, setModal] = useState<'' | 'summary' | 'settings' | 'account' | 'tags' | 'trash' | 'overdue' | 'search' | 'calendar' | 'shortcuts' | 'focus' | 'weekly-plan'>(''),
     [focusId, setFocusId] = useState(''),
     [summaryDate, setSummaryDate] = useState(getTodayKey),
     [dismissedDay, setDismissedDay] = useState(() => sessionStorage.getItem('dismissedYesterday') ?? ''),
@@ -279,6 +281,7 @@ function Desktop() {
       { id: 'history', title: '查看历史总结与 28 天洞察', keywords: 'history insights 周报 热力图 历史', icon: History, run: () => showView('history') },
       { id: 'miku', title: '切换至 Miku 二次元主题', keywords: 'miku 初音 二次元 主题', icon: Palette, run: theme('miku') },
       { id: 'settings', title: '打开设置与周期模板', keywords: 'settings template 设置 模板 备份', icon: Settings2, run: () => open('settings') },
+      { id: 'account', title: '账号与云同步（登录 / 跨端同步）', keywords: 'account login register cloud sync 账号 登录 注册 云同步', icon: Cloud, run: () => open('account') },
       { id: 'upcoming', title: '查看近期日程', keywords: 'upcoming agenda 近期 日程 排期', icon: CalendarRange, run: () => showView('upcoming') },
       { id: 'weekly-plan', title: '本周规划：将待定池分配至本周', keywords: 'week plan weekly 规划 本周 排期', icon: CalendarRange, run: () => open('weekly-plan') },
       { id: 'day-note', title: todayNoteOpen ? '收起今日便签' : '打开今日便签', keywords: 'note scratchpad 今日便签', icon: StickyNote,
@@ -304,6 +307,13 @@ function Desktop() {
       { id: 'sync-code', title: '复制同步码（跨端同步）', keywords: 'sync clipboard 剪贴板 备份', icon: Copy,
         run: afterClose(async () => notify((await copySyncCode()).message)) },
     ]
+    if (session && status !== 'expired') actions.push({
+      id: 'sync-now', title: '立即同步云端数据', keywords: 'sync cloud now 立即同步 云同步', icon: RefreshCw,
+      run: afterClose(async () => {
+        const result = await syncNow()
+        notify(result.ok ? '已同步云端数据' : result.error)
+      }),
+    })
     if (!compact && (view === 'day' || view === 'inbox')) actions.push(
       { id: 'expand-details', title: '展开全部待办详情', keywords: 'expand all details', icon: PanelsTopLeft,
         run: afterClose(() => detailsRef.current?.(true)) },
@@ -423,7 +433,8 @@ function Desktop() {
         <TitleBar date={date} select={select} search={() => open('search')} undo={undo} />}
       <div className="body">
         {!mobile && !compact && !data.settings.sidebarCollapsed && (
-          <Sidebar {...{ view, date, select, navigate, reschedule, moveToInbox }} upcomingCount={agenda.totalPending} settings={() => open('settings')} shortcuts={() => open('shortcuts')} />
+          <Sidebar {...{ view, date, select, navigate, reschedule, moveToInbox }} upcomingCount={agenda.totalPending}
+            settings={() => open('settings')} account={() => open('account')} shortcuts={() => open('shortcuts')} />
         )}
         <div className="main-canvas">
         <main className="scroll" id="main-canvas">
@@ -534,8 +545,8 @@ function Desktop() {
             close={() => open('')}
           />
         )}
-        {(modal === 'settings' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
-          initialTab={modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
+        {(modal === 'settings' || modal === 'account' || modal === 'tags' || modal === 'trash') && <TemplatesAndSettingsModal
+          initialTab={modal === 'account' ? '账号同步' : modal === 'tags' ? '标签管理' : modal === 'trash' ? '回收站' : '每日模板'} notify={notify} close={() => open('')} />}
         {modal === 'weekly-plan' && <WeeklyPlanModal date={view === 'day' ? date : today} {...{ today, notify, jump }}
           goToInbox={() => showView('inbox')} close={() => open('')} />}
         {modal === 'overdue' && <OverdueCatchUpModal {...{ today, carryRecent, notify }} close={() => open('')} />}
@@ -565,7 +576,7 @@ createRoot(document.getElementById('root')!).render(
     {getPlatformRuntime().platform === 'desktop' && new URLSearchParams(location.search).get('mode') === 'quick-capture' ? (
       <Suspense fallback={null}><QuickCaptureWindow /></Suspense>
     ) : (
-      <Desktop />
+      <AccountProvider><Desktop /></AccountProvider>
     )}
   </Store>,
 )

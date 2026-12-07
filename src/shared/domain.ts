@@ -1,6 +1,7 @@
 import { addDays, DAY_MS, getNextRecurrenceDate, getTodayKey, isValidDateKey, mondayOffset } from './date'
 import { isValidTimeKey, normalizeEstimateMinutes, normalizeSettings, normalizeTemplateSchedule } from './validation'
 import { normalizeTagInput, parseQuickInput } from './parser'
+import { sameTemplate } from './merge'
 import { getDayTodos, getInboxTodos, getRecentOverduePending } from './reports'
 import type {
   AppData, AppSettings, BatchAddItem, DailySummaryPatch, DailyTemplate, DateKey, SubTask, TaskRecurrence, TemplatePatch, TemplateSchedule, TodoBucket, TodoItem, TodoPatch, TodoPriority, WeekdayNumber,
@@ -135,7 +136,7 @@ function replaceTag(data: AppData, oldTag: string, replacement: string | null, n
     return item === entry.item ? entry : { ...entry, item }
   })
   const templates = mapChanged(data.templates, template => template.tags.includes(oldTag)
-    ? { ...template, tags: replace(template.tags) } : template)
+    ? stampTemplateEdit(template, { ...template, tags: replace(template.tags) }, now) : template)
   if (todos === data.todos && trash === data.trash && templates === data.templates) return data
   return { ...data, todos, ...(trash && { trash }), templates }
 }
@@ -676,7 +677,15 @@ export function addDailyTemplate(data: AppData, input: TemplateInput, now = new 
   return { ...data, templates: [...data.templates, template] }
 }
 
-export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePatch): AppData {
+export function stampTemplateEdit(previous: DailyTemplate, next: DailyTemplate, now: string): DailyTemplate {
+  if (sameTemplate(previous, next)) return previous
+  // A second edit within the same millisecond (or after clock skew) is still newer.
+  const previousTime = Date.parse(previous.updatedAt ?? previous.createdAt)
+  const updatedAt = Date.parse(now) > previousTime ? now : new Date(previousTime + 1).toISOString()
+  return { ...next, updatedAt }
+}
+
+export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePatch, now = new Date()): AppData {
   const { dueTime, estimateMinutes } = patch
   const timing: Pick<DailyTemplate, 'dueTime' | 'estimateMinutes'> = {}
   if (dueTime === null || dueTime === '') timing.dueTime = undefined
@@ -685,7 +694,7 @@ export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePa
   else if (Number.isInteger(estimateMinutes) && normalizeEstimateMinutes(estimateMinutes) !== undefined) timing.estimateMinutes = estimateMinutes
   return {
     ...data,
-    templates: data.templates.map(template => template.id !== id ? template : {
+    templates: data.templates.map(template => template.id !== id ? template : stampTemplateEdit(template, {
       ...template,
       ...(patch.title !== undefined && { title: requireTitle(patch.title) }),
       ...(patch.tags !== undefined && { tags: cleanTags(patch.tags) }),
@@ -693,7 +702,7 @@ export function updateDailyTemplate(data: AppData, id: string, patch: TemplatePa
       ...(patch.enabled !== undefined && { enabled: patch.enabled }),
       ...timing,
       ...(patch.schedule !== undefined && { schedule: normalizeTemplateSchedule(patch.schedule) }),
-    }),
+    }, now.toISOString())),
   }
 }
 

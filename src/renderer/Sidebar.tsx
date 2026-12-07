@@ -1,10 +1,14 @@
 import { useMemo } from 'react'
 import { MonthCalendar } from './MonthCalendar'
-import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, CalendarRange, Settings2, Check, CircleHelp } from 'lucide-react'
+import { Sun, Moon, Headphones, MoonStar, Inbox, BookOpen, CalendarRange, Settings2, Cloud, CircleHelp } from 'lucide-react'
 import { isMikuTheme } from './theme'
 import { getTodayKey } from '../shared/date'
 import { useTodoDrop, type Reschedule } from './useDateDrop'
 import { useStore } from './store'
+import { useAccount } from './account'
+import { syncStatusLabel } from './syncStatus'
+
+const compactSyncLabel = { ...syncStatusLabel, syncing: '同步中', offline: '离线', expired: '重登' }
 export type View = 'day' | 'upcoming' | 'inbox' | 'history'
 export function Sidebar({
   view,
@@ -13,6 +17,7 @@ export function Sidebar({
   select,
   navigate,
   settings,
+  account,
   shortcuts,
   reschedule,
   moveToInbox,
@@ -23,6 +28,7 @@ export function Sidebar({
   select: (date: string) => void
   navigate: (view: View) => void
   settings: () => void
+  account: () => void
   shortcuts: () => void
   reschedule: Reschedule
   moveToInbox: (id: string) => void
@@ -33,6 +39,7 @@ export function Sidebar({
     inboxCount = useMemo(() => data.todos.filter(todo => todo.bucket === 'inbox').length, [data.todos])
 
   const alternateTheme = theme === 'dark' ? 'light' : 'dark'
+  const { session, status } = useAccount()
   const drop = useTodoDrop()
 
   return (
@@ -108,10 +115,14 @@ export function Sidebar({
             <CircleHelp />快捷键
           </button>
         </div>
-        <div className="saved">
-          <Check size={13} />
-          {error ? '保存失败' : saving ? '正在保存' : '已保存至本机'}
-        </div>
+        <button className="saved account-entry" data-testid="sidebar-account-btn" data-sync-status={status}
+          aria-haspopup="dialog" title="账号与云同步" onClick={account}>
+          <Cloud size={13} aria-hidden="true" />
+          {error ? '保存失败' : saving ? '正在保存' : session ? <>
+            <span className="account-entry-name">{session.user.displayName}</span>
+            <span>· {compactSyncLabel[status]}</span>
+          </> : '已保存至本机 · 登录同步'}
+        </button>
       </footer>
     </aside>
   )

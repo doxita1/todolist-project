@@ -126,7 +126,9 @@ describe('sync client', () => {
   })
 
   it('allowlists AppData fields on upload and download', async () => {
-    const data = { ...createEmptyAppData(), token: session.token, authSession: session, password: 'secret-password' }
+    const local = createEmptyAppData()
+    const data = { ...local, settings: { ...local.settings, theme: 'miku' as const, globalQuickAddShortcut: 'Alt+N' },
+      token: session.token, authSession: session, password: 'secret-password' }
     const stats = { addedTodos: 0, updatedTodos: 0, addedSummaries: 0, updatedSummaries: 0, addedTemplates: 0, updatedTemplates: 0 }
     const transport = vi.fn<SyncHttpTransport>(async () => ({
       status: 200, body: JSON.stringify({ data, stats, revision: 2, syncedAt: now }),

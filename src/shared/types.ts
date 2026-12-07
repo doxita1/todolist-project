@@ -71,6 +71,7 @@ export type TemplatePatch = Partial<Pick<DailyTemplate, 'title' | 'tags' | 'prio
   Pick<TodoPatch, 'dueTime' | 'estimateMinutes'>;
 
 export interface DailyTemplate {
+  updatedAt?: string;
   dueTime?: string;
   estimateMinutes?: number;
   schedule: TemplateSchedule;

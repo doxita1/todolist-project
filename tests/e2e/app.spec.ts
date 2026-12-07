@@ -12,6 +12,7 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
+import { accountPassword, submitAccount, testConnection, withSyncServer } from './account-fixture'
 import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
 import { timedUpcomingSchedule, upcomingSchedule } from './upcoming-fixture'
@@ -24,52 +25,125 @@ declare global {
 }
 
 type Desktop = { app: ElectronApplication; page: Page; dir: string; restart: () => Promise<Page> }
+async function withDesktop(use: (desktop: Desktop) => Promise<void>) {
+  const dir = await mkdtemp(join(tmpdir(), 'dayclear-m3-'))
+  const env = {
+    ...process.env,
+    DAYCLEAR_DATA_DIR: dir,
+    DAYCLEAR_DISABLE_SINGLE_INSTANCE: '1',
+    DAYCLEAR_E2E: '1',
+  }
+  delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE
+  delete (env as NodeJS.ProcessEnv).VITE_DEV_SERVER_URL
+  let app: ElectronApplication | undefined
+  async function launch() {
+    app = await _electron.launch({
+      args: [
+        '--force-device-scale-factor=1',
+        resolve('dist-electron/main.cjs'),
+        '--user-data-dir=' + join(dir, 'profile'),
+      ],
+      env,
+    })
+    const page = await app.firstWindow()
+    await page.getByTestId('quick-add-input').waitFor()
+    await page.emulateMedia({ colorScheme: 'light' })
+    return page
+  }
+  try {
+    const page = await launch()
+    await use({
+      get app() {
+        return app!
+      },
+      page,
+      dir,
+      restart: async () => {
+        await app!.close()
+        return launch()
+      },
+    })
+  } finally {
+    await app?.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
+  }
+}
 const test = base.extend<{ desktop: Desktop }>({
-  desktop: async ({}, use) => {
-    const dir = await mkdtemp(join(tmpdir(), 'dayclear-m3-'))
-    const env = {
-      ...process.env,
-      DAYCLEAR_DATA_DIR: dir,
-      DAYCLEAR_DISABLE_SINGLE_INSTANCE: '1',
-      DAYCLEAR_E2E: '1',
-    }
-    delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE
-    delete (env as NodeJS.ProcessEnv).VITE_DEV_SERVER_URL
-    let app: ElectronApplication | undefined
-    async function launch() {
-      app = await _electron.launch({
-        args: [
-          '--force-device-scale-factor=1',
-          resolve('dist-electron/main.cjs'),
-          '--user-data-dir=' + join(dir, 'profile'),
-        ],
-        env,
-      })
-      const page = await app.firstWindow()
-      await page.getByTestId('quick-add-input').waitFor()
-      await page.emulateMedia({ colorScheme: 'light' })
-      return page
-    }
-    try {
-      const page = await launch()
-      await use({
-        get app() {
-          return app!
-        },
-        page,
-        dir,
-        restart: async () => {
-          await app!.close()
-          return launch()
-        },
-      })
-    } finally {
-      await app?.close()
-      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
-    }
-  },
+  desktop: async ({}, use) => withDesktop(use),
 })
 test.setTimeout(90000)
+
+test('Iteration 60 desktop merges two local workspaces, syncs edits and reauthenticates after password rotation', async ({ desktop: { page } }) => {
+  await withSyncServer(async ({ url }) => {
+    const first = '桌面端本地待办', second = '第二台设备待办', edit = '第二台设备新增待办'
+    const id = (name: string) => page.getByTestId(name)
+    await expect(id('auth-server-input')).toHaveCount(0)
+    await expect(id('sidebar-account-btn')).toContainText('已保存至本机')
+    await add(page, first)
+    await id('sidebar-account-btn').click()
+    await expect(id('settings-tab-account')).toHaveAttribute('aria-pressed', 'true')
+    await testConnection(page, url)
+    await submitAccount(page, url, 'register')
+    await expect(id('sidebar-account-btn')).toHaveAttribute('data-sync-status', 'idle')
+    expect((await snapshot(page)).data.todos.map(todo => todo.title)).toEqual([first])
+
+    await withDesktop(async ({ page: other }) => {
+      const otherId = (name: string) => other.getByTestId(name)
+      await otherId('btn-theme-miku').click()
+      await add(other, second)
+      await otherId('sidebar-account-btn').click()
+      await submitAccount(other, url, 'login')
+      const titles = async (p: Page) => (await snapshot(p)).data.todos.map(todo => todo.title).sort()
+      await expect.poll(() => titles(other)).toEqual([first, second].sort())
+      await expect(other.locator('html')).toHaveAttribute('data-theme', 'miku')
+      await shot(other, 'desktop-account-miku', false, undefined, async () => {
+        await expect(otherId('account-profile-card')).toBeInViewport({ ratio: 1 })
+      })
+
+      const revision = () => other.evaluate(async () => (await window.todoApi.readAuthSession())?.lastRevision ?? 0)
+      const beforeEdit = await revision()
+      await other.keyboard.press('Escape')
+      await add(other, edit)
+      await expect.poll(revision).toBeGreaterThan(beforeEdit)
+      await id('account-sync-now-btn').click()
+      const merged = [first, second, edit].sort()
+      await expect.poll(() => titles(page)).toEqual(merged)
+      await id('account-change-password-toggle').click()
+      await id('account-current-password').fill(accountPassword)
+      const rotatedPassword = accountPassword + '-rotated'
+      await id('account-new-password').fill(rotatedPassword)
+      await id('account-change-password-submit').click()
+      await expect(id('account-change-password-submit')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Control+k')
+      await id('search-input').fill('> sync cloud now')
+      await id('command-action-hit').click()
+      await expect(page.locator('.notice')).toHaveText('已同步云端数据')
+      await page.keyboard.press('Control+k')
+      await id('search-input').fill('> account')
+      await id('command-action-hit').click()
+      await expect(id('account-sync-status')).toHaveText('已同步')
+
+      await otherId('sidebar-account-btn').click()
+      // A focus-triggered sync may already have detected revocation when switching windows.
+      await otherId('account-sync-now-btn').evaluate((button: HTMLButtonElement) => button.click())
+      await expect(otherId('account-sync-status')).toHaveText('登录已过期')
+      await expect(otherId('account-sync-now-btn')).toBeDisabled()
+      expect(await titles(other)).toEqual(merged)
+      await otherId('account-reauth-password').fill(rotatedPassword)
+      await otherId('account-reauth-submit').click()
+      await expect(otherId('account-sync-status')).toHaveText('已同步')
+
+      await id('account-logout-btn').click()
+      await expect(id('auth-mode-login')).toBeVisible()
+      await expect(id('sidebar-account-btn')).toContainText('已保存至本机 · 登录同步')
+      expect(await page.evaluate(async () => (await window.todoApi.readAuthSession()) === null)).toBe(true)
+      await page.keyboard.press('Escape')
+      await expect(id('todo-title')).toHaveCount(3)
+      expect(await titles(page)).toEqual(merged)
+    })
+  })
+})
 
 test('Iteration 58 desktop creates from search, saves template timing and shows planning badges', async ({ desktop: { page } }) => {
   const id = (name: string) => page.getByTestId(name)
@@ -2056,7 +2130,7 @@ test('palette executes a theme action and scheduled templates follow the selecte
   const input = page.getByTestId('search-input')
   await expect(page.getByTestId('command-action-hit')).toHaveCount(6)
   await input.fill('>')
-  await expect(page.getByTestId('command-action-hit')).toHaveCount(26)
+  await expect(page.getByTestId('command-action-hit')).toHaveCount(27)
   await input.fill('> miku')
   await expect(page.getByTestId('command-action-hit')).toHaveText(['切换至 Miku 二次元主题', '切换至 Miku 夜场主题'])
   await expect(page.getByTestId('search-hit')).toHaveCount(0)

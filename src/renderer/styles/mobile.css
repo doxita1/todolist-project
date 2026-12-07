@@ -14,6 +14,19 @@
 .mobile-date { border-radius: 24px; background: var(--side); white-space: nowrap; }
 .mobile-top button { height: 40px; padding: 4px; }
 .mobile-tools button { width: 34px; }
+.mobile-settings { position: relative; }
+.mobile-sync-dot {
+  position: absolute;
+  top: 8px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.mobile-sync-dot[data-sync-status='syncing'] { background: var(--blue); }
+.mobile-sync-dot:is([data-sync-status='offline'], [data-sync-status='error'], [data-sync-status='expired']) { background: var(--amber); }
 .mobile-date button { font-size: 12px; font-weight: 600; gap: 2px; }
 .mobile-top button svg { width: 17px; }
 .mobile-date button svg { width: 13px; }

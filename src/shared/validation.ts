@@ -135,7 +135,9 @@ export function normalizeTemplateSchedule(value: unknown): TemplateSchedule {
 
 function normalizeTemplate(row: Fields, id: string, title: string): DailyTemplate {
   const estimateMinutes = normalizeEstimateMinutes(row.estimateMinutes);
+  const updatedAt = timestamp(row.updatedAt);
   return {
+    ...(updatedAt && { updatedAt }),
     ...(estimateMinutes !== undefined && { estimateMinutes }),
     ...(isValidTimeKey(row.dueTime) && { dueTime: row.dueTime }),
     schedule: normalizeTemplateSchedule(row.schedule),
@@ -225,7 +227,8 @@ export function validateAndNormalizeAppData(raw: unknown): AppData {
 
 export function normalizeCloudAppData(raw: unknown): AppData | null {
   if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.todos)) return null;
-  return validateAndNormalizeAppData(raw);
+  // Keep the v1 payload shape while keeping actual device preferences local.
+  return validateAndNormalizeAppData({ ...raw, settings: undefined });
 }
 
 function hasDayClearData(raw: Fields): boolean {

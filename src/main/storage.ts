@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { hasCode, replaceFile, writePrivateJson } from './atomicFile';
 import { parseStoredAuthSession, type AuthSession } from '../shared/auth';
 import type { AppData } from '../shared/types';
-import { mergeAppData } from '../shared/merge';
+import { mergeAppData, mergeCloudAppData } from '../shared/merge';
 import { decodeSyncCode } from '../shared/syncCode';
 import {
   createEmptyAppData, normalizeCloudAppData, parseImportedBackup, parseStoredAppData, validateAndNormalizeAppData,
@@ -179,9 +179,9 @@ export class JsonFileStorage extends SerializedStorage {
     } catch { return { ok: false as const, error: '无法保存合并的数据，请重试。' }; }
   }
 
-  private async mergeCurrent(incoming: AppData, respectNewerDeletion = false) {
+  private async mergeCurrent(incoming: AppData, cloud = false) {
     const current = await this.loadCurrent();
-    const merged = mergeAppData(current, incoming, { respectNewerDeletion });
+    const merged = cloud ? mergeCloudAppData(current, incoming) : mergeAppData(current, incoming);
     const changed = merged.data !== current;
     if (changed) await this.writeSnapshot(merged.data);
     return { ...merged, changed };

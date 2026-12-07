@@ -6,7 +6,7 @@ import {
   isNonnegativeInteger, isRecord, isTimestamp,
   normalizeAccountInput, normalizeDisplayName, validateAccountInput, validatePasswordInput, type AccountUser,
 } from '../shared/auth'
-import { mergeAppData } from '../shared/merge'
+import { mergeCloudAppData } from '../shared/merge'
 import type { AppData } from '../shared/types'
 import { createEmptyAppData, normalizeCloudAppData } from '../shared/validation'
 import { generateSessionToken, hashPassword, hashSessionToken, verifyPassword } from './crypto'
@@ -197,7 +197,7 @@ export class SyncServerStore {
     if (!normalized) throw new SyncServerError(400, '同步数据格式或版本无效。')
     const vault = await this.readVault(userId)
     const base = vault?.data ?? createEmptyAppData()
-    const merged = mergeAppData(base, normalized, { respectNewerDeletion: true })
+    const merged = mergeCloudAppData(base, normalized)
     if (vault && merged.data === base) return { ...vault, stats: merged.stats }
     const snapshot = {
       revision: (vault?.revision ?? 0) + 1,

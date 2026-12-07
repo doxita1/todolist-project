@@ -108,7 +108,14 @@ export class CommandHistory {
       const source = undo ? this.undoStack : this.redoStack
       const entry = source.at(-1)
       if (!entry) return data
-      const saved = await save({ ...(undo ? entry.before : entry.after), settings: data.settings })
+      const target = undo ? entry.before : entry.after
+      const current = new Map(data.templates.map(template => [template.id, template]))
+      const now = new Date().toISOString()
+      const templates = target.templates.map(template => {
+        const previous = current.get(template.id)
+        return previous ? domain.stampTemplateEdit(previous, template, now) : template
+      })
+      const saved = await save({ ...target, templates, settings: data.settings })
       source.pop()
       const destination = undo ? this.redoStack : this.undoStack
       destination.push(entry)

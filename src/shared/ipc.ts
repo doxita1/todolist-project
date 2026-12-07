@@ -63,6 +63,7 @@ export type ImportResult<Details extends object = {}> =
   | ({ ok: true; snapshot: Snapshot } & Details)
   | { ok: false; canceled?: boolean; error?: string }
 export type MergeImportResult = ImportResult<{ stats: MergeStats }>
+export type CloudMergeResult = MergeImportResult | { ok: false; conflict: Snapshot; error?: undefined }
 export type GenerateSyncCodeResult = { ok: true; code: string; bytes: number } | { ok: false; error: string }
 export interface TodoApi {
   read(): Promise<Snapshot>
@@ -78,7 +79,7 @@ export interface TodoApi {
   importJson(sourcePath?: string): Promise<ImportResult>
   mergeImportJson(sourcePath?: string): Promise<MergeImportResult>
   mergeSyncCode(rawCode: string): Promise<MergeImportResult>
-  mergeCloudData(incoming: AppData): Promise<MergeImportResult>
+  mergeCloudData(incoming: AppData, expectedRevision?: number): Promise<CloudMergeResult>
   readAuthSession(): Promise<AuthSession | null>
   saveAuthSession(session: AuthSession): Promise<{ ok: boolean; error?: string }>
   clearAuthSession(): Promise<{ ok: boolean }>

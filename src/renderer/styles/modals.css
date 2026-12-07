@@ -142,3 +142,103 @@
 .template-counter { color: var(--soft); font-size: 12px; font-weight: normal; }
 .template-timing { display: flex; gap: 6px; width: min(100%, 15rem); }
 .template-timing input { min-width: 0; flex: 1; }
+
+.settings-modal .settings-tabs { flex-wrap: wrap; }
+.account-panel, .account-form, .account-field, .account-sync-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.account-panel { gap: 16px; color: var(--ink); overflow-wrap: anywhere; }
+.account-panel p { margin: 0; line-height: 1.65; }
+.account-modes {
+  display: inline-flex;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.account-modes button { padding: 5px 14px; }
+.account-modes [aria-pressed='true'] { color: var(--blue); background: var(--card); }
+.account-form { gap: 12px; }
+.account-form > button { justify-self: start; }
+.account-field { gap: 5px; font-size: 12px; font-weight: 550; }
+.account-field input {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.account-server-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.account-server-status { color: var(--blue); font-weight: 400; }
+.account-password { position: relative; display: flex; }
+.account-password:has(button) input { padding-inline-end: 44px; }
+.account-password button { position: absolute; inset: 1px 1px 1px auto; width: 40px; }
+.account-selfhost-tip, .account-note { color: var(--soft); font-size: 12px; }
+.account-selfhost-tip { padding-top: 12px; border-top: 1px solid var(--line); }
+.account-selfhost-tip summary { width: fit-content; cursor: pointer; color: var(--blue); }
+.account-selfhost-tip[open] p { margin-top: 8px; }
+.account-profile-card {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.account-profile-head, .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.account-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--blue);
+  font-size: 19px;
+  font-weight: 650;
+}
+.account-identity { min-width: 0; flex: 1 1 90px; }
+.account-identity span, .account-sync-detail { font-size: 12px; color: var(--soft); }
+.account-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 99px;
+  padding: 4px 9px;
+  font-size: 11px;
+  color: var(--blue);
+  background: var(--tint);
+}
+.account-sync-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.account-sync-badge:is([data-sync-status='offline'], [data-sync-status='error'], [data-sync-status='expired']) {
+  color: var(--ink);
+  background: var(--warm);
+}
+.account-sync-detail, .account-inline-form { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.account-sync-detail { gap: 4px; }
+.account-sync-detail > div { display: flex; align-items: center; gap: 7px; }
+.account-sync-detail span { min-width: 0; }
+.account-actions { gap: 6px; }
+.account-actions button { padding: 7px 10px; font-size: 12px; }
+.account-actions button:last-child { margin-inline-start: auto; }
+.account-panel > .account-inline-form { margin-top: 0; }
+.account-panel .account-feedback { padding: 9px 12px; border-radius: 6px; color: var(--blue); background: var(--tint); }
+.account-panel .account-feedback[role='alert'] { color: var(--ink); background: var(--warm); }
+.account-server-status[role='alert'] { color: var(--ink); }
+.mobile-layout .account-panel :is(button, input) { min-height: 40px; }
+.mobile-layout .account-password button { min-height: 0; }
+@media (max-width: 520px) {
+  .settings-modal .settings-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .settings-modal .settings-tabs button { min-width: 0; }
+  .account-panel { gap: 13px; }
+  .account-profile-card { padding: 14px; }
+}

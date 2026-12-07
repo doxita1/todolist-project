@@ -30,6 +30,12 @@ import { useStore } from './store'
 import { densityOptions } from './density'
 import { DEFAULT_QUICK_ADD_SHORTCUT, formatAcceleratorLabel, keyboardEventToAccelerator } from '../shared/shortcut'
 import { useEventCallback } from './useEventCallback'
+import { AccountPanel } from './AccountPanel'
+
+const settingsTabs = [
+  ['每日模板', 'templates'], ['标签管理', 'tags'], ['通用设置', 'general'],
+  ['数据备份', 'backup'], ['回收站', 'trash'], ['账号同步', 'account'],
+] as const
 
 const soundLabels: Record<SoundStyle, string> = { auto: '随主题', soft: '清脆', crystal: '水晶', marimba: '木琴' }
 
@@ -481,15 +487,16 @@ export default function TemplatesAndSettingsModal({ initialTab, close, notify }:
         <h2>设置</h2>
       </header>
       <div className="settings-tabs">
-        {['每日模板', '标签管理', '通用设置', '数据备份', '回收站'].map((name) => (
+        {settingsTabs.map(([name, id]) => (
           <button key={name} aria-pressed={tab === name} onClick={() => { setRecording(false); setTab(name) }}
-            data-testid={name === '标签管理' ? 'settings-tab-tags' : name === '回收站' ? 'settings-tab-trash' : undefined}>
+            data-testid={'settings-tab-' + id}>
             {name}
             {name === '回收站' && !!data.trash?.length && <small className="trash-count">{data.trash.length}</small>}
           </button>
         ))}
       </div>
       <div className="sheet-body settings-content">
+        {tab === '账号同步' && <AccountPanel />}
         {tab === '回收站' && <TrashPanel />}
         {tab === '标签管理' && <TagManagerPanel notify={notify} />}
         {tab === '每日模板' && (

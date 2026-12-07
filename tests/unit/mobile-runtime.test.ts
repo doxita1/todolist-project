@@ -108,6 +108,20 @@ describe('mobile command runtime', () => {
     expect((await createMobileRuntime(false).read()).data).toEqual(remote)
   })
 
+  it('rejects a stale cloud response after a queued template edit without writing or clearing undo', async () => {
+    const runtime = createMobileRuntime(false)
+    const sent = await runtime.change({ type: 'template-add', rawTitle: '原模板' })
+    const template = sent.data.templates[0]
+    const editing = runtime.change({ type: 'template-update', id: template.id, patch: { title: '请求期间编辑' } })
+    const response = runtime.mergeCloudData(sent.data, sent.revision)
+    const edited = await editing
+    expect(await response).toEqual({ ok: false, conflict: edited })
+    expect(await runtime.read()).toBe(edited)
+    expect(edited.data.templates[0].title).toBe('请求期间编辑')
+    const merge = await runtime.mergeCloudData(edited.data, edited.revision)
+    expect(merge).toMatchObject({ ok: true, snapshot: { revision: edited.revision, history: { canUndo: true } } })
+  })
+
   it('sends LAN sync traffic through native HTTP and accepts text or parsed JSON responses', async () => {
     vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
     const runtime = createMobileRuntime(true)
