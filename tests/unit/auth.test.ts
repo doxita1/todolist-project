@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_SYNC_SERVER_URL, normalizeAccountInput, normalizeDisplayName, normalizeServerUrl,
-  parseStoredAuthSession, validateAccountInput, validatePasswordInput,
+  parseStoredAuthSession, validateAccountInput, validateEmailInput, validatePasswordInput, validateSupabaseKey,
 } from '../../src/shared/auth'
 import type { SyncHttpTransport } from '../../src/shared/auth'
 import {
@@ -51,6 +51,40 @@ describe('auth inputs', () => {
     expect(validatePasswordInput(' pass ')).toBeNull()
     expect(validatePasswordInput('a'.repeat(128))).toBeNull()
     expect(validatePasswordInput('a'.repeat(129))).toBeTypeOf('string')
+  })
+
+  it('requires an email for Supabase and enforces the 64-character boundary', () => {
+    expect(validateEmailInput(' Li.Smith+dev@Example.ORG ')).toBeNull()
+    expect(validateEmailInput('a'.repeat(59) + '@b.co')).toBeNull()
+    for (const value of ['user123', 'a@b', 'foo..bar@example.org', 'a'.repeat(60) + '@b.co']) {
+      expect(validateEmailInput(value)).toContain('邮箱')
+    }
+  })
+
+  it('accepts client keys and rejects secrets, whitespace, control characters and oversized keys', () => {
+    expect(validateSupabaseKey('sb_publishable_example')).toBeNull()
+    expect(validateSupabaseKey('x'.repeat(512))).toBeNull()
+    for (const key of ['', ' ', ' public', 'a\tb', 'ab\u007f', 'ab\u0000', 'a'.repeat(513)]) {
+      expect(validateSupabaseKey(key)).toBeTypeOf('string')
+    }
+    expect(validateSupabaseKey('sb_secret_' + 'example')).toBe('请勿在客户端填写 secret 密钥，请使用 publishable 公钥。')
+    const legacy = (role: string) => 'test.' + btoa(JSON.stringify({ role })) + '.signature'
+    expect(validateSupabaseKey(legacy('anon'))).toBeNull()
+    expect(validateSupabaseKey(legacy('authenticated'))).toContain('公钥')
+  })
+
+  it('round-trips allowlisted Supabase session fields and validates each optional field', () => {
+    const supabase = { ...session, provider: 'supabase', publishableKey: 'sb_publishable_client',
+      refreshToken: 'rotated_token', expiresAt: now, user: { ...user, id: '55d293d6-49e2-4061-b0bf-44e1d492a185' } }
+    expect(parseStoredAuthSession({ ...supabase, password: 'discard', extra: 42 })).toEqual(supabase)
+    expect(parseStoredAuthSession({ ...supabase, expiresAt: null })?.expiresAt).toBeNull()
+    expect(parseStoredAuthSession({ ...session, provider: 'self-hosted' })?.provider).toBe('self-hosted')
+    for (const override of [{ provider: 'invalid' }, { publishableKey: undefined }, { publishableKey: ' sb_publishable_test' },
+      { publishableKey: 'sb_secret_' + 'example' }, { refreshToken: null }, { refreshToken: 'abc\nxyz' }, { refreshToken: '' },
+      { user: { ...user, account: 'username' } }, { expiresAt: 123 }, { expiresAt: '2026-02-30T00:00:00Z' },
+      { expiresAt: '2026-12-07T12:00:00' }]) {
+      expect(parseStoredAuthSession({ ...supabase, ...override })).toBeNull()
+    }
   })
 
   it('reads only the session fields and rejects malformed stored values', () => {

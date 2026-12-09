@@ -1,8 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
-  normalizeAccountInput, normalizeServerUrl, validateAccountInput, validatePasswordInput,
-  type AuthSession, type SyncStatus,
+  DEFAULT_SYNC_SERVER_URL, normalizeAccountInput, normalizeServerUrl, validateAccountInput,
+  validateEmailInput, validatePasswordInput, validateSupabaseKey, type AuthSession, type SyncProvider, type SyncStatus,
 } from '../shared/auth'
+import { DEFAULT_SUPABASE_PUBLISHABLE_KEY, DEFAULT_SUPABASE_URL } from '../shared/supabaseConfig'
+import {
+  changeSupabasePassword, checkSupabaseHealth, loginSupabaseAccount, logoutSupabaseAccount,
+  refreshSupabaseSession, registerSupabaseAccount, resendSupabaseSignupEmail, syncSupabaseVault,
+} from '../shared/supabaseSyncClient'
 import type { Snapshot } from '../shared/ipc'
 import type { MergeStats } from '../shared/merge'
 import {
@@ -13,12 +18,59 @@ import type { AppData } from '../shared/types'
 import { getPlatformRuntime, type PlatformRuntime } from './platform/runtime'
 
 export const LAST_SERVER_URL_KEY = 'dayclear:v1:last-server-url'
+export const LAST_PROVIDER_KEY = 'dayclear:v1:sync-provider'
+export const LAST_SUPABASE_URL_KEY = 'dayclear:v1:last-supabase-url'
+export const LAST_SUPABASE_KEY_KEY = 'dayclear:v1:last-supabase-key'
+
+export type SyncService = { provider: 'supabase'; serverUrl: string; publishableKey: string } |
+  { provider: 'self-hosted'; serverUrl: string }
+
+interface ServicePreferences {
+  provider: SyncProvider
+  supabaseUrl: string
+  publishableKey: string
+  selfHostedUrl: string
+}
+
+export function readServicePreferences(): ServicePreferences {
+  const defaults: ServicePreferences = {
+    provider: 'supabase', supabaseUrl: DEFAULT_SUPABASE_URL,
+    publishableKey: DEFAULT_SUPABASE_PUBLISHABLE_KEY, selfHostedUrl: DEFAULT_SYNC_SERVER_URL,
+  }
+  try {
+    const supabase = normalizeServerUrl(localStorage.getItem(LAST_SUPABASE_URL_KEY) || '')
+    const selfHosted = normalizeServerUrl(localStorage.getItem(LAST_SERVER_URL_KEY) || '')
+    const key = localStorage.getItem(LAST_SUPABASE_KEY_KEY)
+    return {
+      provider: localStorage.getItem(LAST_PROVIDER_KEY) === 'self-hosted' ? 'self-hosted' : 'supabase',
+      supabaseUrl: supabase.ok ? supabase.url : defaults.supabaseUrl,
+      publishableKey: key && !validateSupabaseKey(key) ? key : defaults.publishableKey,
+      selfHostedUrl: selfHosted.ok ? selfHosted.url : defaults.selfHostedUrl,
+    }
+  } catch { return defaults }
+}
+
+export function rememberService(service: SyncService) {
+  try {
+    localStorage.setItem(LAST_PROVIDER_KEY, service.provider)
+    const server = normalizeServerUrl(service.serverUrl)
+    if (!server.ok) return
+    if (service.provider === 'supabase') {
+      if (validateSupabaseKey(service.publishableKey)) return
+      localStorage.setItem(LAST_SUPABASE_URL_KEY, server.url)
+      localStorage.setItem(LAST_SUPABASE_KEY_KEY, service.publishableKey)
+    } else {
+      localStorage.setItem(LAST_SERVER_URL_KEY, server.url)
+    }
+  } catch { /* Address preferences are optional in private browsing. */ }
+}
+
 const expired = '登录已过期，请重新输入密码验证'
 const offline = '当前离线，修改已安全保存至本机，联网后将自动同步。'
 const canceled = { ok: false, error: '登录状态已更改。' } as const
 type SyncOutcome = SyncResult<{ stats: MergeStats; revision: number; syncedAt: string }>
-type Credentials = { serverUrl: string; account: string; password: string; displayName?: string }
-type Message = { ok: boolean; message: string }
+type Credentials = SyncService & { account: string; password: string; displayName?: string }
+type Message = { ok: boolean; message: string; needsEmailConfirmation?: boolean; emailNotConfirmed?: boolean }
 interface AccountState {
   ready: boolean
   session: AuthSession | null
@@ -38,6 +90,8 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
   let state = initialState
   let generation = 0
   let flight: { generation: number; promise: Promise<SyncOutcome> } | undefined
+  let refreshFlight: { generation: number; promise: Promise<SyncResult<{ session: AuthSession }>> } | undefined
+  let sessionNeedsSave = false
   let foregroundCount = 0
   let authBusy = false
   let pendingResync = false
@@ -74,6 +128,60 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
     else if (key !== lastSyncedFingerprint) debounce = setTimeout(backgroundSync, 1200)
   }
 
+  async function saveRotation(next: AuthSession, owner: number): Promise<SyncResult<{ session: AuthSession }>> {
+    const saveError = '无法保存更新后的登录会话。'
+    const saved = await runtime.saveAuthSession(next).catch(() => ({ ok: false, error: saveError }))
+    if (generation !== owner) return canceled
+    // Rotation can consume the previous token. Keep the current credentials
+    // in memory and retry persistence on the next sync if storage is unavailable.
+    sessionNeedsSave = !saved.ok
+    update({ session: next })
+    return saved.ok ? { ok: true, session: next } : { ok: false, error: saved.error || saveError }
+  }
+
+  async function refresh(session: AuthSession, owner: number): Promise<SyncResult<{ session: AuthSession }>> {
+    if (refreshFlight?.generation === owner) return refreshFlight.promise
+    if (!session.refreshToken) return { ok: false, unauthorized: true, error: expired }
+    const promise = refreshSupabaseSession(session.serverUrl, session.publishableKey!, session.refreshToken, runtime.syncHttpRequest)
+      .then(async result => {
+        if (generation !== owner) return canceled
+        if (!result.ok) return result
+        if (result.user.id !== session.user.id) return { ok: false, error: '续期返回的账号与当前账号不一致。' } as const
+        return saveRotation({ ...session, token: result.token, refreshToken: result.refreshToken, expiresAt: result.expiresAt, user: result.user }, owner)
+      }).finally(() => { if (refreshFlight?.generation === owner) refreshFlight = undefined })
+    refreshFlight = { generation: owner, promise }
+    return promise
+  }
+
+  function ensureFresh(session: AuthSession, owner: number): Promise<SyncResult<{ session: AuthSession }>> {
+    if (session.provider === 'supabase' && session.refreshToken && session.expiresAt &&
+        Date.parse(session.expiresAt) <= Date.now() + 60_000) return refresh(session, owner)
+    return Promise.resolve({ ok: true, session })
+  }
+
+  async function syncData(session: AuthSession, owner: number, data: AppData, sentKey: string):
+      Promise<SyncResult<{ revision: number; syncedAt: string; data: AppData; stats: MergeStats }>> {
+    if (session.provider !== 'supabase') {
+      return syncAccountData(session.serverUrl, session.token, data, session.lastRevision, runtime.syncHttpRequest)
+    }
+    const fresh = await ensureFresh(session, owner)
+    if (generation !== owner) return canceled
+    if (!fresh.ok) return fresh
+    const options = { lastRevision: session.lastRevision, hasLocalChanges: sentKey !== lastSyncedFingerprint, transport: runtime.syncHttpRequest }
+    const sync = (token: string) => syncSupabaseVault(session.serverUrl, session.publishableKey!, token, session.user.id, data, options)
+    const result = await sync(fresh.session.token)
+    if (generation !== owner) return canceled
+    if (result.ok || !result.unauthorized || !fresh.session.refreshToken) return result
+    const rotated = await refresh(fresh.session, owner)
+    if (generation !== owner) return canceled
+    if (!rotated.ok) return rotated
+    const retry = await sync(rotated.session.token)
+    if (!retry.ok && retry.unauthorized) {
+      return { ok: false as const, status: retry.status, error: '服务器未接受续期后的登录凭据，请稍后重试。' }
+    }
+    return retry
+  }
+
   async function synchronize(owner: number): Promise<SyncOutcome> {
     do {
       pendingResync = false
@@ -85,7 +193,7 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
       const sentKey = snapshotFingerprint(sent)
       if (sent.revision >= observed.revision) observed = { revision: sent.revision, fingerprint: sentKey }
       lastAttempt = Date.now()
-      const result = await syncAccountData(session.serverUrl, session.token, sent.data, session.lastRevision, runtime.syncHttpRequest)
+      const result = await syncData(session, owner, sent.data, sentKey)
       if (generation !== owner) return canceled
       if (!result.ok) {
         if (pendingResync && !result.unauthorized) continue
@@ -120,11 +228,16 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
         applyingCloud = false
       }
       if (pendingResync) continue
-      const next = { ...session, lastRevision: result.revision, lastSyncedAt: result.syncedAt }
-      const saved = await runtime.saveAuthSession(next)
-      if (generation !== owner) return canceled
-      if (!saved.ok) return failSync({ ok: false, error: saved.error || '无法保存登录会话。' })
-      update({ session: next })
+      // syncData may have rotated both credentials during this request.
+      const current = state.session!
+      if (current.lastRevision !== result.revision || current.lastSyncedAt !== result.syncedAt || sessionNeedsSave) {
+        const next = { ...current, lastRevision: result.revision, lastSyncedAt: result.syncedAt }
+        const saved = await runtime.saveAuthSession(next)
+        if (generation !== owner) return canceled
+        if (!saved.ok) return failSync({ ok: false, error: saved.error || '无法保存登录会话。' })
+        sessionNeedsSave = false
+        update({ session: next })
+      }
       if (!pendingResync) {
         update({ status: 'idle', errorMessage: '' })
         return { ok: true, stats: result.stats, revision: result.revision, syncedAt: result.syncedAt }
@@ -178,24 +291,47 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
     return authOperation(async () => {
       const server = normalizeServerUrl(input.serverUrl)
       if (!server.ok) return { ok: false, message: server.error }
-      const validation = validateAccountInput(input.account) || validatePasswordInput(input.password)
+      const validation = (input.provider === 'supabase'
+        ? validateSupabaseKey(input.publishableKey) || validateEmailInput(input.account)
+        : validateAccountInput(input.account)) || validatePasswordInput(input.password)
       if (validation) return { ok: false, message: validation }
       const owner = generation
-      const payload = {
-        account: normalizeAccountInput(input.account), password: input.password,
-        deviceName: runtime.platform === 'desktop' ? 'DayClear Desktop' : runtime.platform === 'android' ? 'DayClear Android' : 'DayClear Web',
+      rememberService(input)
+      const account = normalizeAccountInput(input.account)
+      let session: AuthSession
+      if (input.provider === 'supabase') {
+        const credentials = { email: account, password: input.password }
+        const result = register
+          ? await registerSupabaseAccount(server.url, input.publishableKey, { ...credentials, displayName: input.displayName }, runtime.syncHttpRequest)
+          : await loginSupabaseAccount(server.url, input.publishableKey, credentials, runtime.syncHttpRequest)
+        if (generation !== owner) return { ok: false, message: canceled.error }
+        if (!result.ok) return { ok: false, message: result.error, emailNotConfirmed: result.emailNotConfirmed }
+        if (!('token' in result)) {
+          return { ok: true, needsEmailConfirmation: true, message: result.message }
+        }
+        session = {
+          provider: 'supabase', serverUrl: server.url, publishableKey: input.publishableKey, user: result.user,
+          token: result.token, refreshToken: result.refreshToken, expiresAt: result.expiresAt,
+        }
+      } else {
+        const payload = {
+          account, password: input.password,
+          deviceName: runtime.platform === 'desktop' ? 'DayClear Desktop' : runtime.platform === 'android' ? 'DayClear Android' : 'DayClear Web',
+        }
+        const result = register
+          ? await registerAccount(server.url, { ...payload, displayName: input.displayName }, runtime.syncHttpRequest)
+          : await loginAccount(server.url, payload, runtime.syncHttpRequest)
+        if (generation !== owner) return { ok: false, message: canceled.error }
+        if (!result.ok) return { ok: false, message: result.error }
+        session = { provider: 'self-hosted', serverUrl: server.url, token: result.token, user: result.user }
       }
-      const result = register
-        ? await registerAccount(server.url, { ...payload, displayName: input.displayName }, runtime.syncHttpRequest)
-        : await loginAccount(server.url, payload, runtime.syncHttpRequest)
-      if (generation !== owner) return { ok: false, message: canceled.error }
-      if (!result.ok) return { ok: false, message: result.error }
-      const session = { serverUrl: server.url, token: result.token, user: result.user }
       const nextOwner = ++generation
       const saved = await runtime.saveAuthSession(session)
       if (generation !== nextOwner) return { ok: false, message: canceled.error }
       if (!saved.ok) return { ok: false, message: saved.error || '无法保存登录会话。' }
-      try { localStorage.setItem(LAST_SERVER_URL_KEY, server.url) } catch { /* The address preference is optional. */ }
+      sessionNeedsSave = false
+      lastSyncedFingerprint = ''
+      observed = { revision: -1, fingerprint: '' }
       update({ session, status: 'idle', errorMessage: '' })
       const sync = await runSync()
       return { ok: sync.ok, message: sync.ok ? '已登录并同步本机数据。' : sync.error }
@@ -210,30 +346,54 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
       await flight?.promise
       const session = state.session
       if (!session || generation !== owner || !canSync()) return { ok: false, message: expired }
-      const result = await changeAccountPassword(session.serverUrl, session.token, input, runtime.syncHttpRequest)
+      const fresh = await ensureFresh(session, owner)
       if (generation !== owner) return { ok: false, message: canceled.error }
-      if (!result.ok && result.unauthorized) return { ok: false, message: failSync(result).error }
-      if (!result.ok) return { ok: false, message: result.error }
-      const next = { ...session, token: result.token, user: result.user }
-      const saved = await runtime.saveAuthSession(next)
+      if (!fresh.ok) return { ok: false, message: failSync(fresh).error }
+      let next: AuthSession
+      if (session.provider === 'supabase') {
+        const result = await changeSupabasePassword(session.serverUrl, session.publishableKey!,
+          { ...input, email: session.user.account }, runtime.syncHttpRequest)
+        if (generation !== owner) return { ok: false, message: canceled.error }
+        if (!result.ok) return { ok: false, message: result.error }
+        next = { ...fresh.session, token: result.token, refreshToken: result.refreshToken, expiresAt: result.expiresAt, user: result.user }
+      } else {
+        const result = await changeAccountPassword(session.serverUrl, session.token, input, runtime.syncHttpRequest)
+        if (generation !== owner) return { ok: false, message: canceled.error }
+        if (!result.ok) return { ok: false, message: result.unauthorized ? failSync(result).error : result.error }
+        next = { ...session, token: result.token, user: result.user }
+      }
+      const saved = await saveRotation(next, owner)
       if (generation !== owner) return { ok: false, message: canceled.error }
-      update({ session: next })
       return { ok: saved.ok, message: saved.ok ? '密码已修改。' : '密码已修改，无法保存新的登录会话。' }
     })
   }
   function logout() {
     return authOperation(async () => {
+      // A background refresh may already have consumed the old credentials.
+      await refreshFlight?.promise
       ++generation
       clearTimeout(debounce)
       pendingResync = false
       const session = state.session
       const cleared = await runtime.clearAuthSession().catch(() => ({ ok: false }))
+      if (cleared.ok) update({ session: null, status: 'local', errorMessage: '' })
+      if (session) {
+        if (session.provider === 'supabase') {
+          const key = session.publishableKey!
+          const revoke = (token: string) => logoutSupabaseAccount(session.serverUrl, key, token, 'local', runtime.syncHttpRequest)
+          const result = await revoke(session.token)
+          if (!result.ok && result.unauthorized && session.refreshToken) {
+            const fresh = await refreshSupabaseSession(session.serverUrl, key, session.refreshToken, runtime.syncHttpRequest)
+            if (fresh.ok) await revoke(fresh.token)
+          }
+        } else {
+          await logoutAccount(session.serverUrl, session.token, runtime.syncHttpRequest)
+        }
+      }
       if (!cleared.ok) {
         update({ status: 'error', errorMessage: '无法清除本机登录会话。' })
         return { ok: false, message: state.errorMessage }
       }
-      update({ session: null, status: 'local', errorMessage: '' })
-      if (session) await logoutAccount(session.serverUrl, session.token, runtime.syncHttpRequest)
       return { ok: true, message: '已退出登录，本机数据已保留。' }
     })
   }
@@ -261,7 +421,7 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
     window.addEventListener('online', wake)
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) backgroundSync()
-    }, 60_000)
+    }, state.session?.provider === 'supabase' ? 25_000 : 60_000)
     return () => {
       clearTimeout(debounce)
       clearInterval(interval)
@@ -272,7 +432,19 @@ export function createAccountController(runtime: PlatformRuntime, render: (state
   return {
     start, watch,
     actions: {
-      testServer: (url: string) => checkServerHealth(url, runtime.syncHttpRequest),
+      async testServer(service: SyncService): Promise<Message> {
+        if (service.provider === 'supabase') {
+          const result = await checkSupabaseHealth(service.serverUrl, service.publishableKey, runtime.syncHttpRequest)
+          if (!result.ok) return { ok: false, message: result.error }
+          return { ok: true, message: result.emailEnabled ? '连接成功 · Supabase 邮箱登录可用' : '连接成功 · 此项目尚未开启邮箱登录' }
+        }
+        const result = await checkServerHealth(service.serverUrl, runtime.syncHttpRequest)
+        return { ok: result.ok, message: result.ok ? '连接成功 · DayClear ' + result.version : result.error }
+      },
+      resendConfirmation: (input: { serverUrl: string; publishableKey: string; email: string }) => authOperation(async () => {
+        const result = await resendSupabaseSignupEmail(input.serverUrl, input.publishableKey, input.email, runtime.syncHttpRequest)
+        return { ok: result.ok, message: result.ok ? '验证邮件已重新发送，请查收邮箱并点击确认链接。' : result.error }
+      }),
       register: (input: Credentials) => authenticate(input, true),
       login: (input: Credentials) => authenticate(input, false), syncNow, changePassword, logout,
     },

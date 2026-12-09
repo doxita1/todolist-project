@@ -1,11 +1,19 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { validateSupabaseKey } from './src/shared/auth'
 
 export default defineConfig({
   root: 'src/renderer',
+  envDir: '../..',
   base: './',
   plugins: [react(), tailwindcss(), {
+    name: 'validate-supabase-public-config',
+    configResolved(config) {
+      const key = config.env.VITE_SUPABASE_PUBLISHABLE_KEY
+      if (key && validateSupabaseKey(key)) throw new Error('VITE_SUPABASE_PUBLISHABLE_KEY 必须使用客户端公钥。')
+    },
+  }, {
     name: 'packaged-renderer-policy',
     apply: 'build',
     transformIndexHtml: () => [{ tag: 'meta', attrs: {

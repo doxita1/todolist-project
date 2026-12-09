@@ -12,7 +12,9 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
-import { accountPassword, submitAccount, testConnection, withSyncServer } from './account-fixture'
+import { accountPassword, configureSupabase, openServerConfig, submitAccount, submitEmail, testConnection, withSyncServer } from './account-fixture'
+import { startSupabaseFixture } from './supabase-fixture'
+import { DEFAULT_SUPABASE_PUBLISHABLE_KEY, DEFAULT_SUPABASE_URL } from '../../src/shared/supabaseConfig'
 import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
 import { timedUpcomingSchedule, upcomingSchedule } from './upcoming-fixture'
@@ -72,6 +74,98 @@ const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({}, use) => withDesktop(use),
 })
 test.setTimeout(90000)
+
+test('Iteration 61 desktop confirms an email, merges two devices, rotates JWTs and scopes logout', async ({ desktop: { page } }) => {
+  const service = await startSupabaseFixture({ autoconfirm: false })
+  const email = 'desktop@example.test'
+  const id = (name: string) => page.getByTestId(name)
+  const session = (device: Page) => device.evaluate(() => window.todoApi.readAuthSession())
+  const titles = async (device: Page) => (await snapshot(device)).data.todos.map(todo => todo.title).sort()
+  const first = '桌面上的草稿', second = '另一台电脑的计划'
+  try {
+    await add(page, first)
+    await id('sidebar-account-btn').click()
+    await expect(id('auth-server-config')).not.toHaveAttribute('open', '')
+    await expect(id('auth-account-input')).toHaveAttribute('type', 'email')
+    await openServerConfig(page)
+    await expect(id('auth-server-input')).toHaveValue(DEFAULT_SUPABASE_URL)
+    await expect(id('auth-supabase-key-input')).toHaveValue(DEFAULT_SUPABASE_PUBLISHABLE_KEY)
+    await id('auth-supabase-key-input').fill('sb_secret_')
+    await id('auth-test-server-btn').click()
+    await expect(id('auth-server-status')).toHaveText('请勿在客户端填写 secret 密钥，请使用 publishable 公钥。')
+    expect(await page.evaluate(() => localStorage.getItem('dayclear:v1:last-supabase-key'))).not.toBe('sb_secret_')
+    await page.getByRole('button', { name: '恢复默认' }).click()
+    await expect(id('auth-supabase-key-input')).toHaveValue(DEFAULT_SUPABASE_PUBLISHABLE_KEY)
+    await configureSupabase(page, service)
+    await id('auth-test-server-btn').click()
+    await expect(id('auth-server-status')).toContainText(/成功|正常|可用|已连接/)
+    await submitEmail(page, email, 'register')
+    await expect(id('auth-mode-login')).toHaveAttribute('aria-pressed', 'true')
+    await expect(id('auth-account-input')).toHaveValue(email)
+    await expect(id('auth-resend-email-btn')).toBeVisible()
+    expect(await session(page)).toBeNull()
+    await id('auth-resend-email-btn').click()
+    await expect.poll(() => service.requests.filter(req => req.pathname === '/auth/v1/resend').length).toBe(1)
+    await submitEmail(page, email, 'login')
+    await expect(id('account-feedback')).toContainText('尚未完成验证')
+    await expect(id('auth-resend-email-btn')).toBeVisible()
+    service.confirmEmail(email)
+    await submitEmail(page, email, 'login')
+    await expect(id('account-sync-status')).toHaveText('已同步')
+    await expect(id('account-profile-card')).toContainText('Supabase 云端 · ' + new URL(service.url).host)
+    await expect(id('account-profile-card')).toContainText('云端版本 #1')
+
+    await withDesktop(async ({ page: other }) => {
+      const otherId = (name: string) => other.getByTestId(name)
+      await otherId('btn-theme-miku').click()
+      await add(other, second)
+      await otherId('sidebar-account-btn').click()
+      await configureSupabase(other, service)
+      await submitEmail(other, email, 'login')
+      await expect(otherId('account-sync-status')).toHaveText('已同步')
+      const both = [first, second].sort()
+      await expect.poll(() => titles(other)).toEqual(both)
+      const previous = (await session(page))!
+      const refreshCount = () => service.requests.filter(req => req.grantType === 'refresh_token').length
+      const before = refreshCount()
+      service.expireNextAccessTokenOnce(previous.token)
+      await id('account-sync-now-btn').click()
+      await expect.poll(() => titles(page)).toEqual(both)
+      await expect(id('account-sync-status')).toHaveText('已同步')
+      const rotated = (await session(page))!
+      expect(rotated.token).not.toBe(previous.token)
+      expect(rotated.refreshToken).not.toBe(previous.refreshToken)
+      expect(refreshCount()).toBe(before + 1)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+      await expect(other.locator('html')).toHaveAttribute('data-theme', 'miku')
+
+      await id('account-change-password-toggle').click()
+      await id('account-current-password').fill(accountPassword)
+      const newPassword = accountPassword + '-new'
+      await id('account-new-password').fill(newPassword)
+      await id('account-change-password-submit').click()
+      await expect(id('account-change-password-submit')).toHaveCount(0)
+      expect(service.requests.some(req => req.scope === 'others')).toBe(true)
+      service.expireNextAccessTokenOnce((await session(other))!.token)
+      await otherId('account-sync-now-btn').evaluate((button: HTMLButtonElement) => button.click())
+      await expect(otherId('account-sync-status')).toHaveText('登录已过期')
+      await otherId('account-reauth-password').fill(newPassword)
+      await otherId('account-reauth-submit').click()
+      await expect(otherId('account-sync-status')).toHaveText('已同步')
+
+      await id('account-logout-btn').click()
+      await expect(id('auth-mode-login')).toBeVisible()
+      await expect.poll(() => service.requests.filter(req => req.scope === 'local').length).toBe(1)
+      expect(await session(page)).toBeNull()
+      expect(await titles(page)).toEqual(both)
+      const surviving = (await session(other))!
+      service.expireNextAccessTokenOnce(surviving.token)
+      await otherId('account-sync-now-btn').click()
+      await expect.poll(async () => (await session(other))?.token).not.toBe(surviving.token)
+      await expect(otherId('account-sync-status')).toHaveText('已同步')
+    })
+  } finally { await service.close() }
+})
 
 test('Iteration 60 desktop merges two local workspaces, syncs edits and reauthenticates after password rotation', async ({ desktop: { page } }) => {
   await withSyncServer(async ({ url }) => {

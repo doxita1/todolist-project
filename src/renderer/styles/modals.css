@@ -152,6 +152,8 @@
 .account-panel p { margin: 0; line-height: 1.65; }
 .account-modes {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   justify-self: start;
   gap: 2px;
   padding: 3px;
@@ -164,8 +166,10 @@
 .account-form { gap: 12px; }
 .account-form > button { justify-self: start; }
 .account-field { gap: 5px; font-size: 12px; font-weight: 550; }
-.account-field input {
+.account-field :is(input, textarea) {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 36px;
   padding: 7px 10px;
   border: 1px solid var(--line);
@@ -175,15 +179,25 @@
   font-size: 14px;
   font-weight: 400;
 }
-.account-server-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.account-server-status { color: var(--blue); font-weight: 400; }
+.account-field textarea {
+  resize: vertical;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 1.45;
+}
+.account-server-config { padding-top: 12px; border-top: 1px solid var(--line); }
+.account-server-config summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--blue); }
+.account-server-fields, .account-confirmation { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.account-server-fields { margin-top: 12px; }
+.account-server-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-server-status { color: var(--blue); font-size: 12px; }
+.account-confirmation { padding: 12px; border-radius: 8px; background: var(--tint); }
+.account-confirmation button { justify-self: start; }
 .account-password { position: relative; display: flex; }
 .account-password:has(button) input { padding-inline-end: 44px; }
 .account-password button { position: absolute; inset: 1px 1px 1px auto; width: 40px; }
-.account-selfhost-tip, .account-note { color: var(--soft); font-size: 12px; }
-.account-selfhost-tip { padding-top: 12px; border-top: 1px solid var(--line); }
-.account-selfhost-tip summary { width: fit-content; cursor: pointer; color: var(--blue); }
-.account-selfhost-tip[open] p { margin-top: 8px; }
+.account-note { color: var(--soft); font-size: 12px; }
 .account-profile-card {
   padding: 18px;
   border: 1px solid var(--line);
@@ -231,7 +245,7 @@
 .account-panel .account-feedback { padding: 9px 12px; border-radius: 6px; color: var(--blue); background: var(--tint); }
 .account-panel .account-feedback[role='alert'] { color: var(--ink); background: var(--warm); }
 .account-server-status[role='alert'] { color: var(--ink); }
-.mobile-layout .account-panel :is(button, input) { min-height: 40px; }
+.mobile-layout .account-panel :is(button, input, textarea) { min-height: 40px; }
 .mobile-layout .account-password button { min-height: 0; }
 @media (max-width: 520px) {
   .settings-modal .settings-tabs {

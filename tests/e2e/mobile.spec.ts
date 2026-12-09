@@ -12,7 +12,9 @@ import { checkOfflineMerge } from './merge-fixture'
 import { checkSyncCode } from './sync-code-fixture'
 import { checkFridaySummary } from './carry-summary-fixture'
 import { dispatchPaste } from './paste-fixture'
-import { accountPassword, submitAccount, testConnection, withSyncServer } from './account-fixture'
+import { accountPassword, configureSupabase, openServerConfig, selectSelfHosted, submitAccount, submitEmail, testConnection, withSyncServer } from './account-fixture'
+import { startSupabaseFixture } from './supabase-fixture'
+import { DEFAULT_SUPABASE_PUBLISHABLE_KEY, DEFAULT_SUPABASE_URL } from '../../src/shared/supabaseConfig'
 import { hygieneWorkspace } from './hygiene-fixture'
 import { searchHistory } from './search-fixture'
 import { timedUpcomingSchedule, upcomingSchedule } from './upcoming-fixture'
@@ -62,6 +64,158 @@ async function expectFitsPhone(region: Locator) {
   expect(box.bottom, `${region} bottom edge`).toBeLessThanOrEqual(box.viewportHeight)
 }
 
+async function openMobileAccount(device: Page) {
+  await device.getByTestId('mobile-settings-btn').tap()
+  await device.getByTestId('settings-tab-account').tap()
+}
+
+const closeMobileSettings = (device: Page) =>
+  device.getByTestId('settings-modal').getByRole('button', { name: '关闭弹窗' }).tap()
+
+async function addMobileTask(device: Page, title: string) {
+  await device.getByTestId('quick-add-input').fill(title)
+  await device.getByTestId('quick-add-submit').tap()
+  await expect(device.getByTestId('todo-title').filter({ hasText: title })).toBeVisible()
+}
+
+for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
+  test('Iteration 61 default Android Supabase login, settings, verification and profile fit ' + theme, async ({ page }) => {
+    const service = await startSupabaseFixture({ autoconfirm: false, publishableKey: DEFAULT_SUPABASE_PUBLISHABLE_KEY })
+    const email = 'long.email.address.for.mobile.layout@example.test'
+    const id = (name: string) => page.getByTestId(name)
+    async function checkWidths(...controls: string[]) {
+      for (const region of [page.locator('html'), id('settings-modal'), page.locator('.account-panel'), ...controls.map(id)]) {
+        await expect(region).toBeVisible()
+        const fits = await region.evaluate(el => {
+          const rect = el.getBoundingClientRect()
+          return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth && innerWidth === 390
+        })
+        expect(fits, theme + ' ' + region).toBe(true)
+      }
+    }
+    try {
+      // Keep the factory settings intact, serving the public origin's requests from the local fixture.
+      await page.route(DEFAULT_SUPABASE_URL + '/**', async route => {
+        const { pathname, search } = new URL(route.request().url())
+        await route.fulfill({ response: await route.fetch({ url: service.url + pathname + search }) })
+      })
+      await page.addInitScript(theme => localStorage.setItem('dayclear:v1:data', JSON.stringify({
+        version: 1, todos: [], settings: { theme },
+      })), theme)
+      await page.goto(origin + '/?platform=android')
+      await openMobileAccount(page)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(id('auth-server-input')).toBeHidden()
+      await checkWidths('auth-server-config', 'auth-account-input', 'auth-password-input', 'auth-submit-btn')
+      await openServerConfig(page)
+      await expect(id('auth-server-input')).toHaveValue(DEFAULT_SUPABASE_URL)
+      await expect(id('auth-supabase-key-input')).toHaveValue(DEFAULT_SUPABASE_PUBLISHABLE_KEY)
+      await checkWidths('auth-server-config', 'auth-provider-supabase', 'auth-provider-self-hosted',
+        'auth-server-input', 'auth-supabase-key-input', 'auth-test-server-btn')
+      await id('auth-server-config').locator('summary').tap()
+      expect(service.requests).toHaveLength(0)
+      await submitEmail(page, email, 'register')
+      await expect(id('auth-mode-login')).toHaveAttribute('aria-pressed', 'true')
+      await expect(id('auth-account-input')).toHaveValue(email)
+      await checkWidths('auth-server-config', 'auth-resend-email-btn', 'auth-submit-btn')
+      await openServerConfig(page)
+      await checkWidths('auth-server-config', 'auth-resend-email-btn', 'auth-supabase-key-input')
+      if (theme === 'miku-dark') await page.screenshot({ path: '.tmp/screenshots/iter61-android-confirmation.png', scale: 'css' })
+      service.confirmEmail(email)
+      await submitEmail(page, email, 'login')
+      await expect(id('account-sync-status')).toHaveText('已同步')
+      await checkWidths('account-profile-card', 'account-sync-now-btn', 'account-logout-btn', 'account-change-password-toggle')
+    } finally { await service.close() }
+  })
+}
+
+test('Iteration 61 Android retries a real two-device CAS race, refreshes before expiry and catches up after offline edits', async ({ page, browser }) => {
+  test.setTimeout(90000)
+  const service = await startSupabaseFixture()
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const email = 'two-phones@example.test'
+  const address = origin + '/?platform=android'
+  const first = '手机甲已有记录', second = '手机乙已有记录', concurrent = '同时写入的新记录', offline = '离线补记'
+  const vaultTitles = () => service.vaultFor(email)?.payload.todos.map(item => item.title).sort()
+  const id = (name: string) => page.getByTestId(name)
+  let releasePatch: (() => void) | undefined
+  try {
+    await page.clock.install()
+    await page.goto(address)
+    await addMobileTask(page, first)
+    await openMobileAccount(page)
+    await configureSupabase(page, service)
+    await submitEmail(page, email, 'register')
+    await expect(id('account-sync-status')).toHaveText('已同步')
+    await closeMobileSettings(page)
+    const requestsBeforePull = service.requests.length
+    await page.clock.fastForward(25_100)
+    await expect.poll(() => service.requests.slice(requestsBeforePull).map(req => req.select)).toEqual(['revision,synced_at'])
+
+    const other = await context.newPage()
+    await other.goto(address)
+    await addMobileTask(other, second)
+    await openMobileAccount(other)
+    await configureSupabase(other, service)
+    const hold = new Promise<void>(resolve => { releasePatch = resolve })
+    let held = false
+    await other.route(service.url + '/rest/v1/dayclear_vaults**', async route => {
+      if (!held && route.request().method() === 'PATCH') {
+        held = true
+        await hold
+      }
+      await route.continue()
+    })
+    await submitEmail(other, email, 'login')
+    await expect.poll(() => held).toBe(true)
+    await addMobileTask(page, concurrent)
+    await page.clock.fastForward(1500)
+    await expect.poll(vaultTitles).toEqual([first, concurrent].sort())
+    releasePatch!()
+    await expect(other.getByTestId('account-sync-status')).toHaveText('已同步')
+    expect(service.requests.filter(req => req.method === 'PATCH' && req.rowsReturned === 0)).toHaveLength(1)
+    const all = [first, second, concurrent].sort()
+    expect(vaultTitles()).toEqual(all)
+    await closeMobileSettings(other)
+    await expect(other.getByTestId('todo-title')).toHaveCount(3)
+    await expect(other.getByTestId('todo-title').filter({ hasText: concurrent })).toBeVisible()
+
+    await other.evaluate(() => {
+      const key = 'dayclear:v1:auth-session'
+      const current = JSON.parse(localStorage.getItem(key)!)
+      current.expiresAt = new Date(Date.now() + 30_000).toISOString()
+      localStorage.setItem(key, JSON.stringify(current))
+    })
+    const beforeReload = service.requests.length
+    await other.reload()
+    await expect(other.locator('.mobile-sync-dot')).toHaveAttribute('data-sync-status', 'idle')
+    const requests = service.requests.slice(beforeReload)
+    expect(requests[0]?.grantType).toBe('refresh_token')
+    expect(requests.filter(req => req.grantType === 'refresh_token')).toHaveLength(1)
+
+    await page.context().setOffline(true)
+    await addMobileTask(page, offline)
+    await page.clock.fastForward(1500)
+    await expect(page.locator('.mobile-sync-dot')).toHaveAttribute('data-sync-status', 'offline')
+    await page.context().setOffline(false)
+    await expect.poll(vaultTitles).toEqual([...all, offline].sort())
+    await openMobileAccount(page)
+    await expect(id('account-sync-status')).toHaveText('已同步')
+    service.expireNextAccessTokenOnce(await page.evaluate(() => JSON.parse(localStorage.getItem('dayclear:v1:auth-session')!).token))
+    await id('account-logout-btn').tap()
+    await expect(id('auth-mode-login')).toBeVisible()
+    await expect.poll(() => service.requests.filter(req => req.scope === 'local').map(req => req.status)).toEqual([401, 204])
+    await page.reload()
+    await expect(id('todo-title')).toHaveCount(4)
+    await expect(id('todo-title').filter({ hasText: offline })).toBeVisible()
+    await expect(page.locator('.mobile-sync-dot')).toHaveCount(0)
+  } finally {
+    releasePatch?.()
+    await context.close()
+    await service.close()
+  }
+})
+
 test('Iteration 60 Android merges two devices and keeps local edits offline across all four account themes', async ({ page, browser }) => {
   test.setTimeout(90000)
   await withSyncServer(async ({ url }) => {
@@ -69,23 +223,16 @@ test('Iteration 60 Android merges two devices and keeps local edits offline acro
     const address = origin + '/?platform=android'
     const dot = page.locator('.mobile-sync-dot')
     const first = '手机端待办', second = '另一台手机待办', offlineEdit = '离线新增待办'
-    const addTask = async (device: Page, title: string) => {
-      await device.getByTestId('quick-add-input').fill(title)
-      await device.getByTestId('quick-add-submit').tap()
-      await expect(device.getByTestId('todo-title').filter({ hasText: title })).toBeVisible()
-    }
-    const openAccount = async (device: Page) => {
-      await device.getByRole('button', { name: '设置', exact: true }).tap()
-      await device.getByTestId('settings-tab-account').tap()
-    }
-    const closeSettings = (device: Page) => device.getByTestId('settings-modal').getByRole('button', { name: '关闭弹窗' }).tap()
     const layout = async (signedIn: boolean) => {
       for (const theme of ['light', 'dark', 'miku', 'miku-dark']) {
         await page.getByRole('button', { name: '通用设置', exact: true }).tap()
         await page.locator('.theme-option').filter({ has: page.locator(`input[value="${theme}"]`) }).tap()
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         await id('settings-tab-account').tap()
-        if (!signedIn) await id('auth-mode-register').tap()
+        if (!signedIn) {
+          await selectSelfHosted(page)
+          await id('auth-mode-register').tap()
+        }
         const controls = signedIn ? ['account-profile-card', 'account-sync-now-btn', 'account-logout-btn'] :
           ['auth-server-input', 'auth-test-server-btn', 'auth-password-input', 'auth-confirm-password-input', 'auth-submit-btn']
         for (const region of [page.locator('html'), id('settings-modal'), page.locator('.settings-tabs'), ...controls.map(id)]) {
@@ -106,8 +253,8 @@ test('Iteration 60 Android merges two devices and keeps local edits offline acro
     await page.goto(address)
     await expect(id('auth-mode-login')).toHaveCount(0)
     await expect(dot).toHaveCount(0)
-    await addTask(page, first)
-    await openAccount(page)
+    await addMobileTask(page, first)
+    await openMobileAccount(page)
     await layout(false)
     expect(startupRequests).toEqual([])
     await testConnection(page, url)
@@ -127,25 +274,25 @@ test('Iteration 60 Android merges two devices and keeps local edits offline acro
     try {
       const other = await context.newPage()
       await other.goto(address)
-      await addTask(other, second)
-      await openAccount(other)
+      await addMobileTask(other, second)
+      await openMobileAccount(other)
       await submitAccount(other, url, 'login')
-      await closeSettings(other)
+      await closeMobileSettings(other)
       await expect(other.getByTestId('todo-title')).toHaveCount(2)
       for (const title of [first, second]) await expect(other.getByTestId('todo-title').filter({ hasText: title })).toBeVisible()
-      await openAccount(page)
+      await openMobileAccount(page)
       await id('account-sync-now-btn').tap()
       await expect(id('account-sync-status')).toHaveText('已同步')
-      await closeSettings(page)
+      await closeMobileSettings(page)
       await expect(id('todo-title').filter({ hasText: second })).toBeVisible()
     } finally {
       await context.close()
     }
 
     await page.route(url + '/api/**', route => route.abort('internetdisconnected'))
-    await addTask(page, offlineEdit)
+    await addMobileTask(page, offlineEdit)
     await expect(dot).toHaveAttribute('data-sync-status', 'offline')
-    await openAccount(page)
+    await openMobileAccount(page)
     await expect(id('account-sync-status')).toHaveText('离线 · 已保存至本机')
     await id('account-logout-btn').tap()
     await expect(id('auth-mode-login')).toBeVisible()

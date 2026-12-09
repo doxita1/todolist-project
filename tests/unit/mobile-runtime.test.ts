@@ -5,6 +5,7 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import capacitorConfig from '../../capacitor.config'
 import type { BatchAddItem } from '../../src/shared/types'
 import { nativeStorage } from '../../src/renderer/platform/nativeCommit'
 import { createMobileRuntime } from '../../src/renderer/platform/mobileRuntime'
@@ -123,6 +124,8 @@ describe('mobile command runtime', () => {
   })
 
   it('sends LAN sync traffic through native HTTP and accepts text or parsed JSON responses', async () => {
+    // Debug APKs must not write native HTTP credentials into the platform log.
+    expect(capacitorConfig.android?.loggingBehavior ?? capacitorConfig.loggingBehavior).toBe('none')
     vi.mocked(Filesystem.readFile).mockRejectedValue({ code: 'OS-PLUG-FILE-0008' })
     const runtime = createMobileRuntime(true)
     expect(createMobileRuntime(false).syncHttpRequest).toBeUndefined()
@@ -138,6 +141,13 @@ describe('mobile command runtime', () => {
       vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({ status: 200, url: request.url, headers: {}, data })
       expect(await runtime.syncHttpRequest!(request)).toEqual({ status: 200, body: '{"ok":true}' })
       expect(CapacitorHttp.request).toHaveBeenLastCalledWith(options)
+    }
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH'] as const) {
+      const headers = { ...request.headers, apikey: 'sb_publishable_test' }
+      const body = method === 'GET' ? undefined : request.body
+      vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({ status: 200, url: request.url, headers: {}, data: [] })
+      expect(await runtime.syncHttpRequest!({ ...request, method, headers, body })).toEqual({ status: 200, body: '[]' })
+      expect(CapacitorHttp.request).toHaveBeenLastCalledWith({ ...options, method, headers, data: body })
     }
     await runtime.read()
   })
