@@ -35,7 +35,7 @@ async function visitPortable(dir, args, env, check) {
         port = (await readFile(portFile, 'utf8')).split(/\r?\n/)[0]
         return /^\d+$/.test(port)
       } catch (error) {
-        if (error.code !== 'ENOENT') throw error
+        if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error
         return false
       }
     }, { timeout: 90000, message: 'Portable Electron should publish its debugging port' }).toBe(true)
