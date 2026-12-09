@@ -107,8 +107,8 @@ pnpm dev
 
 | 平台 | 本地命令 | 产物与验证 |
 | --- | --- | --- |
-| Windows x64 | `pnpm build:win`，再运行 `pnpm test:win` | 便携版 `release/日清 0.2.0.exe`，解包版 `release/win-unpacked/日清.exe`（保留整个目录）。冒烟测试分别检查启动、写盘和重启恢复。 |
-| Android | `pnpm build:android` | 自动同步最新离线页面并生成 `release/日清-0.2.0-android.apk`。检查清单、DEX、首页和 `sw.js`；安装 Build Tools 36.0.0 后还会验签。此包使用调试签名，不用于商店发布。 |
+| Windows x64 | `pnpm build:win`，再运行 `pnpm test:win` | 便携版 `release/日清 0.3.0.exe`，解包版 `release/win-unpacked/日清.exe`（保留整个目录）。冒烟测试分别检查启动、写盘和重启恢复。 |
+| Android | `pnpm build:android` | 自动同步最新离线页面并生成 `release/日清-0.3.0-android.apk`。检查清单、DEX、首页和 `sw.js`；安装 Build Tools 36.0.0 后还会验签。此包使用调试签名，不用于商店发布。 |
 
 Android 需要 JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0。可设置 `JAVA_HOME` 和 `ANDROID_HOME`，或将工具链放在 `.tmp/toolchain/jdk/<JDK 目录>/` 与 `.tmp/toolchain/android-sdk/`。首次构建需要能访问 Gradle 和 Maven 仓库；支持 `HTTP_PROXY` / `HTTPS_PROXY`。
 

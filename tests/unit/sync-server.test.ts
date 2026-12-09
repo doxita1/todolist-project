@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import pkg from '../../package.json' with { type: 'json' }
 import { AuthSessionStorage, JsonFileStorage } from '../../src/main/storage'
 import { startSyncServer, type StartSyncServerOptions } from '../../src/server'
 import { batchDeleteTodos, deleteTagGlobally, renameTagGlobally, restoreFromTrash, updateDailyTemplate } from '../../src/shared/domain'
@@ -47,7 +48,7 @@ describe('self-hosted sync', () => {
 
   it('authenticates, rotates all device sessions, and logs out the replacement', async () => {
     const url = await start()
-    expect(success(await checkServerHealth(url))).toMatchObject({ service: 'dayclear-sync', version: '0.2.0' })
+    expect(success(await checkServerHealth(url))).toMatchObject({ service: 'dayclear-sync', version: pkg.version })
     const registered = success(await registerAccount(url, credentials))
     expect(registered).toMatchObject({
       revision: 0, syncedAt: null, user: { account: credentials.account.toLowerCase(), displayName: '练琴' },
